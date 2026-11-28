@@ -61,7 +61,7 @@
               }
             </div>
             <div class="infos-map">
-              @if (f.latitude != null) {
+              @if (f.latitude !== null) {
                 <app-places-map class="fiche-map" [places]="mapPlaces()" [selectedId]="f.id" />
                 <p class="map-actions">
                   @if (itinerary(); as url) {

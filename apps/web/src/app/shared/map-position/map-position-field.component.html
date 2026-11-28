@@ -44,7 +44,7 @@
       <label tuiLabel for="mp-lon">Longitude</label>
       <input tuiInput id="mp-lon" inputmode="decimal" [disabled]="disabled()" [ngModel]="value().longitude ?? ''" (change)="setCoordinate('longitude', $any($event.target).value)" />
     </tui-textfield>
-    @if (value().latitude != null) {
+    @if (value().latitude !== null) {
       <button tuiButton type="button" size="s" appearance="flat" [disabled]="disabled()" (click)="clearPoint()">Retirer le point</button>
     }
   </div>

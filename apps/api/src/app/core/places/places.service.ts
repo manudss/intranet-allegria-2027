@@ -253,8 +253,8 @@ export class PlacesService {
     const shifts: Relation<unknown> = vis.missions
       ? await (async () => {
           const items = await q<{ id: number; missionId: number; missionTitle: string; startAt: string; endAt: string; room: string | null }>(
-            `SELECT s."id", s."missionId", m."title" AS "missionTitle", s."startAt"::text AS "startAt", s."endAt"::text AS "endAt", r."name" AS room
-             FROM "volunteer_shifts" s JOIN "volunteer_missions" m ON m."id" = s."missionId" LEFT JOIN "place_rooms" r ON r."id" = s."room_id"
+            `SELECT s."id", s."mission_id" AS "missionId", m."title" AS "missionTitle", s."startAt"::text AS "startAt", s."endAt"::text AS "endAt", r."name" AS room
+             FROM "volunteer_shifts" s JOIN "volunteer_missions" m ON m."id" = s."mission_id" LEFT JOIN "place_rooms" r ON r."id" = s."room_id"
              WHERE s."place_id" = $1 ORDER BY s."startAt"`,
             [id],
           );

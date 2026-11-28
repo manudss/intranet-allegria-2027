@@ -579,6 +579,8 @@ export interface ProgramDocumentLink {
 
 export interface ProgramSequence {
   id: number;
+  placeId?: number | null;
+  roomId?: number | null;
   eventDate: string;
   location: string;
   title: string;

@@ -157,6 +157,7 @@
                   {{ shift.location || selectedMission()?.location || 'Sans lieu' }} · Capacité
                   {{ shift.capacity || '—' }}
                 </p>
+                <app-place-card [placeId]="shift.placeId ?? selectedMission()?.placeId ?? null" />
                 <p>
                   Affectés actifs : {{ shift.activeAssignmentsCount ?? 0 }} · Confirmés :
                   {{ shift.confirmedAssignmentsCount ?? 0 }}

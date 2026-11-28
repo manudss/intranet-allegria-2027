@@ -9,6 +9,10 @@ import { describe, expect, it } from 'vitest';
  */
 describe('fiche lieu : SQL brut sur les vrais noms de colonne', () => {
   const src = readFileSync(join(__dirname, 'places.service.ts'), 'utf8');
+  it('la détection de fusion du programme utilise eventDate (colonne camelCase réelle)', () => {
+    expect(src).toContain('b."eventDate" = a."eventDate"');
+    expect(src).not.toContain('event_date');
+  });
   it('les créneaux de mission se joignent par mission_id', () => {
     expect(src).toContain('s."mission_id" AS "missionId"');
     expect(src).toContain('m."id" = s."mission_id"');

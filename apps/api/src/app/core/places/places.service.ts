@@ -347,7 +347,7 @@ export class PlacesService {
         // Ne jamais fusionner deux lignes de lieu d'un même jour : le programme se chaîne par lieu.
         const clash = await m.query(
           `SELECT 1 FROM program_sequences a WHERE a."place_id" IS NULL AND a."location" = $1
-             AND EXISTS (SELECT 1 FROM program_sequences b WHERE b."event_date" = a."event_date" AND b."location" = $2) LIMIT 1`,
+             AND EXISTS (SELECT 1 FROM program_sequences b WHERE b."eventDate" = a."eventDate" AND b."location" = $2) LIMIT 1`,
           [text, r.text],
         );
         if (clash.length) throw new ConflictException('Un lieu du même nom existe déjà dans le programme à une de ces dates : rattachez manuellement.');

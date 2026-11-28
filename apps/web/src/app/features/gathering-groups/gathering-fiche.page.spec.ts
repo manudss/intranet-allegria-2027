@@ -88,6 +88,8 @@ describe('GatheringFichePage (modification du groupe)', () => {
       category: 'TA',
       capacityPersons: 299,
       location: 'Réfectoire A',
+      placeId: null,
+      roomId: null,
       notes: 'Repas chaud',
     });
     req.flush(fiche({ category: 'TA', capacity: 299 }));

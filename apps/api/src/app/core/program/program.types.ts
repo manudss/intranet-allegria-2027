@@ -58,8 +58,14 @@ export class CreateSequenceDto extends InsertSequenceDto {
   @ApiProperty({ example: '2027-10-31' })
   eventDate!: string;
 
-  @ApiProperty({ example: 'Grande salle' })
-  location!: string;
+  @ApiPropertyOptional({ example: 'Grande salle', description: 'Texte libre ; ignoré si placeId est fourni.' })
+  location?: string;
+
+  @ApiPropertyOptional({ example: 4, nullable: true, description: 'Lieu du référentiel.' })
+  placeId?: number | null;
+
+  @ApiPropertyOptional({ example: 2, nullable: true, description: 'Salle du lieu (facultative).' })
+  roomId?: number | null;
 
   @ApiProperty({ example: '09:00', description: 'Format HH:mm' })
   startTime!: string;
@@ -192,6 +198,8 @@ export interface ProgramSequenceDayView extends ProgramSequenceView {
 
 export interface ProgramSequenceView {
   id: number;
+  placeId?: number | null;
+  roomId?: number | null;
   eventDate: string;
   location: string;
   title: string;

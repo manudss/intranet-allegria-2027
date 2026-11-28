@@ -1,3 +1,4 @@
+import { PlacesService } from '../places/places.service';
 import { ProgramMissionTimingService, ShiftTimingDiff } from './program-mission-timing.service';
 import { createHash } from 'node:crypto';
 import {
@@ -88,6 +89,8 @@ function toData(sequence: ProgramSequence): ProgramSequenceData {
 function toView(sequence: ProgramSequence): ProgramSequenceView {
   return {
     ...toData(sequence),
+    placeId: sequence.placeId ?? null,
+    roomId: sequence.roomId ?? null,
     visibility: sequence.visibility ?? ProgramSequenceVisibility.INTERNAL,
     volunteerTeamName: sequence.volunteerTeam?.name ?? null,
     missionIds: sequence.missionIds ?? [],
@@ -131,6 +134,7 @@ export class ProgramService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly recalc: ProgramRecalcService,
     @Optional() private readonly missionTiming?: ProgramMissionTimingService,
+    @Optional() private readonly places?: PlacesService,
   ) {}
 
   private async timingVersion(manager: EntityManager, chain: ProgramSequenceData[]) {
@@ -299,6 +303,16 @@ export class ProgramService {
           frozenAt: null,
         }),
       );
+      // La nouvelle séquence reste dans la même ligne de lieu : elle en reprend le rattachement.
+      const lane = await manager.findOne(ProgramSequence, {
+        where: { eventDate: created.eventDate, location: created.location },
+        order: { id: 'ASC' },
+      });
+      if (lane && lane.id !== created.id && lane.placeId != null) {
+        created.placeId = lane.placeId;
+        created.roomId = lane.roomId;
+        await manager.update(ProgramSequence, created.id, { placeId: lane.placeId, roomId: lane.roomId });
+      }
       if (followingSequenceId !== null) {
         await manager.update(ProgramSequence, followingSequenceId, {
           previousSequenceId: created.id,
@@ -495,7 +509,16 @@ export class ProgramService {
     this.assertDate(dto.eventDate);
     this.assertDuration(dto.durationMinutes);
     this.assertTitle(dto.title);
-    const location = dto.location?.trim();
+    let placeId: number | null = null;
+    let roomId: number | null = null;
+    let location = dto.location?.trim();
+    if (dto.placeId != null || dto.roomId != null) {
+      if (!this.places) throw new BadRequestException('Référentiel des lieux indisponible');
+      const r = await this.places.resolveLocation(dto.placeId, dto.roomId);
+      placeId = r.placeId;
+      roomId = r.roomId;
+      location = r.text ?? undefined;
+    }
     if (!location || location.length > MAX_LOCATION_LENGTH) {
       throw new BadRequestException(`Le lieu est obligatoire (${MAX_LOCATION_LENGTH} car. max).`);
     }
@@ -529,6 +552,8 @@ export class ProgramService {
         manager.create(ProgramSequence, {
           eventDate: dto.eventDate,
           location,
+          placeId,
+          roomId,
           title: dto.title.trim(),
           startTime: dto.startTime,
           durationMinutes: dto.durationMinutes,
@@ -942,6 +967,8 @@ export class ProgramService {
         manager.create(ProgramSequence, {
           eventDate: source.eventDate,
           location: source.location,
+          placeId: source.placeId ?? null,
+          roomId: source.roomId ?? null,
           title,
           startTime: source.startTime,
           durationMinutes: source.durationMinutes,

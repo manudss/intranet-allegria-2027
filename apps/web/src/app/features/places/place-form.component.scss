@@ -6,3 +6,4 @@
 .pf-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .pf-error { color: var(--tui-text-negative); margin: 0; }
 @media (max-width: 480px) { .pf-row { grid-template-columns: minmax(0, 1fr); } }
+.pf-label { margin: 0.25rem 0 -0.4rem; font-size: 0.85rem; color: var(--tui-text-secondary); }

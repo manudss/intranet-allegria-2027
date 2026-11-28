@@ -11,3 +11,5 @@
 .mp-coords { display: flex; gap: 0.65rem; align-items: flex-end; flex-wrap: wrap; }
 .mp-coords tui-textfield { flex: 1 1 8rem; }
 @media (max-width: 480px) { .mp-grid { grid-template-columns: minmax(0, 1fr); } .mp-map { height: 14rem; } }
+.mp-search button { max-width: 100%; white-space: normal; }
+.mp-search { display: grid; }

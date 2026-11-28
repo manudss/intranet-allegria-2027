@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -54,4 +54,20 @@ export type ResolvedLocation = { placeId: number | null; roomId: number | null; 
 
 export class GeocodeDto {
   @IsString() @MinLength(6) @MaxLength(200) query!: string;
+}
+
+export class AttachTextDto {
+  @ApiProperty({ example: 'volunteer_missions' })
+  @IsString()
+  source!: string;
+
+  @ApiProperty({ example: 'Porte Ouest' })
+  @IsString()
+  @MaxLength(200)
+  text!: string;
+
+  @ApiPropertyOptional({ example: 2, nullable: true })
+  @IsOptional()
+  @IsInt()
+  roomId?: number | null;
 }

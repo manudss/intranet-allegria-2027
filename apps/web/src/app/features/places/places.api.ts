@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { PlaceFiche, PlaceOption, PlaceListItem, PlacePayload, PlaceRoom } from './places.models';
+import { PlaceFiche, PlaceOption, UnlinkedText, PlaceListItem, PlacePayload, PlaceRoom } from './places.models';
 
 @Injectable({ providedIn: 'root' })
 export class PlacesApiService {
@@ -16,6 +16,12 @@ export class PlacesApiService {
   }
   options(): Observable<PlaceOption[]> {
     return this.http.get<PlaceOption[]>('/api/place-options');
+  }
+  unlinked(): Observable<UnlinkedText[]> {
+    return this.http.get<UnlinkedText[]>(`${this.path}/unlinked`);
+  }
+  attach(id: number, body: { source: string; text: string; roomId: number | null }): Observable<{ updated: number }> {
+    return this.http.post<{ updated: number }>(`${this.path}/${id}/attach`, body);
   }
   create(payload: PlacePayload): Observable<PlaceListItem> {
     return this.http.post<PlaceListItem>(this.path, payload);

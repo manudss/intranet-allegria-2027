@@ -81,3 +81,9 @@ export interface PlaceOption {
   kind: PlaceKind;
   rooms: PlaceRoom[];
 }
+
+export interface UnlinkedText {
+  source: string;
+  text: string;
+  count: number;
+}

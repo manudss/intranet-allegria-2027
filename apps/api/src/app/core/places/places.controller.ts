@@ -9,7 +9,7 @@ import { AccessRightsService } from '../access-rights/access-rights.service';
 import { ForbiddenException } from '@nestjs/common';
 import { PlacesService } from './places.service';
 import { GeocodingService } from './geocoding.service';
-import { CreatePlaceDto, GeocodeDto, PlaceListQuery, RoomDto, SetTeamsDto, UpdatePlaceDto } from './places.types';
+import { AttachTextDto, CreatePlaceDto, GeocodeDto, PlaceListQuery, RoomDto, SetTeamsDto, UpdatePlaceDto } from './places.types';
 import { PICKER_MODULES, hasAny } from './places.rights';
 
 type Req = { user: { id: number; roles: string[] } };
@@ -46,6 +46,13 @@ export class PlacesController {
   @Get('unlinked')
   async unlinked(@Req() req: Req) {
     return this.service.unlinkedTexts(await this.rights.effective(req.user.id, req.user.roles));
+  }
+
+  @ApiOperation({ summary: 'Rattacher à ce lieu les objets dont le texte libre est exactement celui indiqué (action explicite)' })
+  @AccessLevelRequired('EDIT')
+  @Post(':id/attach')
+  async attach(@Param('id', ParseIntPipe) id: number, @Body() dto: AttachTextDto, @Req() req: Req) {
+    return this.service.attachText(id, dto, await this.rights.effective(req.user.id, req.user.roles));
   }
 
   @ApiOperation({ summary: 'Fiche complète d\'un lieu, relations filtrées par les droits de chaque module source' })

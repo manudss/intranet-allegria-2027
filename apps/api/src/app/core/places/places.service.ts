@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Place, PlaceRoom, Volunteer, VolunteerTeam } from '../entities';
 import type { GatheringScopeInfo } from '../auth/access-module.decorator';
 import { CreatePlaceDto, ResolvedLocation, RoomDto, UpdatePlaceDto } from './places.types';
-import { Grants, relationVisibility, roomDisplayName } from './places.rights';
+import { Grants, hasAll, relationVisibility, roomDisplayName } from './places.rights';
 
 /** Tables rattachées au lieu, avec la colonne texte historique de chacune. */
 export const PLACE_LINKED_TABLES = ['program_sequences', 'volunteer_missions', 'volunteer_shifts', 'gathering_groups'] as const;
@@ -317,5 +317,46 @@ export class PlacesService {
       for (const r of rows) out.push({ source: t, text: r.text, count: Number(r.n) });
     }
     return out;
+  }
+
+  /**
+   * Action explicite « À rattacher » : rattache à un lieu (et salle facultative) les objets d'une source
+   * dont le texte libre est exactement `text`. Jamais automatique ; exige le droit de modification
+   * du module source en plus de celui des lieux.
+   */
+  async attachText(
+    placeId: number,
+    dto: { source: string; text: string; roomId?: number | null },
+    grants: Grants,
+  ) {
+    const moduleOf: Record<string, string> = {
+      program_sequences: 'AGENDA',
+      volunteer_missions: 'OPERATIONAL_TEAMS',
+      volunteer_shifts: 'OPERATIONAL_TEAMS',
+      gathering_groups: 'GATHERING_GROUPS',
+    };
+    const mod = moduleOf[dto.source];
+    if (!mod) throw new BadRequestException('Source inconnue');
+    if (!hasAll(grants, mod, 'EDIT')) throw new ForbiddenException('Droit de modification insuffisant sur le module concerné');
+    const r = await this.resolveLocation(placeId, dto.roomId ?? null);
+    const text = dto.text;
+    if (!text || !text.trim()) throw new BadRequestException('Texte vide');
+    return this.dataSource.transaction(async (m) => {
+      if (dto.source === 'program_sequences') {
+        // Ne jamais fusionner deux lignes de lieu d'un même jour : le programme se chaîne par lieu.
+        const clash = await m.query(
+          `SELECT 1 FROM program_sequences a WHERE a."place_id" IS NULL AND a."location" = $1
+             AND EXISTS (SELECT 1 FROM program_sequences b WHERE b."event_date" = a."event_date" AND b."location" = $2) LIMIT 1`,
+          [text, r.text],
+        );
+        if (clash.length) throw new ConflictException('Un lieu du même nom existe déjà dans le programme à une de ces dates : rattachez manuellement.');
+      }
+      const res = await m.query(
+        `UPDATE "${dto.source}" SET "place_id" = $1, "room_id" = $2, "location" = $3 WHERE "place_id" IS NULL AND "location" = $4`,
+        [r.placeId, r.roomId, r.text, text],
+      );
+      const updated = Array.isArray(res) ? (res[1] ?? 0) : 0;
+      return { updated: Number(updated) };
+    });
   }
 }

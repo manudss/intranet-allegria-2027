@@ -206,6 +206,11 @@ export const appRoutes: Route[] = [
         loadComponent: () => import('./features/places/place-new-page').then((m) => m.PlaceNewPageComponent),
       },
       {
+        path: 'lieux/a-rattacher',
+        title: 'Lieux à rattacher',
+        loadComponent: () => import('./features/places/place-unlinked-page').then((m) => m.PlaceUnlinkedPageComponent),
+      },
+      {
         path: 'lieux/:id',
         title: 'Fiche lieu',
         loadComponent: () => import('./features/places/place-fiche-page').then((m) => m.PlaceFichePageComponent),

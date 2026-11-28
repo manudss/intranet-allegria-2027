@@ -6,6 +6,7 @@
         <input tuiInput id="places-search" [ngModel]="search()" (ngModelChange)="search.set($event)" autocomplete="off" />
       </tui-textfield>
       <a tuiButton size="m" routerLink="/lieux/nouveau" class="new-place">Nouveau lieu</a>
+      <a tuiButton size="m" appearance="outline" routerLink="/lieux/a-rattacher">À rattacher</a>
       <div class="mobile-switch" role="group" aria-label="Affichage">
         <button tuiButton size="s" type="button" [appearance]="mobileView() === 'list' ? 'primary' : 'outline'" (click)="mobileView.set('list')">Liste</button>
         <button tuiButton size="s" type="button" [appearance]="mobileView() === 'map' ? 'primary' : 'outline'" (click)="mobileView.set('map')">Carte</button>

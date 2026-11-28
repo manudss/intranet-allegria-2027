@@ -77,6 +77,7 @@ import {
   SANS_DELEGATION,
 } from './delegations-catalog';
 import { insertDocumentLibraryDemo } from './document-library-demo-seed';
+import { insertPlacesDemo } from './places-demo-seed';
 import dataSource from '../typeorm.config';
 import { computeTeamMaxSize, hasSecondaryAnimator } from './team-fill';
 
@@ -2085,6 +2086,7 @@ async function run(): Promise<void> {
     await seedAccessTestkit(dataSource, adminUser, demoPasswordHash);
 
     const documentLibrary = await insertDocumentLibraryDemo(dataSource);
+    await insertPlacesDemo(dataSource);
 
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);

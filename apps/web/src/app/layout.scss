@@ -270,6 +270,34 @@
   .allegria-header .page-title {
     display: none;
   }
+
+  /* 320 px : menu et logo ne doivent jamais être écrasés par les commandes de droite.
+     On garde aide, apparence et déconnexion ; le bouton compte (simple avatar) passe en sous-menu inutile ici. */
+  .allegria-header {
+    padding-inline: 0.5rem;
+    gap: 0.5rem;
+  }
+
+  .allegria-header .header-left {
+    flex: 0 0 auto;
+    margin-inline-start: 0;
+    padding-inline: 0;
+    gap: 0.25rem;
+  }
+
+  .allegria-header .mobile-menu-btn,
+  .allegria-header .logo {
+    flex: none;
+  }
+
+  .allegria-header .header-right {
+    flex: 0 1 auto;
+    gap: 0.25rem;
+  }
+
+  .allegria-header .header-right button[tuiButton][appearance='secondary'] {
+    display: none;
+  }
 }
 
 :host-context([data-theme='dark']) {

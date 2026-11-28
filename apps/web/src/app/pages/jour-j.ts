@@ -1,3 +1,4 @@
+import { PlaceCardComponent } from '../shared/place-select/place-card.component';
 import { DatePipe, NgClass } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { finalize } from 'rxjs';
@@ -56,7 +57,7 @@ const TEAM_SHIFT_STATUSES: ReadonlyArray<{
 @Component({
   selector: 'app-jour-j',
   standalone: true,
-  imports: [...SHARED_IMPORTS, DatePipe, NgClass, EventDateSelectorComponent],
+  imports: [...SHARED_IMPORTS, PlaceCardComponent, DatePipe, NgClass, EventDateSelectorComponent],
   templateUrl: './jour-j.html',
   styleUrl: './jour-j.scss',
 })

@@ -512,6 +512,7 @@ export interface DashboardTeamSummary {
 
 export interface DashboardLocationRow {
   location: string;
+  placeId?: number | null;
   shiftsInProgress: number;
   shiftsUpcoming: number;
   assignedVolunteers: number;

@@ -2,7 +2,8 @@
 .places-head { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; }
 .places-search { flex: 1 1 16rem; }
 .mobile-switch { display: none; gap: 0.4rem; }
-.kind-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.kind-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
+.chips-label { font-size: 0.8rem; opacity: 0.75; }
 .places-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .places-list { display: grid; gap: 0.6rem; }
 .place-card { border: 1px solid var(--tui-border-normal); border-radius: 0.8rem; background: var(--tui-background-elevation-1); }

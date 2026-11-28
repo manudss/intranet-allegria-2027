@@ -72,6 +72,7 @@ export class PlacesService {
       id: p.id,
       name: p.name,
       kind: p.kind,
+      track: p.track,
       rooms: (p.rooms ?? [])
         .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
         .map((r) => ({ id: r.id, name: r.name, displayName: roomDisplayName(p.name, r.name) })),

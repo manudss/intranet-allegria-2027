@@ -5,7 +5,7 @@ import { TuiChip } from '@taiga-ui/kit';
 import { FormsModule } from '@angular/forms';
 import { PageLayoutComponent } from '../../shared/ui-components';
 import { PlacesApiService } from './places.api';
-import { PLACE_KINDS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceKind, PlaceListItem } from './places.models';
+import { PLACE_KINDS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceKind, PlaceListItem, PlaceTrack } from './places.models';
 import { PlacesMapComponent } from './places-map.component';
 
 /** Lieux du rassemblement : cartes + plan de Saint-Étienne (maquette B), filtres par type. */
@@ -28,6 +28,8 @@ export class PlacesPageComponent implements OnInit {
   readonly error = signal(false);
   readonly places = signal<PlaceListItem[]>([]);
   readonly kindFilter = signal<PlaceKind | null>(null);
+  readonly trackFilter = signal<PlaceTrack | null>(null);
+  readonly tracks = Object.keys(PLACE_TRACK_LABELS) as PlaceTrack[];
   readonly search = signal('');
   readonly selectedId = signal<number | null>(null);
   readonly mobileView = signal<'list' | 'map'>('list');
@@ -38,6 +40,7 @@ export class PlacesPageComponent implements OnInit {
     return this.places().filter(
       (p) =>
         (!kind || p.kind === kind) &&
+        (!this.trackFilter() || p.track === this.trackFilter()) &&
         (!q || [p.name, p.address, p.city].some((v) => (v ?? '').toLowerCase().includes(q))),
     );
   });
@@ -59,6 +62,9 @@ export class PlacesPageComponent implements OnInit {
 
   toggleKind(k: PlaceKind): void {
     this.kindFilter.set(this.kindFilter() === k ? null : k);
+  }
+  toggleTrack(t: PlaceTrack): void {
+    this.trackFilter.set(this.trackFilter() === t ? null : t);
   }
   select(id: number): void {
     this.selectedId.set(id);

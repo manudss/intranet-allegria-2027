@@ -79,6 +79,7 @@ export interface PlaceOption {
   id: number;
   name: string;
   kind: PlaceKind;
+  track?: PlaceTrack;
   rooms: PlaceRoom[];
 }
 

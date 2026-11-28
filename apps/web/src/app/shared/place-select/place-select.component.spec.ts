@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PlaceSelection, PlaceSelectComponent } from './place-select.component';
 
 const options = [
-  { id: 1, name: 'Grande salle (exemple)', kind: 'GATHERING', rooms: [{ id: 10, name: 'Salle A', displayName: 'Grande salle (exemple) · Salle A' }] },
-  { id: 2, name: 'Parc (exemple)', kind: 'PARK', rooms: [] },
+  { id: 1, name: 'Grande salle (exemple)', kind: 'GATHERING', track: 'COMMON', rooms: [{ id: 10, name: 'Salle A', displayName: 'Grande salle (exemple) · Salle A' }] },
+  { id: 2, name: 'Parc (exemple)', kind: 'PARK', track: 'TA', rooms: [] },
 ];
 
 describe('PlaceSelectComponent', () => {
@@ -28,6 +28,16 @@ describe('PlaceSelectComponent', () => {
   };
 
   afterEach(() => { http.match((r) => r.url.startsWith('/api/places/')).forEach((r) => r.error(new ProgressEvent('x'), { status: 403 })); http.verify(); });
+
+  it('le filtre de piste (TA/ES/Commun) restreint les lieux proposés, le lieu déjà choisi reste listé', async () => {
+    const { fixture } = await setup(1);
+    const c = fixture.componentInstance as unknown as { track: { set: (v: string | null) => void }; placeOptions: () => { value: number | null }[] };
+    expect(c.placeOptions().map((o) => o.value)).toEqual([null, 1, 2]);
+    c.track.set('TA');
+    expect(c.placeOptions().map((o) => o.value)).toEqual([null, 1, 2]);
+    c.track.set('ES');
+    expect(c.placeOptions().map((o) => o.value)).toEqual([null, 1]);
+  });
 
   it("ne propose aucune salle tant qu'aucun lieu n'est choisi", async () => {
     const { el } = await setup(null);

@@ -20,6 +20,14 @@
       }
     </div>
 
+    <div class="kind-chips" role="group" aria-label="Filtrer par piste">
+      <span class="chips-label">Piste</span>
+      <button type="button" tuiChip size="s" [appearance]="trackFilter() === null ? 'primary' : 'outline'" [attr.aria-pressed]="trackFilter() === null" (click)="trackFilter.set(null)">Toutes</button>
+      @for (t of tracks; track t) {
+        <button type="button" tuiChip size="s" [appearance]="trackFilter() === t ? 'primary' : 'outline'" [attr.aria-pressed]="trackFilter() === t" (click)="toggleTrack(t)">{{ trackLabel[t] }}</button>
+      }
+    </div>
+
     @if (loading()) {
       <p class="hint">Chargement des lieux…</p>
     } @else if (error()) {

@@ -14,6 +14,7 @@
     </div>
 
     <div class="kind-chips" role="group" aria-label="Filtrer par type de lieu">
+      <button type="button" tuiChip size="s" [appearance]="kindFilter() === null ? 'primary' : 'outline'" [attr.aria-pressed]="kindFilter() === null" (click)="kindFilter.set(null)">Tous</button>
       @for (k of kinds; track k) {
         <button type="button" tuiChip size="s" [appearance]="kindFilter() === k ? 'primary' : 'outline'" [attr.aria-pressed]="kindFilter() === k" (click)="toggleKind(k)">{{ kindLabel[k] }}</button>
       }

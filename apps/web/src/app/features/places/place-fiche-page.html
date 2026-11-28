@@ -44,7 +44,11 @@
               @if (f.responsible !== undefined) {
                 <h3>Responsable</h3>
                 <p>{{ f.responsible?.name ?? 'Responsable à nommer' }}</p>
-                <app-person-picker label="Choisir un responsable (bénévole)" source="volunteers" [filters]="false" (valueChange)="setResponsible($event)" />
+                @if (changingResp()) {
+                  <app-person-picker label="Choisir un responsable (bénévole)" source="volunteers" [filters]="false" (valueChange)="setResponsible($event); changingResp.set(false)" />
+                } @else {
+                  <button tuiButton size="s" appearance="outline" type="button" (click)="changingResp.set(true)">{{ f.responsible ? 'Changer de responsable' : 'Nommer un responsable' }}</button>
+                }
               }
               @if (f.description) {
                 <h3>Description</h3>

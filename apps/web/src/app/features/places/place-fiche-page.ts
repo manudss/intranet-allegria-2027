@@ -110,6 +110,8 @@ export class PlaceFichePageComponent implements OnInit {
     this.say(Array.isArray(m) ? m.join(', ') : (m ?? 'Action impossible.'), true);
   }
 
+  readonly changingResp = signal(false);
+
   setResponsible(p: PersonSummary | null): void {
     const f = this.fiche();
     if (!f) return;

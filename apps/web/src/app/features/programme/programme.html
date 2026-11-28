@@ -537,8 +537,10 @@
       @if (createOpen()) {
       <div class="form-card">
         <h4>{{ chain().length ? 'Nouveau lieu' : 'Premier créneau' }}</h4>
+        <app-place-select [placeId]="createDraft().placeId" [roomId]="createDraft().roomId" (selectionChange)="updateCreateDraft($event)" />
+        @if (!createDraft().placeId) {
         <label>
-          Lieu
+          Lieu en texte libre (non rattaché)
           <input
             type="text"
             maxlength="150"
@@ -546,6 +548,7 @@
             (ngModelChange)="updateCreateDraft({ location: $event })"
           />
         </label>
+        }
         <label>
           Titre
           <input

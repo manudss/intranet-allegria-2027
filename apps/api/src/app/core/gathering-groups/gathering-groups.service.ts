@@ -428,6 +428,8 @@ export class GatheringGroupsService {
             category: group.category,
             capacityPersons: group.capacityPersons,
             location: group.location,
+            placeId: group.placeId,
+            roomId: group.roomId,
             hostingGroupId: group.hostingGroupId,
             documentLinkId: group.documentLinkId,
             notes: group.notes,
@@ -1041,6 +1043,8 @@ export class GatheringGroupsService {
       name: group.name,
       category: group.category,
       location: group.location,
+      placeId: group.placeId ?? null,
+      roomId: group.roomId ?? null,
       notes: group.notes,
       ...gauge,
       repartition: {

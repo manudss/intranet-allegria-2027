@@ -171,6 +171,8 @@ export interface VolunteerMission {
   volunteerTeamId: number | null;
   volunteerTeam: VolunteerTeam | null;
   location: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
   responsibleVolunteerId: number | null;
   responsibleVolunteer: Volunteer | null;
   status: VolunteerMissionStatus;
@@ -186,6 +188,8 @@ export interface VolunteerShift {
   startAt: string;
   endAt: string;
   location: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
   capacity: number | null;
   status: VolunteerShiftStatus;
   isOptional: boolean;
@@ -347,6 +351,8 @@ export type VolunteerMissionPayload = {
   description: string;
   volunteerTeamId: number | null;
   location: string;
+  placeId?: number | null;
+  roomId?: number | null;
   responsibleVolunteerId: number | null;
   status: VolunteerMissionStatus;
   isOptional: boolean;
@@ -355,6 +361,8 @@ export type VolunteerShiftPayload = {
   startAt: string;
   endAt: string;
   location: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
   capacity: number | null;
   status: VolunteerShiftStatus;
   isOptional: boolean;
@@ -668,7 +676,9 @@ export type ProgramChangeLogAction =
 /** Création de la première séquence d'un jour/lieu (ou tête d'une branche rattachée à un repère). */
 export interface ProgramSequenceCreatePayload {
   eventDate: string;
-  location: string;
+  location?: string;
+  placeId?: number | null;
+  roomId?: number | null;
   title: string;
   startTime: string;
   durationMinutes: number;

@@ -85,6 +85,8 @@ export class GatheringGroupsApiService {
       category: GatheringCategory;
       capacityPersons: number | null;
       location: string | null;
+      placeId: number | null;
+      roomId: number | null;
       hostingGroupId: number | null;
       documentLinkId: number | null;
       notes: string | null;

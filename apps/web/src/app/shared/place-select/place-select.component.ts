@@ -1,0 +1,79 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { PlacesApiService } from '../../features/places/places.api';
+import { PlaceOption } from '../../features/places/places.models';
+import { SelectFieldComponent, SelectOption } from '../select-field.component';
+
+export interface PlaceSelection {
+  placeId: number | null;
+  roomId: number | null;
+}
+
+/**
+ * Sélecteur générique Lieu + Salle (facultative), réutilisable par tout écran qui rattache un objet
+ * à un lieu du référentiel. Une salle n'est proposée qu'une fois un lieu choisi, et seulement
+ * parmi les salles de ce lieu. Le lieu seul est valide.
+ */
+@Component({
+  selector: 'app-place-select',
+  imports: [SelectFieldComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<div class="ps">
+    <app-select-field
+      [label]="label()"
+      icon="@tui.map-pin"
+      [searchable]="true"
+      [options]="placeOptions()"
+      [value]="placeId()"
+      [disabled]="disabled()"
+      testId="place-select-place"
+      (valueChange)="pickPlace($event)"
+    />
+    @if (rooms().length) {
+    <app-select-field
+      label="Salle (facultatif)"
+      icon="@tui.door-open"
+      [options]="roomOptions()"
+      [value]="roomId() ?? 0"
+      [disabled]="disabled()"
+      testId="place-select-room"
+      (valueChange)="pickRoom($event)"
+    />
+    }
+  </div>`,
+  styles: `
+    :host { display: block; min-width: 0; }
+    .ps { display: grid; gap: 0.6rem; grid-template-columns: minmax(0, 1fr); }
+  `,
+})
+export class PlaceSelectComponent {
+  private readonly api = inject(PlacesApiService);
+  readonly label = input('Lieu');
+  readonly placeId = input<number | null>(null);
+  readonly roomId = input<number | null>(null);
+  readonly disabled = input(false);
+  readonly selectionChange = output<PlaceSelection>();
+
+  private readonly all = signal<PlaceOption[]>([]);
+  protected readonly placeOptions = computed<SelectOption<number | null>[]>(() => [
+    { value: null, label: 'Aucun lieu du référentiel' },
+    ...this.all().map((p) => ({ value: p.id as number | null, label: p.name })),
+  ]);
+  protected readonly rooms = computed(() => this.all().find((p) => p.id === this.placeId())?.rooms ?? []);
+  protected readonly roomOptions = computed<SelectOption<number>[]>(() => [
+    { value: 0, label: 'Sans salle' },
+    ...this.rooms().map((r) => ({ value: r.id, label: r.name })),
+  ]);
+
+  constructor() {
+    effect(() => {
+      this.api.options().subscribe({ next: (o) => this.all.set(o), error: () => this.all.set([]) });
+    });
+  }
+
+  protected pickPlace(id: number | null) {
+    this.selectionChange.emit({ placeId: id, roomId: null });
+  }
+  protected pickRoom(id: number | null) {
+    this.selectionChange.emit({ placeId: this.placeId(), roomId: id ? id : null });
+  }
+}

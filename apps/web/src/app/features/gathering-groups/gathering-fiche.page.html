@@ -69,10 +69,13 @@
             <label tuiLabel for="f-cap">Capacité (personnes, vide = sans limite)</label>
             <input id="f-cap" tuiInput type="number" min="1" [ngModel]="editCapacity()" (ngModelChange)="editCapacity.set(asText($event))" name="f-cap" />
           </tui-textfield>
+          <app-place-select [placeId]="editPlace().placeId" [roomId]="editPlace().roomId" (selectionChange)="editPlace.set($event)" />
+          @if (!editPlace().placeId) {
           <tui-textfield>
-            <label tuiLabel for="f-loc">Lieu</label>
+            <label tuiLabel for="f-loc">Lieu en texte libre (non rattaché)</label>
             <input id="f-loc" tuiInput type="text" [ngModel]="editLocation()" (ngModelChange)="editLocation.set($event)" name="f-loc" />
           </tui-textfield>
+          }
           <label class="notes-label" for="f-notes">Notes</label>
           <tui-textfield>
             <textarea id="f-notes" tuiTextarea rows="2" placeholder="Précisions sur ce groupe (facultatif)" aria-label="Notes" [ngModel]="editNotes()" (ngModelChange)="editNotes.set($event)" name="f-notes"></textarea>

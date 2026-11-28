@@ -1,3 +1,4 @@
+import { PlaceSelectComponent } from '../../shared/place-select/place-select.component';
 import { GatheringGroupsApiService } from '../gathering-groups/gathering-groups.api';
 import {
   CATEGORY_LABELS,
@@ -115,6 +116,8 @@ const EMPTY_DRAFT = (): ProgramSequenceDraft => ({
 
 interface CreateDraft {
   location: string;
+  placeId: number | null;
+  roomId: number | null;
   title: string;
   startTime: string;
   durationMinutes: number;
@@ -166,6 +169,7 @@ interface OverviewDay {
   standalone: true,
   imports: [
     EventQuickEditorComponent,
+    PlaceSelectComponent,
     ShiftChangesComponent,
     ...SHARED_IMPORTS,
     RouterLink,
@@ -793,6 +797,8 @@ export class ProgrammePage {
   readonly closeGap = signal(false);
   readonly createDraft = signal<CreateDraft>({
     location: '',
+    placeId: null,
+    roomId: null,
     title: '',
     startTime: '09:00',
     durationMinutes: 30,
@@ -1093,6 +1099,8 @@ export class ProgrammePage {
     const startTime = this.chain().length ? this.chain()[0].startTime : '09:00';
     this.createDraft.set({
       location: this.chain().length ? '' : this.location(),
+      placeId: null,
+      roomId: null,
       title: '',
       startTime,
       durationMinutes: 30,
@@ -1112,7 +1120,9 @@ export class ProgrammePage {
     this.api
       .createSequence({
         eventDate: this.eventDate(),
-        location: draft.location.trim(),
+        location: draft.placeId ? undefined : draft.location.trim(),
+        placeId: draft.placeId,
+        roomId: draft.roomId,
         title: draft.title,
         startTime: draft.startTime,
         durationMinutes: draft.durationMinutes,

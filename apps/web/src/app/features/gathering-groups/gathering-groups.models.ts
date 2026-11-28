@@ -112,6 +112,8 @@ export interface GatheringFiche {
   name: string;
   category: GatheringCategory;
   location: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
   notes: string | null;
   jeunes: number;
   animateurs: number;

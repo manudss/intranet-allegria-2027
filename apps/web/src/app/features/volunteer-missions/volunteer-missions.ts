@@ -1,3 +1,4 @@
+import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
@@ -95,7 +96,7 @@ const assignmentDraft = (): VolunteerShiftAssignmentPayload => ({
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
@@ -294,6 +295,14 @@ export class VolunteerMissionsPage implements OnInit {
     this.loadMissions();
   }
 
+  setMissionPlace(sel: PlaceSelection): void {
+    this.missionModel.update((m) => ({ ...m, placeId: sel.placeId, roomId: sel.roomId }));
+  }
+
+  setShiftPlace(sel: PlaceSelection): void {
+    this.shiftModel.update((m) => ({ ...m, placeId: sel.placeId, roomId: sel.roomId }));
+  }
+
   setLocationFilter(location: string): void {
     this.filters.update((filters) => ({ ...filters, location }));
     this.loadMissions();
@@ -334,6 +343,8 @@ export class VolunteerMissionsPage implements OnInit {
       description: mission.description || '',
       volunteerTeamId: mission.volunteerTeamId,
       location: mission.location || '',
+      placeId: mission.placeId ?? null,
+      roomId: mission.roomId ?? null,
       responsibleVolunteerId: mission.responsibleVolunteerId,
       status: mission.status,
       isOptional: mission.isOptional,
@@ -383,6 +394,8 @@ export class VolunteerMissionsPage implements OnInit {
       startAt: this.toLocalDateTime(shift.startAt),
       endAt: this.toLocalDateTime(shift.endAt),
       location: shift.location || '',
+      placeId: shift.placeId ?? null,
+      roomId: shift.roomId ?? null,
       capacity: shift.capacity,
       status: shift.status,
       isOptional: shift.isOptional,

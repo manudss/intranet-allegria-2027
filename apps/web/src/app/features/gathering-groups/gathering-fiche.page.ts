@@ -1,3 +1,4 @@
+import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -37,7 +38,7 @@ type Notice = { kind: 'error' | 'info'; text: string };
 @Component({
   selector: 'app-gathering-fiche',
   standalone: true,
-  imports: [...SHARED_IMPORTS, SelectFieldComponent, PersonPickerComponent, RouterLink, TuiIcon, TuiAvatar, TuiAutoColorPipe],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, SelectFieldComponent, PersonPickerComponent, RouterLink, TuiIcon, TuiAvatar, TuiAutoColorPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gathering-fiche.page.html',
   styleUrl: './gathering-fiche.page.scss',
@@ -75,6 +76,7 @@ export class GatheringFichePage implements OnInit, OnDestroy {
   protected readonly editCategory = signal<GatheringCategory | null>('MIXTE');
   protected readonly editCapacity = signal('');
   protected readonly editLocation = signal('');
+  protected readonly editPlace = signal<PlaceSelection>({ placeId: null, roomId: null });
   protected readonly editNotes = signal('');
 
   // Équipes bénévoles opérationnelles
@@ -256,6 +258,7 @@ export class GatheringFichePage implements OnInit, OnDestroy {
     this.editCategory.set(f.category);
     this.editCapacity.set(f.capacity == null ? '' : String(f.capacity));
     this.editLocation.set(f.location ?? '');
+    this.editPlace.set({ placeId: f.placeId ?? null, roomId: f.roomId ?? null });
     this.editNotes.set(f.notes ?? '');
     this.editing.set(true);
   }
@@ -275,6 +278,8 @@ export class GatheringFichePage implements OnInit, OnDestroy {
         category: this.editCategory() ?? 'MIXTE',
         capacityPersons: capacity,
         location: this.editLocation().trim() || null,
+        placeId: this.editPlace().placeId,
+        roomId: this.editPlace().roomId,
         notes: this.editNotes().trim() || null,
       })
       .subscribe({

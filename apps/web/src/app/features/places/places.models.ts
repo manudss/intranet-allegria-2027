@@ -74,3 +74,10 @@ export interface PlaceFiche extends PlaceListItem {
     teams: Relation<{ id: number; name: string; code: string }>;
   };
 }
+
+export interface PlaceOption {
+  id: number;
+  name: string;
+  kind: PlaceKind;
+  rooms: PlaceRoom[];
+}

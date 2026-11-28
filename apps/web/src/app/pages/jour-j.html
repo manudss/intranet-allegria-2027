@@ -372,7 +372,12 @@
         <tbody>
           @for (loc of locations(); track loc.location) {
           <tr [class.row-alert]="loc.alerts.length > 0">
-            <td class="font-medium">{{ loc.location }}<app-place-card [placeId]="loc.placeId ?? null" /></td>
+            <td class="font-medium">{{ loc.location }}@if (loc.placeId) {
+              <button type="button" class="link-btn" [attr.aria-expanded]="openPlaces().has(loc.placeId)" (click)="togglePlace(loc.placeId)">
+                {{ openPlaces().has(loc.placeId) ? 'Masquer le lieu' : 'Voir le lieu' }}
+              </button>
+              @if (openPlaces().has(loc.placeId)) { <app-place-card [placeId]="loc.placeId" /> }
+            }</td>
             <td class="text-right">
               <span [ngClass]="loc.shiftsInProgress > 0 ? 'status-in-progress' : ''">
                 {{ loc.shiftsInProgress }}

@@ -109,6 +109,25 @@ describe('JourJ', () => {
     expect(component.global()?.shiftCount).toBe(12);
   });
 
+  it("onglet Lieux : 'Voir le lieu' seulement si le groupe est rattaché sans ambiguïté, carte repliée par défaut", async () => {
+    const rows = [
+      { location: 'Gymnase (exemple)', placeId: 7, shiftsInProgress: 0, shiftsUpcoming: 1, assignedVolunteers: 2, alerts: [] },
+      { location: 'Cour (exemple)', placeId: null, shiftsInProgress: 0, shiftsUpcoming: 1, assignedVolunteers: 1, alerts: [] },
+    ];
+    const { fixture, component } = await setup({ getLocationsSummary: vi.fn(() => of(rows)) });
+    component.setTab('locations');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('.link-btn').length).toBe(1);
+    expect(el.querySelector('app-place-card')).toBeNull();
+    component.togglePlace(7);
+    expect(component.openPlaces().has(7)).toBe(true);
+    component.togglePlace(7);
+    expect(component.openPlaces().has(7)).toBe(false);
+  });
+
   it('affiche le titre de la page', async () => {
     const { fixture } = await setup();
     expect(fixture.nativeElement.textContent).toContain('Tableau de bord Jour J');

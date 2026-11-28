@@ -75,6 +75,13 @@ export class JourJ implements OnInit, OnDestroy {
   readonly selectedTeamId = signal<number | null>(null);
   readonly refreshInterval = signal(0);
   readonly activeTab = signal<Tab>('missions');
+  /** Lieux dont la carte est dépliée dans l'onglet Lieux (repliée par défaut : tableau de pilotage compact). */
+  readonly openPlaces = signal<ReadonlySet<number>>(new Set());
+  togglePlace(id: number): void {
+    const next = new Set(this.openPlaces());
+    if (!next.delete(id)) next.add(id);
+    this.openPlaces.set(next);
+  }
 
   // ─── Autorisations ────────────────────────────────────────────────────────
   readonly canWrite = computed(() =>

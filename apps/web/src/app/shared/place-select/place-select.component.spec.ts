@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PlaceSelection, PlaceSelectComponent } from './place-select.component';
 
@@ -13,7 +14,7 @@ describe('PlaceSelectComponent', () => {
   let http: HttpTestingController;
 
   const setup = async (placeId: number | null) => {
-    TestBed.configureTestingModule({ imports: [PlaceSelectComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ imports: [PlaceSelectComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(PlaceSelectComponent);
     fixture.componentRef.setInput('placeId', placeId);
@@ -26,7 +27,7 @@ describe('PlaceSelectComponent', () => {
     return { fixture, emitted, el: fixture.nativeElement as HTMLElement };
   };
 
-  afterEach(() => http.verify());
+  afterEach(() => { http.match((r) => r.url.startsWith('/api/places/')).forEach((r) => r.error(new ProgressEvent('x'), { status: 403 })); http.verify(); });
 
   it("ne propose aucune salle tant qu'aucun lieu n'est choisi", async () => {
     const { el } = await setup(null);
@@ -39,6 +40,15 @@ describe('PlaceSelectComponent', () => {
     TestBed.resetTestingModule();
     const without = await setup(2);
     expect(without.el.querySelector('[data-testid="place-select-room"]')).toBeNull();
+  });
+
+  it("affiche la carte du lieu choisi avec accès à sa fiche (refus de droit : nom seul, sans lien)", async () => {
+    const { fixture, el } = await setup(1);
+    http.expectOne('/api/places/1').flush({ id: 1, name: 'Grande salle (exemple)', kind: 'GATHERING', address: '12 rue de l\'Exemple', postalCode: '42000', city: 'Saint-Étienne', latitude: null, longitude: null, rooms: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('a[href="/lieux/1"]')).not.toBeNull();
+    expect(el.textContent).toContain('12 rue de l');
   });
 
   it("changer de lieu remet la salle à vide", async () => {

@@ -1,3 +1,4 @@
+import { PlaceCardComponent } from '../../shared/place-select/place-card.component';
 import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import {
   ChangeDetectionStrategy,
@@ -38,7 +39,7 @@ type Notice = { kind: 'error' | 'info'; text: string };
 @Component({
   selector: 'app-gathering-fiche',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, SelectFieldComponent, PersonPickerComponent, RouterLink, TuiIcon, TuiAvatar, TuiAutoColorPipe],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, SelectFieldComponent, PersonPickerComponent, RouterLink, TuiIcon, TuiAvatar, TuiAutoColorPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gathering-fiche.page.html',
   styleUrl: './gathering-fiche.page.scss',

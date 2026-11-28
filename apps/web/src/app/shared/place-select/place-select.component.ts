@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { PlacesApiService } from '../../features/places/places.api';
 import { PlaceOption } from '../../features/places/places.models';
+import { PlaceCardComponent } from './place-card.component';
+import { PLACE_KIND_LABELS, PlaceKind } from '../../features/places/places.models';
 import { SelectFieldComponent, SelectOption } from '../select-field.component';
 
 export interface PlaceSelection {
@@ -15,9 +17,17 @@ export interface PlaceSelection {
  */
 @Component({
   selector: 'app-place-select',
-  imports: [SelectFieldComponent],
+  imports: [SelectFieldComponent, PlaceCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="ps">
+    <app-select-field
+      label="Type de lieu (filtre)"
+      icon="@tui.filter"
+      [options]="kindOptions"
+      [value]="kind()"
+      testId="place-select-kind"
+      (valueChange)="kind.set($event)"
+    />
     <app-select-field
       [label]="label()"
       icon="@tui.map-pin"
@@ -28,6 +38,7 @@ export interface PlaceSelection {
       testId="place-select-place"
       (valueChange)="pickPlace($event)"
     />
+    <app-place-card [placeId]="placeId()" />
     @if (rooms().length) {
     <app-select-field
       label="Salle (facultatif)"
@@ -54,9 +65,14 @@ export class PlaceSelectComponent {
   readonly selectionChange = output<PlaceSelection>();
 
   private readonly all = signal<PlaceOption[]>([]);
+  protected readonly kind = signal<PlaceKind | null>(null);
+  protected readonly kindOptions: SelectOption<PlaceKind | null>[] = [
+    { value: null, label: 'Tous les types' },
+    ...(Object.keys(PLACE_KIND_LABELS) as PlaceKind[]).map((k) => ({ value: k as PlaceKind | null, label: PLACE_KIND_LABELS[k] })),
+  ];
   protected readonly placeOptions = computed<SelectOption<number | null>[]>(() => [
     { value: null, label: 'Aucun lieu du référentiel' },
-    ...this.all().map((p) => ({ value: p.id as number | null, label: p.name })),
+    ...this.all().filter((p) => !this.kind() || p.kind === this.kind() || p.id === this.placeId()).map((p) => ({ value: p.id as number | null, label: p.name })),
   ]);
   protected readonly rooms = computed(() => this.all().find((p) => p.id === this.placeId())?.rooms ?? []);
   protected readonly roomOptions = computed<SelectOption<number>[]>(() => [

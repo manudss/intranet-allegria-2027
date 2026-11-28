@@ -1,3 +1,4 @@
+import { PlaceCardComponent } from '../../shared/place-select/place-card.component';
 import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -96,7 +97,7 @@ const assignmentDraft = (): VolunteerShiftAssignmentPayload => ({
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })

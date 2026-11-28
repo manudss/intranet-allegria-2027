@@ -6,6 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Optional } from '@nestjs/common';
+import { PlacesService } from '../places/places.service';
+
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import {
   GatheringGroup,
@@ -93,7 +96,27 @@ export class GatheringGroupsService {
     @InjectRepository(VolunteerTeam)
     private readonly volunteerTeams: Repository<VolunteerTeam>,
     private readonly dataSource: DataSource,
+    @Optional() private readonly places?: PlacesService,
   ) {}
+
+  /** Lieu/salle du référentiel : valide la salle côté serveur et aligne le texte historique. */
+  private async applyPlace(target: { placeId: number | null; roomId: number | null; location: string | null }, dto: { placeId?: number | null; roomId?: number | null; location?: string | null }, creating: boolean) {
+    const has = (k: string) => Object.prototype.hasOwnProperty.call(dto, k);
+    if (has('placeId') || has('roomId')) {
+      if (!this.places) throw new BadRequestException('Référentiel des lieux indisponible');
+      const placeId = has('placeId') ? dto.placeId ?? null : target.placeId;
+      const roomId = has('placeId') && !has('roomId') ? null : has('roomId') ? dto.roomId ?? null : target.roomId;
+      const r = await this.places.resolveLocation(placeId, roomId);
+      target.placeId = r.placeId;
+      target.roomId = r.roomId;
+      if (r.text !== null) target.location = r.text;
+      else if (has('location')) target.location = dto.location ?? null;
+    } else if (!creating && has('location') && (target.placeId !== null || target.roomId !== null)) {
+      // Texte libre modifié à la main : le lieu du référentiel n'est plus celui affiché.
+      target.placeId = null;
+      target.roomId = null;
+    }
+  }
 
   // ---- Portée « ses groupes » -----------------------------------------
 
@@ -437,6 +460,7 @@ export class GatheringGroupsService {
       documentLinkId: dto.documentLinkId ?? null,
       notes: dto.notes ?? null,
     });
+    await this.applyPlace(group, dto, true);
     const saved = await this.groups.save(group);
     // Un nouveau groupe hérite du créneau de sa répartition (retirable ensuite, groupe par groupe).
     if (parent.programSequenceId != null) {
@@ -493,6 +517,7 @@ export class GatheringGroupsService {
     }
     if (Object.prototype.hasOwnProperty.call(dto, 'location'))
       group.location = dto.location ?? null;
+    await this.applyPlace(group, { ...dto, location: group.location }, false);
     if (Object.prototype.hasOwnProperty.call(dto, 'hostingGroupId'))
       group.hostingGroupId = dto.hostingGroupId ?? null;
     if (Object.prototype.hasOwnProperty.call(dto, 'documentLinkId'))

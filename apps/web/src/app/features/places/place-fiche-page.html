@@ -78,7 +78,7 @@
         @case ('events') {
           <section class="panel" aria-label="Événements">
             @for (e of f.relations.events.items; track e.id) {
-              <p class="rel"><b>{{ e.title }}</b> <span class="muted">{{ e.eventDate }} · {{ e.startTime.slice(0, 5) }}–{{ e.endTime.slice(0, 5) }}{{ e.room ? ' · ' + e.room : '' }}</span></p>
+              <p class="rel"><a class="rel-link" [routerLink]="['/programme/evenements', e.id]"><b>{{ e.title }}</b></a> <span class="muted">{{ e.eventDate }} · {{ e.startTime.slice(0, 5) }}–{{ e.endTime.slice(0, 5) }}{{ e.room ? ' · ' + e.room : '' }}</span></p>
             } @empty { <p class="muted">Aucun événement rattaché à ce lieu.</p> }
           </section>
         }
@@ -92,7 +92,7 @@
         @case ('groups') {
           <section class="panel" aria-label="Groupes">
             @for (g of f.relations.groups.items; track g.id) {
-              <p class="rel"><b>{{ g.name }}</b> <span class="muted">{{ g.room ?? '' }}</span></p>
+              <p class="rel"><a class="rel-link" [routerLink]="['/groupes-rassemblement/groupes', g.id]"><b>{{ g.name }}</b></a> <span class="muted">{{ g.room ?? '' }}</span></p>
             } @empty { <p class="muted">Aucun groupe de rassemblement rattaché à ce lieu.</p> }
           </section>
         }

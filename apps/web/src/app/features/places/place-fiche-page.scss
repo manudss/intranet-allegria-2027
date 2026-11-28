@@ -29,3 +29,5 @@
 .feedback.err { color: var(--tui-text-negative); }
 .hint { color: var(--tui-text-secondary); }
 @media (max-width: 760px) { .infos { grid-template-columns: 1fr; } .infos-map { order: -1; } }
+
+.rel-link { color: var(--allegria-primary); text-decoration: underline; }

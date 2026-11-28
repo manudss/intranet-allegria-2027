@@ -74,3 +74,6 @@
   color: var(--appearance-warning);
   margin-left: 0.35rem;
 }
+
+/* Carte du lieu : pleine largeur du panneau (sinon écrasée dans la colonne de valeur sur mobile). */
+.place-full { grid-column: 1 / -1; margin: 0; min-inline-size: 0; }

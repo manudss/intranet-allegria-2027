@@ -110,7 +110,10 @@
         <dt>Équipe</dt>
         <dd>{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</dd>
         <dt>Lieu</dt>
-        <dd>{{ selectedMission()?.location || '—' }}<app-place-card [placeId]="selectedMission()?.placeId ?? null" /></dd>
+        <dd>{{ selectedMission()?.location || '—' }}</dd>
+        @if (selectedMission()?.placeId) {
+          <dd class="place-full"><app-place-card [placeId]="selectedMission()?.placeId ?? null" /></dd>
+        }
         <dt>Optionnelle</dt>
         <dd>{{ selectedMission()?.isOptional ? 'Oui' : 'Non' }}</dd>
         <dt>Description</dt>

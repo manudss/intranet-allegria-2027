@@ -7,8 +7,9 @@ import { TuiTabs } from '@taiga-ui/kit';
 import { PageLayoutComponent } from '../../shared/ui-components';
 import { PersonPickerComponent, PersonSummary } from '../../shared/person-picker.component';
 import { PlacesApiService } from './places.api';
-import { PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceFiche } from './places.models';
+import { PLACE_KIND_COLORS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceFiche } from './places.models';
 import { PlaceFormComponent } from './place-form.component';
+import { tabFromQuery } from './places-stats';
 import { PlacesMapComponent } from './places-map.component';
 
 type TeamOption = { id: number; name: string };
@@ -30,6 +31,7 @@ export class PlaceFichePageComponent implements OnInit {
   private readonly http = inject(HttpClient);
 
   readonly kindLabel = PLACE_KIND_LABELS;
+  readonly kindColor = PLACE_KIND_COLORS;
   readonly trackLabel = PLACE_TRACK_LABELS;
   readonly fiche = signal<PlaceFiche | null>(null);
   readonly loading = signal(true);
@@ -83,6 +85,9 @@ export class PlaceFichePageComponent implements OnInit {
         this.fiche.set(f);
         this.teamIds.set(f.relations.teams.items?.map((t) => t.id) ?? []);
         this.loading.set(false);
+        // Lien profond depuis la liste (?onglet=events|shifts|groups|rooms) ; onglet absent (droit) = Infos.
+        const wanted = tabFromQuery(this.route.snapshot.queryParamMap.get('onglet'));
+        if (wanted && this.tabs().some((t) => t.key === wanted)) this.tab.set(wanted);
       },
       error: (e) => {
         this.loading.set(false);

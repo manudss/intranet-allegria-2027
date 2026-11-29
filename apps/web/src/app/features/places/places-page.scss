@@ -8,11 +8,17 @@
 .places-list { display: grid; gap: 0.6rem; }
 .place-card { border: 1px solid var(--tui-border-normal); border-radius: 0.8rem; background: var(--tui-background-elevation-1); }
 .place-card.is-selected { border-color: var(--tui-background-accent-1); box-shadow: 0 0 0 1px var(--tui-background-accent-1); }
-.place-main { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.75rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 3rem; }
+.place-main { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.75rem 0.75rem 0.4rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 3rem; }
 .place-badge { flex: none; width: 2.1rem; height: 2.1rem; border-radius: 0.4rem; display: grid; place-items: center; font-weight: 700; font-size: 0.8rem; color: #fff; background: var(--tui-background-accent-1); }
+.kind-badge { justify-self: start; color: #fff; font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.6rem; border-radius: 99px; }
+.kind-dot { display: inline-block; inline-size: 0.65rem; block-size: 0.65rem; border-radius: 50%; margin-right: 0.35rem; vertical-align: 0; }
+.logos { display: inline-flex; gap: 0.15rem; margin-right: 0.3rem; vertical-align: middle; }
+.track-logo { inline-size: 1.1rem; block-size: 1.1rem; border-radius: 50%; object-fit: cover; }
+.place-stats { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; padding: 0 0.75rem 0.7rem 3.6rem; font-size: 0.85rem; }
+.stat-link { color: var(--tui-text-action); text-decoration: underline; text-underline-offset: 2px; min-height: 1.5rem; display: inline-flex; align-items: center; }
 .place-text { display: grid; flex: 1; min-width: 0; gap: 0.15rem; }
 .muted { color: var(--tui-text-secondary); font-size: 0.85rem; }
-.track-tag { font-size: 0.75rem; padding: 0.1rem 0.6rem; border-radius: 99px; background: var(--tui-background-neutral-1); }
+.track-tag { display: inline-flex; align-items: center; font-size: 0.75rem; padding: 0.15rem 0.6rem 0.15rem 0.3rem; border-radius: 99px; background: var(--tui-background-neutral-1); }
 .track-tag[data-track='TA'] { background: #dbe8ff; color: #1c3a6e; }
 .track-tag[data-track='ES'] { background: #d8f0dc; color: #1d5e2b; }
 .places-side { display: grid; gap: 0.6rem; position: sticky; top: 1rem; }

@@ -5,7 +5,8 @@ import { TuiChip } from '@taiga-ui/kit';
 import { FormsModule } from '@angular/forms';
 import { PageLayoutComponent } from '../../shared/ui-components';
 import { PlacesApiService } from './places.api';
-import { PLACE_KINDS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceKind, PlaceListItem, PlaceTrack } from './places.models';
+import { PLACE_KINDS, PLACE_KIND_COLORS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PLACE_TRACK_LOGOS, PlaceKind, PlaceListItem, PlaceTrack } from './places.models';
+import { placeStats } from './places-stats';
 import { PlacesMapComponent } from './places-map.component';
 
 /** Lieux du rassemblement : cartes + plan de Saint-Étienne (maquette B), filtres par type. */
@@ -23,6 +24,9 @@ export class PlacesPageComponent implements OnInit {
 
   readonly kinds = PLACE_KINDS;
   readonly kindLabel = PLACE_KIND_LABELS;
+  readonly kindColor = PLACE_KIND_COLORS;
+  readonly trackLogos = PLACE_TRACK_LOGOS;
+  readonly stats = placeStats;
   readonly trackLabel = PLACE_TRACK_LABELS;
   readonly loading = signal(true);
   readonly error = signal(false);
@@ -72,18 +76,18 @@ export class PlacesPageComponent implements OnInit {
   initials(name: string): string {
     return name
       .split(/\s+/)
+      .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
       .filter(Boolean)
       .slice(0, 2)
       .map((w) => w[0]!.toUpperCase())
       .join('');
   }
-  summary(p: PlaceListItem): string {
-    const parts: string[] = [];
-    if (p.counts?.events != null) parts.push(`${p.counts.events} évén.`);
-    if (p.counts?.shifts != null) parts.push(`${p.counts.shifts} créneaux`);
-    if (p.counts?.groups != null) parts.push(`${p.counts.groups} groupes`);
-    if (p.rooms.length) parts.push(`${p.rooms.length} salles`);
-    return parts.join(' · ') || (p.city ?? 'Aucun rattachement');
+  /** Texte de repli quand la carte n'a aucune statistique visible. */
+  fallback(p: PlaceListItem): string {
+    return p.city ?? 'Aucun rattachement';
+  }
+  openId(id: number): void {
+    void this.router.navigate(['/lieux', id]);
   }
   open(p: PlaceListItem): void {
     void this.router.navigate(['/lieux', p.id]);

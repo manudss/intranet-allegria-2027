@@ -12,6 +12,23 @@ export const PLACE_KIND_LABELS: Record<PlaceKind, string> = {
   OTHER: 'Autre',
 };
 export const PLACE_KINDS = Object.keys(PLACE_KIND_LABELS) as PlaceKind[];
+/** Une couleur par type de lieu (avatar, badge, repère de carte). Texte blanc lisible sur chacune. */
+export const PLACE_KIND_COLORS: Record<PlaceKind, string> = {
+  GATHERING: '#c2185b',
+  SCHOOL: '#1565c0',
+  RESTAURATION: '#bf5b00',
+  PARK: '#2e7d32',
+  MUSEUM: '#7b1fa2',
+  PARISH: '#6d4c41',
+  LODGING: '#00838f',
+  OTHER: '#546e7a',
+};
+/** Logos de branche (assets de l'impression des badges, déjà utilisés par l'agenda) ; Commun porte les deux. */
+export const PLACE_TRACK_LOGOS: Record<PlaceTrack, string[]> = {
+  TA: ['/assets/branches/ta.jpg'],
+  ES: ['/assets/branches/es.jpg'],
+  COMMON: ['/assets/branches/ta.jpg', '/assets/branches/es.jpg'],
+};
 export const PLACE_TRACK_LABELS: Record<PlaceTrack, string> = { TA: 'TA', ES: 'ES', COMMON: 'Commun' };
 
 export interface PlaceRoom {

@@ -6,7 +6,7 @@
     <p class="hint" role="alert">{{ error() }}</p>
   } @else if (fiche(); as f) {
     <header class="fiche-head">
-      <span class="badge" aria-hidden="true">{{ f.name.slice(0, 2).toUpperCase() }}</span>
+      <span class="badge" aria-hidden="true" [style.background]="kindColor[f.kind]">{{ f.name.slice(0, 2).toUpperCase() }}</span>
       <div class="fiche-title">
         <h2>{{ f.name }}</h2>
         <div class="tags">

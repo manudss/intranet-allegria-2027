@@ -16,7 +16,7 @@
     <div class="kind-chips" role="group" aria-label="Filtrer par type de lieu">
       <button type="button" tuiChip size="s" [appearance]="kindFilter() === null ? 'primary' : 'outline'" [attr.aria-pressed]="kindFilter() === null" (click)="kindFilter.set(null)">Tous</button>
       @for (k of kinds; track k) {
-        <button type="button" tuiChip size="s" [appearance]="kindFilter() === k ? 'primary' : 'outline'" [attr.aria-pressed]="kindFilter() === k" (click)="toggleKind(k)">{{ kindLabel[k] }}</button>
+        <button type="button" tuiChip size="s" [appearance]="kindFilter() === k ? 'primary' : 'outline'" [attr.aria-pressed]="kindFilter() === k" (click)="toggleKind(k)"><span class="kind-dot" [style.background]="kindColor[k]" aria-hidden="true"></span>{{ kindLabel[k] }}</button>
       }
     </div>
 
@@ -24,7 +24,7 @@
       <span class="chips-label">Piste</span>
       <button type="button" tuiChip size="s" [appearance]="trackFilter() === null ? 'primary' : 'outline'" [attr.aria-pressed]="trackFilter() === null" (click)="trackFilter.set(null)">Toutes</button>
       @for (t of tracks; track t) {
-        <button type="button" tuiChip size="s" [appearance]="trackFilter() === t ? 'primary' : 'outline'" [attr.aria-pressed]="trackFilter() === t" (click)="toggleTrack(t)">{{ trackLabel[t] }}</button>
+        <button type="button" tuiChip size="s" [appearance]="trackFilter() === t ? 'primary' : 'outline'" [attr.aria-pressed]="trackFilter() === t" (click)="toggleTrack(t)"><span class="logos">@for (l of trackLogos[t]; track l) {<img class="track-logo" [src]="l" alt="" />}</span>{{ trackLabel[t] }}</button>
       }
     </div>
 
@@ -38,14 +38,20 @@
           @for (p of shown(); track p.id) {
             <article class="place-card" [class.is-selected]="p.id === selectedId()">
               <button type="button" class="place-main" (click)="select(p.id)" [attr.aria-label]="'Aperçu de ' + p.name">
-                <span class="place-badge" aria-hidden="true">{{ initials(p.name) }}</span>
+                <span class="place-badge" aria-hidden="true" [style.background]="kindColor[p.kind]">{{ initials(p.name) }}</span>
                 <span class="place-text">
                   <b>{{ p.name }}</b>
-                  <span class="muted">{{ kindLabel[p.kind] }}</span>
-                  <span class="muted">{{ summary(p) }}</span>
+                  <span class="kind-badge" [style.background]="kindColor[p.kind]">{{ kindLabel[p.kind] }}</span>
                 </span>
-                <span class="track-tag" [attr.data-track]="p.track">{{ trackLabel[p.track] }}</span>
+                <span class="track-tag" [attr.data-track]="p.track"><span class="logos">@for (l of trackLogos[p.track]; track l) {<img class="track-logo" [src]="l" alt="" />}</span>{{ trackLabel[p.track] }}</span>
               </button>
+              <nav class="place-stats" [attr.aria-label]="'Détails de ' + p.name">
+                @for (st of stats(p); track st.tab) {
+                  <a class="stat-link" [routerLink]="['/lieux', p.id]" [queryParams]="{ onglet: st.tab }">{{ st.text }}</a>
+                } @empty {
+                  <span class="muted">{{ fallback(p) }}</span>
+                }
+              </nav>
             </article>
           } @empty {
             <p class="hint">Aucun lieu ne correspond. Utilisez « Nouveau lieu » pour en ajouter un.</p>
@@ -53,7 +59,7 @@
         </section>
 
         <section class="places-side" aria-label="Plan de Saint-Étienne">
-          <app-places-map class="places-map-host" [places]="shown()" [selectedId]="selectedId()" (selected)="select($event)" />
+          <app-places-map class="places-map-host" [places]="shown()" [selectedId]="selectedId()" (selected)="select($event)" (openFiche)="openId($event)" />
           @if (unlocated() > 0) {
             <p class="muted">{{ unlocated() }} lieu(x) sans point sur la carte : ajoutez leur adresse pour les situer.</p>
           }

@@ -608,8 +608,12 @@ export class ProgramService {
     if (!Object.keys(patch).length && !hasPlace) {
       throw new BadRequestException('Aucune modification à appliquer.');
     }
-    if (hasPlace && dto.placeId !== null && !this.places) {
-      throw new BadRequestException('Référentiel des lieux indisponible');
+    if (hasPlace) {
+      const isId = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v > 0;
+      if (dto.placeId !== null && !isId(dto.placeId)) throw new BadRequestException('placeId invalide : entier positif ou null attendu.');
+      if (dto.roomId !== undefined && dto.roomId !== null && !isId(dto.roomId)) throw new BadRequestException('roomId invalide : entier positif ou null attendu.');
+      if (dto.placeId === null && dto.roomId != null) throw new BadRequestException('Une salle exige un lieu.');
+      if (dto.placeId !== null && !this.places) throw new BadRequestException('Référentiel des lieux indisponible');
     }
 
     return this.dataSource.transaction(async (manager) => {
@@ -623,22 +627,25 @@ export class ProgramService {
           patch.placeId = null;
           patch.roomId = null;
         } else {
+          const placeId = dto.placeId as number;
           const roomId =
-            dto.roomId !== undefined
-              ? dto.roomId
-              : sequence.placeId === dto.placeId
-                ? sequence.roomId
-                : null;
-          const r = await this.places!.resolveLocation(dto.placeId, roomId);
+            dto.roomId !== undefined ? dto.roomId : sequence.placeId === placeId ? sequence.roomId : null;
+          const r = await this.places!.resolveLocation(placeId, roomId);
           if (r.placeId == null || !r.text) throw new BadRequestException('Lieu introuvable.');
+          const placeName = r.text.split(' · ')[0];
           patch.placeId = r.placeId;
           patch.roomId = r.roomId;
-          if (r.text !== sequence.location) {
-            // Changer de ligne d'agenda : mêmes garde-fous que la suppression, puis ajout en fin de la ligne cible.
+          // Même règle que l'interface (sameLane) : la ligne actuelle est déjà celle du lieu (ou d'une de ses salles) → lien seul, libellé jamais réécrit.
+          const sameLane = sequence.location === placeName || sequence.location.startsWith(placeName + ' · ') || sequence.location === r.text;
+          if (!sameLane) {
             if (sequence.status === ProgramSequenceStatus.FROZEN) {
               throw new ConflictException('Une séquence figée ne peut pas changer de ligne : défigez-la.');
             }
-            if (await manager.count(ProgramSequence, { where: { anchorSequenceId: sequenceId } })) {
+            if (sequence.anchorSequenceId !== null) {
+              throw new ConflictException('Cette séquence est une branche parallèle ancrée à une autre : son lieu se change depuis l’agenda, pas ici.');
+            }
+            const children = await manager.find(ProgramSequence, { where: { anchorSequenceId: sequenceId } });
+            if (children.length) {
               throw new ConflictException('Des branches parallèles sont rattachées à cette séquence : retirez-les d’abord.');
             }
             if (this.missionTiming) {
@@ -649,8 +656,13 @@ export class ProgramService {
             }
             const oldLane = await manager.find(ProgramSequence, { where: { eventDate: sequence.eventDate, location: sequence.location } });
             const oldNext = oldLane.find((s) => s.previousSequenceId === sequenceId);
-            const newLane = await manager.find(ProgramSequence, { where: { eventDate: sequence.eventDate, location: r.text } });
-            const tail = newLane.find((s) => !newLane.some((o) => o.previousSequenceId === s.id));
+            const targetAll = await manager.find(ProgramSequence, { where: { eventDate: sequence.eventDate, location: r.text } });
+            const chain = targetAll.filter((s) => s.anchorSequenceId === null);
+            const ends = chain.filter((s) => !chain.some((o) => o.previousSequenceId === s.id));
+            if (chain.length && ends.length !== 1) {
+              throw new ConflictException('La chaîne de la ligne « ' + r.text + ' » est incohérente (fin de ligne non unique) : corrigez-la depuis l’agenda.');
+            }
+            const tail = ends[0] ?? null;
             if (tail && timeToMinutes(sequence.startTime) < timeToMinutes(tail.endTime)) {
               throw new ConflictException(
                 'La ligne « ' + r.text + ' » se termine à ' + tail.endTime + ' ce jour-là, après le début de cette séquence (' + sequence.startTime + ') : décalez-la ou utilisez « Insérer après ».',

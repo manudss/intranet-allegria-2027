@@ -22,6 +22,11 @@ import { PlacesMapComponent } from './places-map.component';
 type TeamOption = { id: number; name: string };
 type Tab = 'infos' | 'events' | 'shifts' | 'groups' | 'teams' | 'rooms';
 
+/** Même règle que le serveur (updateSequence) : la ligne d'agenda est-elle déjà celle du lieu ou d'une de ses salles ? */
+export function sameLane(location: string, placeName: string): boolean {
+  return location === placeName || location.startsWith(placeName + ' · ');
+}
+
 /** Fiche lieu en pleine page (maquette A) : infos, carte, et un onglet par relation visible selon les droits. */
 @Component({
   selector: 'app-place-fiche-page',
@@ -322,8 +327,8 @@ export class PlaceFichePageComponent implements OnInit {
     const id = this.eventPick();
     if (!f || id == null) return '';
     const current = this.eventLocations.get(id) ?? '';
-    return current === f.name
-      ? 'Le libellé est déjà celui du lieu : seul le lien avec le référentiel est ajouté, l’agenda ne bouge pas.'
+    return sameLane(current, f.name)
+      ? 'La ligne actuelle est déjà celle de ce lieu (ou d’une de ses salles) : seul le lien avec le référentiel est ajouté, ligne et libellé ne changent pas.'
       : `L’événement quitte la ligne « ${current} » et passe en fin de la ligne « ${f.name} » de l’agenda ; son ancien voisin est reconnecté à l’événement précédent. Le serveur refuse si l’événement est figé, a des branches parallèles, pilote des horaires bénévoles ou chevauche la fin de la ligne cible.`;
   }
   attachEvent(): void {

@@ -61,7 +61,7 @@ type PisteFilter = Track | 'NONE' | 'ALL';
             <div class="actions">
               <a [routerLink]="['/groupes-rassemblement', 'groupes', g.groupId]" target="_blank">Fiche</a>
               <button type="button" [disabled]="disabled() || isLinked(g)" (click)="pick.emit(g)">
-                {{ isLinked(g) ? 'Déjà lié' : 'Lier ce groupe à ce créneau' }}
+                {{ isLinked(g) ? doneLabel() : actionLabel() }}
               </button>
             </div>
           </li>
@@ -95,6 +95,10 @@ export class GatheringGroupPickerComponent {
   readonly options = input.required<GatheringGroupOption[]>();
   readonly currentSequenceId = input<number | null>(null);
   readonly disabled = input(false);
+  /** Groupes déjà rattachés à la cible (un lieu, par exemple) ; s'ajoute au lien par créneau. */
+  readonly linkedIds = input<number[]>([]);
+  readonly actionLabel = input('Lier ce groupe à ce créneau');
+  readonly doneLabel = input('Déjà lié');
   readonly pick = output<GatheringGroupOption>();
 
   protected readonly categoryLabels = CATEGORY_LABELS;
@@ -132,7 +136,7 @@ export class GatheringGroupPickerComponent {
   });
 
   protected isLinked(g: GatheringGroupOption): boolean {
-    return g.sequences.some((s) => s.id === this.currentSequenceId());
+    return this.linkedIds().includes(g.groupId) || (this.currentSequenceId() !== null && g.sequences.some((s) => s.id === this.currentSequenceId()));
   }
 
   protected readonly filtered = computed(() => {

@@ -3,6 +3,7 @@ import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { form, required, submit } from '@angular/forms/signals';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
@@ -115,6 +116,7 @@ export class VolunteerMissionsPage implements OnInit {
   private readonly assignmentsApi = inject(VolunteerShiftAssignmentsApiService);
   private readonly teamsApi = inject(VolunteerTeamsApiService);
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly columns: readonly DataTableColumn<VolunteerMission>[] = [
     {
@@ -596,7 +598,13 @@ export class VolunteerMissionsPage implements OnInit {
         status: filters.status || undefined,
       })
       .pipe(finalize(() => this.loading.set(false)))
-      .subscribe((missions) => this.missions.set(missions));
+      .subscribe((missions) => {
+        this.missions.set(missions);
+        // Lien profond (?mission=ID), par exemple depuis la fiche d'un lieu : ouvre la mission.
+        const wanted = Number(this.route.snapshot.queryParamMap.get('mission'));
+        const found = wanted ? missions.find((m) => m.id === wanted) : undefined;
+        if (found && this.selectedMission()?.id !== found.id) this.openMission(found);
+      });
   }
 
   private loadShifts(missionId: number): void {

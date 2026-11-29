@@ -17,7 +17,8 @@ describe('lieux : statistiques cliquables, couleurs, logos', () => {
   });
   it("l'onglet d'URL inconnu est ignoré", () => {
     expect(tabFromQuery('groups')).toBe('groups');
-    expect(tabFromQuery('teams')).toBeNull();
+    expect(tabFromQuery('teams')).toBe('teams');
+    expect(tabFromQuery('zzz')).toBeNull();
     expect(tabFromQuery(null)).toBeNull();
   });
   it('chaque type a une couleur propre et chaque piste des logos', () => {

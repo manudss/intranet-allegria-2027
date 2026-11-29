@@ -6,8 +6,15 @@ import { TuiButton, TuiInput, TuiLabel } from '@taiga-ui/core';
 import { TuiTabs } from '@taiga-ui/kit';
 import { PageLayoutComponent } from '../../shared/ui-components';
 import { PersonPickerComponent, PersonSummary } from '../../shared/person-picker.component';
+import { DatePipe, TitleCasePipe } from '@angular/common';
+import { MyAccessService } from '../../core/my-access.service';
+import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
+import { GatheringGroupPickerComponent } from '../gathering-groups/gathering-group-picker.component';
+import { GatheringGroupsApiService } from '../gathering-groups/gathering-groups.api';
+import { CATEGORY_LABELS, GatheringGroupOption, toGroupOptions } from '../gathering-groups/gathering-groups.models';
+import { VolunteerMissionsApiService } from '../../services/api.services';
 import { PlacesApiService } from './places.api';
-import { PLACE_KIND_COLORS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceFiche } from './places.models';
+import { PLACE_KIND_COLORS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PLACE_TRACK_LOGOS, PlaceFiche } from './places.models';
 import { PlaceFormComponent } from './place-form.component';
 import { tabFromQuery } from './places-stats';
 import { PlacesMapComponent } from './places-map.component';
@@ -19,7 +26,7 @@ type Tab = 'infos' | 'events' | 'shifts' | 'groups' | 'teams' | 'rooms';
 @Component({
   selector: 'app-place-fiche-page',
   standalone: true,
-  imports: [RouterLink, FormsModule, PageLayoutComponent, PlaceFormComponent, PlacesMapComponent, PersonPickerComponent, TuiButton, TuiTabs, TuiLabel, ...TuiInput],
+  imports: [RouterLink, DatePipe, TitleCasePipe, SelectFieldComponent, GatheringGroupPickerComponent, FormsModule, PageLayoutComponent, PlaceFormComponent, PlacesMapComponent, PersonPickerComponent, TuiButton, TuiTabs, TuiLabel, ...TuiInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './place-fiche-page.html',
   styleUrls: ['./place-fiche-page.scss'],
@@ -29,10 +36,26 @@ export class PlaceFichePageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
+  private readonly access = inject(MyAccessService);
+  private readonly missionsApi = inject(VolunteerMissionsApiService);
+  private readonly groupsApi = inject(GatheringGroupsApiService);
 
   readonly kindLabel = PLACE_KIND_LABELS;
   readonly kindColor = PLACE_KIND_COLORS;
   readonly trackLabel = PLACE_TRACK_LABELS;
+  readonly trackLogos = PLACE_TRACK_LOGOS;
+  readonly categoryLabel = CATEGORY_LABELS;
+  readonly canEditGroups = () => this.access.can('GATHERING_GROUPS', 'EDIT');
+  readonly shiftStatusLabel: Record<string, string> = { TODO: 'À faire', ASSIGNED: 'Assigné', IN_PROGRESS: 'En cours', DONE: 'Terminé', CANCELLED: 'Annulé', NOT_DONE: 'Non réalisé' };
+  readonly addingGroup = signal(false);
+  readonly groupOptions = signal<GatheringGroupOption[]>([]);
+  readonly teamToAdd = signal<number | null>(null);
+  readonly canEditMissions = () => this.access.can('OPERATIONAL_TEAMS', 'EDIT');
+  readonly missionChoices = signal<SelectOption<number>[]>([]);
+  readonly missionPick = signal<number | null>(null);
+  readonly shiftChoices = signal<SelectOption<number>[]>([]);
+  readonly shiftPick = signal<number | null>(null);
+  readonly addingShift = signal(false);
   readonly fiche = signal<PlaceFiche | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -74,7 +97,26 @@ export class PlaceFichePageComponent implements OnInit {
     return f ? [f.address, [f.postalCode, f.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '';
   });
 
+  /** Date ISO d'une valeur texte PostgreSQL (« 2027-10-31 08:00:00+00 »). */
+  at(v: string): Date {
+    return new Date(v.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00'));
+  }
+
+  /** Événements regroupés par jour, comme l'agenda de la page Événements. */
+  readonly eventDays = computed(() => {
+    const items = this.fiche()?.relations.events.items ?? [];
+    const days = new Map<string, typeof items>();
+    for (const e of items) days.set(e.eventDate, [...(days.get(e.eventDate) ?? []), e]);
+    return [...days].map(([date, events]) => ({ date, events }));
+  });
+
+  /** Équipes encore proposables : celles du lieu en sont retirées. */
+  readonly teamChoices = computed<SelectOption<number>[]>(() =>
+    (this.teamOptions() ?? []).filter((t) => !this.teamIds().includes(t.id)).map((t) => ({ value: t.id, label: t.name })),
+  );
+
   ngOnInit(): void {
+    this.access.load();
     this.reload();
   }
 
@@ -87,7 +129,10 @@ export class PlaceFichePageComponent implements OnInit {
         this.loading.set(false);
         // Lien profond depuis la liste (?onglet=events|shifts|groups|rooms) ; onglet absent (droit) = Infos.
         const wanted = tabFromQuery(this.route.snapshot.queryParamMap.get('onglet'));
-        if (wanted && this.tabs().some((t) => t.key === wanted)) this.tab.set(wanted);
+        if (wanted && this.tabs().some((t) => t.key === wanted)) {
+          this.tab.set(wanted);
+          if (wanted === 'teams') this.loadTeamOptions();
+        }
       },
       error: (e) => {
         this.loading.set(false);
@@ -98,7 +143,10 @@ export class PlaceFichePageComponent implements OnInit {
 
   selectTab(i: number): void {
     const t = this.tabs()[i];
-    if (t) this.tab.set(t.key);
+    if (t) {
+      this.tab.set(t.key);
+      if (t.key === 'teams') this.loadTeamOptions();
+    }
   }
 
   onSaved(): void {
@@ -157,6 +205,98 @@ export class PlaceFichePageComponent implements OnInit {
     this.api.setTeams(f.id, this.teamIds()).subscribe({ next: () => { this.editingTeams.set(false); this.reload(); this.say('Équipes du lieu enregistrées.'); }, error: (e) => this.fail(e) });
   }
 
+  /** Groupes : ouvre le sélecteur évolué (même composant que sur la fiche événement). */
+  toggleAddGroup(): void {
+    const open = !this.addingGroup();
+    this.addingGroup.set(open);
+    if (open) {
+      this.groupsApi.list().subscribe({ next: (r) => this.groupOptions.set(toGroupOptions(r)), error: () => this.groupOptions.set([]) });
+    }
+  }
+  attachGroup(g: GatheringGroupOption): void {
+    const f = this.fiche();
+    if (!f) return;
+    this.groupsApi.updateGroup(g.groupId, { placeId: f.id, roomId: null }).subscribe({
+      next: () => { this.addingGroup.set(false); this.reload(); this.say(`Groupe « ${g.name} » rattaché à ce lieu.`); },
+      error: (e) => this.fail(e),
+    });
+  }
+  detachGroup(id: number, name: string): void {
+    this.groupsApi.updateGroup(id, { placeId: null, roomId: null }).subscribe({
+      next: () => { this.reload(); this.say(`Groupe « ${name} » retiré de ce lieu.`); },
+      error: (e) => this.fail(e),
+    });
+  }
+  groupIds(): number[] {
+    return this.fiche()?.relations.groups.items?.map((g) => g.id) ?? [];
+  }
+
+  /** Équipes : ajout par sélecteur, retrait par bouton, enregistrement immédiat. */
+  loadTeamOptions(): void {
+    if (this.teamOptions() === null) {
+      this.http.get<TeamOption[]>('/api/volunteer-teams').subscribe({ next: (t) => this.teamOptions.set(t), error: () => { this.teamOptions.set([]); this.say('Liste des équipes indisponible (droits).', true); } });
+    }
+  }
+  addTeam(id: number | null): void {
+    const f = this.fiche();
+    if (!f || id == null) return;
+    this.api.setTeams(f.id, [...this.teamIds(), id]).subscribe({ next: () => { this.teamToAdd.set(null); this.reload(); this.say('Équipe ajoutée au lieu.'); }, error: (e) => this.fail(e) });
+  }
+  removeTeam(id: number): void {
+    const f = this.fiche();
+    if (!f) return;
+    this.api.setTeams(f.id, this.teamIds().filter((x) => x !== id)).subscribe({ next: () => { this.reload(); this.say('Équipe retirée du lieu.'); }, error: (e) => this.fail(e) });
+  }
+
+  /** Missions et créneaux : on choisit une mission, puis la mission elle-même ou l'un de ses créneaux. */
+  toggleAddShift(): void {
+    const open = !this.addingShift();
+    this.addingShift.set(open);
+    if (open && this.missionChoices().length === 0) {
+      this.missionsApi.listFiltered().subscribe({
+        next: (ms) => this.missionChoices.set(ms.map((m) => ({ value: m.id, label: m.title }))),
+        error: () => this.say('Liste des missions indisponible (droits).', true),
+      });
+    }
+  }
+  pickMission(id: number | null): void {
+    this.missionPick.set(id);
+    this.shiftPick.set(null);
+    this.shiftChoices.set([]);
+    if (id == null) return;
+    this.missionsApi.listShifts(id).subscribe({
+      next: (list) => this.shiftChoices.set(list.map((s) => ({ value: s.id, label: `${new Date(s.startAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} – ${new Date(s.endAt).toLocaleTimeString('fr-FR', { timeStyle: 'short' })}${s.placeId === this.fiche()?.id ? ' (déjà ici)' : ''}` }))),
+      error: () => this.say('Créneaux indisponibles (droits).', true),
+    });
+  }
+  attachMission(): void {
+    const f = this.fiche();
+    const id = this.missionPick();
+    if (!f || id == null) return;
+    this.missionsApi.update(id, { placeId: f.id, roomId: null }).subscribe({ next: () => this.afterShiftLink('Mission rattachée à ce lieu.'), error: (e) => this.fail(e) });
+  }
+  attachShift(): void {
+    const f = this.fiche();
+    const m = this.missionPick();
+    const s = this.shiftPick();
+    if (!f || m == null || s == null) return;
+    this.missionsApi.updateShift(m, s, { placeId: f.id, roomId: null }).subscribe({ next: () => this.afterShiftLink('Créneau rattaché à ce lieu.'), error: (e) => this.fail(e) });
+  }
+  detachShift(missionId: number, shiftId: number): void {
+    this.missionsApi.updateShift(missionId, shiftId, { placeId: null, roomId: null }).subscribe({ next: () => { this.reload(); this.say('Créneau retiré de ce lieu.'); }, error: (e) => this.fail(e) });
+  }
+  detachMission(id: number): void {
+    this.missionsApi.update(id, { placeId: null, roomId: null }).subscribe({ next: () => { this.reload(); this.say('Mission retirée de ce lieu.'); }, error: (e) => this.fail(e) });
+  }
+  private afterShiftLink(text: string): void {
+    this.addingShift.set(false);
+    this.missionPick.set(null);
+    this.shiftPick.set(null);
+    this.shiftChoices.set([]);
+    this.reload();
+    this.say(text);
+  }
+
   copyAddress(): void {
     void navigator.clipboard?.writeText(this.fullAddress());
     this.say('Adresse copiée.');
@@ -165,3 +305,4 @@ export class PlaceFichePageComponent implements OnInit {
     void this.router.navigate(['/lieux']);
   }
 }
+

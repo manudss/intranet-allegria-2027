@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../core/auth.service';
@@ -65,6 +66,7 @@ describe('VolunteerMissionsPage', () => {
     await TestBed.configureTestingModule({
       imports: [VolunteerMissionsPage],
       providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ mission: String(mission.id) }) } } },
         {
           provide: VolunteerMissionsApiService,
           useValue: {
@@ -101,6 +103,8 @@ describe('VolunteerMissionsPage', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.missions()).toEqual([mission]);
+    // Lien profond ?mission=ID (depuis la fiche d'un lieu) : la mission s'ouvre.
+    expect(fixture.componentInstance.selectedMission()?.id).toBe(mission.id);
     expect(
       fixture.componentInstance.assignmentStatusLabel(VolunteerShiftAssignmentStatus.CONFIRMED),
     ).toBe('Confirmée');

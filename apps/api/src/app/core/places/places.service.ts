@@ -232,8 +232,8 @@ export class PlacesService {
 
     const events: Relation<unknown> = vis.events
       ? await (async () => {
-          const items = await q<{ id: number; title: string; eventDate: string; startTime: string; endTime: string; room: string | null }>(
-            `SELECT s."id", s."title", s."eventDate"::text AS "eventDate", s."startTime"::text AS "startTime", s."endTime"::text AS "endTime", r."name" AS room
+          const items = await q<{ id: number; title: string; eventDate: string; startTime: string; endTime: string; track: string; status: string; room: string | null }>(
+            `SELECT s."id", s."title", s."eventDate"::text AS "eventDate", s."startTime"::text AS "startTime", s."endTime"::text AS "endTime", s."track"::text AS track, s."status"::text AS status, r."name" AS room
              FROM "program_sequences" s LEFT JOIN "place_rooms" r ON r."id" = s."room_id" WHERE s."place_id" = $1 ORDER BY s."eventDate", s."startTime"`,
             [id],
           );
@@ -252,8 +252,8 @@ export class PlacesService {
       : hidden();
     const shifts: Relation<unknown> = vis.missions
       ? await (async () => {
-          const items = await q<{ id: number; missionId: number; missionTitle: string; startAt: string; endAt: string; room: string | null }>(
-            `SELECT s."id", s."mission_id" AS "missionId", m."title" AS "missionTitle", s."startAt"::text AS "startAt", s."endAt"::text AS "endAt", r."name" AS room
+          const items = await q<{ id: number; missionId: number; missionTitle: string; startAt: string; endAt: string; status: string; capacity: number | null; isOptional: boolean; room: string | null }>(
+            `SELECT s."id", s."mission_id" AS "missionId", m."title" AS "missionTitle", s."startAt"::text AS "startAt", s."endAt"::text AS "endAt", s."status"::text AS status, s."capacity", s."isOptional" AS "isOptional", r."name" AS room
              FROM "volunteer_shifts" s JOIN "volunteer_missions" m ON m."id" = s."mission_id" LEFT JOIN "place_rooms" r ON r."id" = s."room_id"
              WHERE s."place_id" = $1 ORDER BY s."startAt"`,
             [id],
@@ -265,8 +265,9 @@ export class PlacesService {
     let groups: Relation<unknown> = hidden();
     if (vis.groups) {
       const allowed = vis.groups === 'ALL' || gatheringScope.all ? null : gatheringScope.gatheringGroupIds.length ? gatheringScope.gatheringGroupIds : userGroupIds;
-      const items = await q<{ id: number; name: string; room: string | null }>(
-        `SELECT g."id", g."name", r."name" AS room FROM "gathering_groups" g LEFT JOIN "place_rooms" r ON r."id" = g."room_id"
+      const items = await q<{ id: number; name: string; category: string; capacityPersons: number | null; repartitionName: string | null; room: string | null }>(
+        `SELECT g."id", g."name", g."category"::text AS category, g."capacity_persons" AS "capacityPersons", rp."name" AS "repartitionName", r."name" AS room
+         FROM "gathering_groups" g LEFT JOIN "place_rooms" r ON r."id" = g."room_id" LEFT JOIN "gathering_repartitions" rp ON rp."id" = g."repartition_id"
          WHERE g."place_id" = $1 AND ($2::int[] IS NULL OR g."id" = ANY($2::int[])) ORDER BY g."name"`,
         [id, allowed],
       );

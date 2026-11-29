@@ -84,10 +84,10 @@ export interface PlaceFiche extends PlaceListItem {
   /** Absent si la personne n'a pas le droit sur l'annuaire des bénévoles. */
   responsible?: { id: number; name: string } | null;
   relations: {
-    events: Relation<{ id: number; title: string; eventDate: string; startTime: string; endTime: string; room: string | null }>;
+    events: Relation<{ id: number; title: string; eventDate: string; startTime: string; endTime: string; track: 'TA' | 'ES' | 'COMMON'; status: string; room: string | null }>;
     missions: Relation<{ id: number; title: string; room: string | null }>;
-    shifts: Relation<{ id: number; missionId: number; missionTitle: string; startAt: string; endAt: string; room: string | null }>;
-    groups: Relation<{ id: number; name: string; room: string | null }>;
+    shifts: Relation<{ id: number; missionId: number; missionTitle: string; startAt: string; endAt: string; status: string; capacity: number | null; isOptional: boolean; room: string | null }>;
+    groups: Relation<{ id: number; name: string; category: 'TA' | 'ES' | 'MIXTE'; capacityPersons: number | null; repartitionName: string | null; room: string | null }>;
     teams: Relation<{ id: number; name: string; code: string }>;
   };
 }

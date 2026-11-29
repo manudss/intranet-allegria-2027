@@ -1,6 +1,6 @@
 import { PlaceListItem } from './places.models';
 
-export type PlaceTab = 'events' | 'shifts' | 'groups' | 'rooms';
+export type PlaceTab = 'events' | 'shifts' | 'groups' | 'teams' | 'rooms';
 export interface PlaceStat {
   tab: PlaceTab;
   text: string;
@@ -18,5 +18,5 @@ export function placeStats(p: PlaceListItem): PlaceStat[] {
 
 /** Onglet demandé dans l'URL (?onglet=…), ou null s'il est inconnu. */
 export function tabFromQuery(value: string | null): PlaceTab | null {
-  return value === 'events' || value === 'shifts' || value === 'groups' || value === 'rooms' ? value : null;
+  return value === 'events' || value === 'shifts' || value === 'groups' || value === 'teams' || value === 'rooms' ? value : null;
 }

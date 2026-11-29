@@ -76,7 +76,7 @@ export class PlacesMapComponent implements OnDestroy {
       m.on('click', () => this.selected.emit(p.id));
       m.addTo(this.layer);
       this.markers.set(p.id, m);
-      if (on) setTimeout(() => m.openPopup());
+      if (on && this.places().length > 1) setTimeout(() => m.openPopup());
     }
     if (!this.fitted && points.length) {
       this.map.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 15 });

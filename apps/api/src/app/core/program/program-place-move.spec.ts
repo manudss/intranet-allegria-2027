@@ -21,7 +21,7 @@ function seq(id: number, location: string, start: string, prev: number | null, e
   } as unknown as ProgramSequence;
 }
 
-const PLACES: Record<number, string> = { 5: 'Gymnase', 6: 'Grande salle', 7: 'Cour' };
+const PLACES: Record<number, string> = { 5: 'Gymnase', 6: 'Grande salle', 7: 'Cour', 8: 'Parc', 9: 'Parc · Nord' };
 function setup(rows: ProgramSequence[], boundSequenceIds: number[] = []) {
   const state = { sequences: rows, logs: [] as ProgramChangeLog[], nextId: 900 };
   const manager = {
@@ -132,5 +132,39 @@ describe('updateSequence : rattachement à un lieu (déplacement de ligne)', () 
       await expect(service.updateSequence(USER, 2, bad)).rejects.toBeInstanceOf(BadRequestException);
     }
     expect(state.logs).toHaveLength(0);
+  });
+
+  it('noms contenant le séparateur : « Parc » et « Parc · Nord » sont deux lieux distincts, jamais assimilés par préfixe', async () => {
+    const a = setup([seq(1, 'Parc · Nord', '08:00', null)]);
+    await a.service.updateSequence(USER, 1, { placeId: 8 });
+    expect(a.get(1)).toMatchObject({ location: 'Parc', placeId: 8 });
+    const b = setup([seq(1, 'Parc', '08:00', null)]);
+    await b.service.updateSequence(USER, 1, { placeId: 9 });
+    expect(b.get(1)).toMatchObject({ location: 'Parc · Nord', placeId: 9 });
+  });
+
+  it('aucun rapprochement flou : casse ou espaces différents ne comptent pas comme la même ligne', async () => {
+    const { service, get } = setup([seq(1, 'grande salle ', '08:00', null)]);
+    await service.updateSequence(USER, 1, { placeId: 6 });
+    expect(get(1)).toMatchObject({ location: 'Grande salle', placeId: 6 });
+  });
+
+  it('salle explicite différente de celle de la ligne : déplacement vers la ligne « lieu · salle » demandée, jamais une ligne/salle incohérentes', async () => {
+    const { service, get } = setup([seq(1, 'Grande salle · Salle 3', '08:00', null, { placeId: 6, roomId: 3 })]);
+    await service.updateSequence(USER, 1, { placeId: 6, roomId: 4 });
+    expect(get(1)).toMatchObject({ location: 'Grande salle · Salle 4', placeId: 6, roomId: 4 });
+  });
+
+  it('dryRun : mêmes contrôles et mêmes refus, aucune écriture ni journal ; annonce déplacement ou lien seul', async () => {
+    const { service, get, state } = setup([...lanes(), seq(10, 'Gymnase', '09:30', null)]);
+    await expect(service.updateSequence(USER, 3, { placeId: 5, dryRun: true })).rejects.toBeInstanceOf(ConflictException);
+    const move = await service.updateSequence(USER, 2, { placeId: 7, dryRun: true });
+    expect(move).toEqual({ dryRun: true, move: true, from: 'Grande salle', to: 'Cour' });
+    const link = await service.updateSequence(USER, 2, { placeId: 6, dryRun: true });
+    expect(link).toEqual({ dryRun: true, move: false, from: 'Grande salle', to: 'Grande salle' });
+    expect(get(2)).toMatchObject({ location: 'Grande salle', previousSequenceId: 1, placeId: null });
+    expect(get(3).previousSequenceId).toBe(2);
+    expect(state.logs).toHaveLength(0);
+    await expect(service.updateSequence(USER, 2, { title: 'x', placeId: 7, dryRun: true })).rejects.toBeInstanceOf(BadRequestException);
   });
 });

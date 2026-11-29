@@ -104,9 +104,9 @@
               </div>
               @if (addingEvent()) {
                 <div class="add-team">
-                  <app-select-field label="Événement de l'agenda" [options]="eventChoices()" [searchable]="true" [value]="eventPick()" (valueChange)="eventPick.set($event)" />
-                  @if (eventConsequence(); as c) { <p class="muted" role="status">{{ c }}</p> }
-                  <button tuiButton type="button" size="m" [disabled]="eventPick() === null" (click)="attachEvent()">Confirmer le rattachement</button>
+                  <app-select-field label="Événement de l'agenda" [options]="eventChoices()" [searchable]="true" [value]="eventPick()" (valueChange)="pickEvent($event)" />
+                  @if (eventConsequence(); as c) { <p [class.muted]="!eventRefused()" [attr.role]="eventRefused() ? 'alert' : 'status'">{{ c }}</p> }
+                  <button tuiButton type="button" size="m" [disabled]="eventPick() === null || eventRefused()" (click)="attachEvent()">Confirmer le rattachement</button>
                 </div>
               }
             }

@@ -22,11 +22,6 @@ import { PlacesMapComponent } from './places-map.component';
 type TeamOption = { id: number; name: string };
 type Tab = 'infos' | 'events' | 'shifts' | 'groups' | 'teams' | 'rooms';
 
-/** Même règle que le serveur (updateSequence) : la ligne d'agenda est-elle déjà celle du lieu ou d'une de ses salles ? */
-export function sameLane(location: string, placeName: string): boolean {
-  return location === placeName || location.startsWith(placeName + ' · ');
-}
-
 /** Fiche lieu en pleine page (maquette A) : infos, carte, et un onglet par relation visible selon les droits. */
 @Component({
   selector: 'app-place-fiche-page',
@@ -66,7 +61,6 @@ export class PlaceFichePageComponent implements OnInit {
   readonly addingEvent = signal(false);
   readonly eventChoices = signal<SelectOption<number>[]>([]);
   readonly eventPick = signal<number | null>(null);
-  private readonly eventLocations = new Map<number, string>();
   readonly fiche = signal<PlaceFiche | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -315,21 +309,27 @@ export class PlaceFichePageComponent implements OnInit {
     if (!open) return;
     this.groupsApi.sequenceOptions().subscribe({
       next: (list) => {
-        this.eventLocations.clear();
-        list.forEach((e) => this.eventLocations.set(e.id, e.location));
         this.eventChoices.set(list.map((e) => ({ value: e.id, label: `${e.eventDate.slice(8, 10)}/${e.eventDate.slice(5, 7)} ${e.startTime.slice(0, 5)} · ${e.title} (${e.location})` })));
       },
       error: () => this.say('Liste des événements indisponible (droits).', true),
     });
   }
-  eventConsequence(): string {
+  /** Conséquence annoncée par le serveur lui-même (simulation sans écriture : mêmes contrôles, mêmes refus). */
+  readonly eventConsequence = signal('');
+  readonly eventRefused = signal(false);
+  pickEvent(id: number | null): void {
+    this.eventPick.set(id);
+    this.eventConsequence.set('');
+    this.eventRefused.set(false);
     const f = this.fiche();
-    const id = this.eventPick();
-    if (!f || id == null) return '';
-    const current = this.eventLocations.get(id) ?? '';
-    return sameLane(current, f.name)
-      ? 'La ligne actuelle est déjà celle de ce lieu (ou d’une de ses salles) : seul le lien avec le référentiel est ajouté, ligne et libellé ne changent pas.'
-      : `L’événement quitte la ligne « ${current} » et passe en fin de la ligne « ${f.name} » de l’agenda ; son ancien voisin est reconnecté à l’événement précédent. Le serveur refuse si l’événement est figé, a des branches parallèles, pilote des horaires bénévoles ou chevauche la fin de la ligne cible.`;
+    if (id == null || !f) return;
+    this.programApi.previewSequencePlace(id, f.id).subscribe({
+      next: (p) => this.eventConsequence.set(
+        p.move
+          ? `L’événement quitte la ligne « ${p.from} » et passe en fin de la ligne « ${p.to} » de l’agenda ; son ancien voisin est reconnecté à l’événement précédent.`
+          : `Sa ligne « ${p.from} » est déjà celle de ce lieu : seul le lien avec le référentiel est ajouté, ligne et libellé ne changent pas.`),
+      error: (e) => { this.eventRefused.set(true); this.eventConsequence.set(e?.error?.message ?? 'Rattachement impossible.'); },
+    });
   }
   attachEvent(): void {
     const f = this.fiche();

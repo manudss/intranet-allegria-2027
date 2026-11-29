@@ -119,6 +119,9 @@ export class UpdateSequenceDto {
   })
   placeId?: number | null;
 
+  @ApiPropertyOptional({ description: 'Avec placeId : ne rien écrire, renvoyer {dryRun, move, from, to} après les mêmes contrôles (refus identiques).' })
+  dryRun?: boolean;
+
   @ApiPropertyOptional({ nullable: true, description: 'Salle du lieu ; omis = conserve la salle si le lieu ne change pas.' })
   roomId?: number | null;
 }

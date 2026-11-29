@@ -813,6 +813,11 @@ export class ProgramApiService {
     return this.http.post<ProgramSequence>(`${this.base}/sequences`, payload);
   }
 
+  /** Simulation sans écriture du rattachement d'une séquence à un lieu : mêmes contrôles et refus que le serveur. */
+  previewSequencePlace(sequenceId: number, placeId: number): Observable<{ dryRun: true; move: boolean; from: string; to: string }> {
+    return this.http.patch<{ dryRun: true; move: boolean; from: string; to: string }>(`${this.base}/sequences/${sequenceId}`, { placeId, dryRun: true });
+  }
+
   updateSequence(
     sequenceId: number,
     payload: ProgramSequenceUpdatePayload,

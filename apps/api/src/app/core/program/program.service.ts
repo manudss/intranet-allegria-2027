@@ -608,6 +608,9 @@ export class ProgramService {
     if (!Object.keys(patch).length && !hasPlace) {
       throw new BadRequestException('Aucune modification à appliquer.');
     }
+    if (dto.dryRun && (!hasPlace || Object.keys(patch).length)) {
+      throw new BadRequestException('dryRun s’utilise seul, avec placeId.');
+    }
     if (hasPlace) {
       const isId = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v > 0;
       if (dto.placeId !== null && !isId(dto.placeId)) throw new BadRequestException('placeId invalide : entier positif ou null attendu.');
@@ -624,6 +627,7 @@ export class ProgramService {
       const moved: string[] = [];
       if (hasPlace) {
         if (dto.placeId === null) {
+          if (dto.dryRun) return { dryRun: true, move: false, from: sequence.location, to: sequence.location } as never;
           patch.placeId = null;
           patch.roomId = null;
         } else {
@@ -632,11 +636,14 @@ export class ProgramService {
             dto.roomId !== undefined ? dto.roomId : sequence.placeId === placeId ? sequence.roomId : null;
           const r = await this.places!.resolveLocation(placeId, roomId);
           if (r.placeId == null || !r.text) throw new BadRequestException('Lieu introuvable.');
-          const placeName = r.text.split(' · ')[0];
           patch.placeId = r.placeId;
           patch.roomId = r.roomId;
-          // Même règle que l'interface (sameLane) : la ligne actuelle est déjà celle du lieu (ou d'une de ses salles) → lien seul, libellé jamais réécrit.
-          const sameLane = sequence.location === placeName || sequence.location.startsWith(placeName + ' · ') || sequence.location === r.text;
+          // Identité exacte : la ligne est déjà celle du lieu/salle demandés seulement si son libellé est EXACTEMENT celui que le référentiel produit
+          // pour (lieu, salle). Aucun découpage du libellé, aucun préfixe, aucun rapprochement de casse/espaces. Sinon : déplacement (ou refus).
+          const sameLane = sequence.location === r.text;
+          if (sameLane && dto.dryRun) {
+            return { dryRun: true, move: false, from: sequence.location, to: r.text } as never;
+          }
           if (!sameLane) {
             if (sequence.status === ProgramSequenceStatus.FROZEN) {
               throw new ConflictException('Une séquence figée ne peut pas changer de ligne : défigez-la.');
@@ -667,6 +674,9 @@ export class ProgramService {
               throw new ConflictException(
                 'La ligne « ' + r.text + ' » se termine à ' + tail.endTime + ' ce jour-là, après le début de cette séquence (' + sequence.startTime + ') : décalez-la ou utilisez « Insérer après ».',
               );
+            }
+            if (dto.dryRun) {
+              return { dryRun: true, move: true, from: sequence.location, to: r.text } as never;
             }
             if (oldNext) {
               await manager.update(ProgramSequence, oldNext.id, { previousSequenceId: sequence.previousSequenceId });

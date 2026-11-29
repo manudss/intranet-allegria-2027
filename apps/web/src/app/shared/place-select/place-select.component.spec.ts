@@ -29,7 +29,7 @@ describe('PlaceSelectComponent', () => {
 
   afterEach(() => { http.match((r) => r.url.startsWith('/api/places/')).forEach((r) => r.error(new ProgressEvent('x'), { status: 403 })); http.verify(); });
 
-  it('le filtre de piste (TA/ES/Commun) restreint les lieux proposés, le lieu déjà choisi reste listé', async () => {
+  it('le filtre de branche (TA/ES/Commun) restreint les lieux proposés, le lieu déjà choisi reste listé', async () => {
     const { fixture } = await setup(1);
     const c = fixture.componentInstance as unknown as { track: { set: (v: string | null) => void }; placeOptions: () => { value: number | null }[] };
     expect(c.placeOptions().map((o) => o.value)).toEqual([null, 1, 2]);

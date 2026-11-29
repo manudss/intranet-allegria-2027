@@ -168,12 +168,12 @@ export const CATEGORY_LABELS: Record<GatheringCategory, string> = {
 export const TRACK_LABELS: Record<Track, string> = {
   TA: 'TA',
   ES: 'ES',
-  COMMON: 'Piste à renseigner',
+  COMMON: 'Branche à renseigner',
 };
 
 export const GATHERING_CATEGORIES: GatheringCategory[] = ['TA', 'ES', 'MIXTE'];
 
-/** Couleurs de piste, reprises de features/program/programme.ts. */
+/** Couleurs de branche, reprises de features/program/programme.ts. */
 export const TRACK_COLORS: Record<Track, string> = {
   TA: '#fe0002',
   ES: '#00b2b2',

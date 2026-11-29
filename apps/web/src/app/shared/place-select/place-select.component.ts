@@ -29,7 +29,7 @@ export interface PlaceSelection {
       (valueChange)="kind.set($event)"
     />
     <app-select-field
-      label="Piste (filtre)"
+      label="Branche (filtre)"
       icon="@tui.filter"
       [options]="trackOptions"
       [value]="track()"
@@ -76,7 +76,7 @@ export class PlaceSelectComponent {
   protected readonly kind = signal<PlaceKind | null>(null);
   protected readonly track = signal<PlaceTrack | null>(null);
   protected readonly trackOptions: SelectOption<PlaceTrack | null>[] = [
-    { value: null, label: 'Toutes les pistes' },
+    { value: null, label: 'Toutes les branches' },
     ...(Object.keys(PLACE_TRACK_LABELS) as PlaceTrack[]).map((t) => ({ value: t as PlaceTrack | null, label: PLACE_TRACK_LABELS[t] })),
   ];
   protected readonly kindOptions: SelectOption<PlaceKind | null>[] = [

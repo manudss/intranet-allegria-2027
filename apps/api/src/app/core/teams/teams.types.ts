@@ -17,7 +17,7 @@ export class CreateTeamDto {
   @ApiPropertyOptional({ example: 10, minimum: 1 })
   maxSize?: number;
 
-  @ApiPropertyOptional({ enum: ProgramSequenceTrack, example: 'TA', description: "Piste de l'équipe : TA ou ES. COMMON = pas encore renseignée (ne peut entrer que dans un groupe mixte)." })
+  @ApiPropertyOptional({ enum: ProgramSequenceTrack, example: 'TA', description: "Branche de l'équipe : TA ou ES. COMMON = pas encore renseignée (ne peut entrer que dans un groupe mixte)." })
   track?: ProgramSequenceTrack;
 
   @ApiPropertyOptional({ example: 'Equipe calme, prefere ateliers logistiques.' })

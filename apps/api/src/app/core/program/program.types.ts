@@ -34,7 +34,7 @@ export class InsertSequenceDto {
 
   @ApiPropertyOptional({
     enum: ProgramSequenceTrack,
-    description: 'Piste visée : TA, ES ou temps commun (défaut : COMMON)',
+    description: 'Branche visée : TA, ES ou temps commun (défaut : COMMON)',
   })
   track?: ProgramSequenceTrack;
 }

@@ -323,7 +323,7 @@ describe('ProgrammePage', () => {
     http.verify();
   });
 
-  it('filtre les créneaux par piste dans le calendrier, sans toucher aux données', () => {
+  it('filtre les créneaux par branche dans le calendrier, sans toucher aux données', () => {
     const { component, flushDay } = setup(['VIEWER']);
     flushDay([
       seq(1, '08:00', null, { track: ProgramSequenceTrack.TA }),
@@ -342,7 +342,7 @@ describe('ProgrammePage', () => {
     expect(component.columns()[0].blocks).toHaveLength(3);
   });
 
-  it('vue « Par piste » : communs pleine largeur, TA/ES appariés sur le même horaire, filtre appliqué', () => {
+  it('vue « Par branche » : communs pleine largeur, TA/ES appariés sur le même horaire, filtre appliqué', () => {
     const { component, flushDay } = setup(['VIEWER']);
     flushDay([
       seq(1, '09:00', null, { title: 'Rassemblement' }), // commun
@@ -360,14 +360,14 @@ describe('ProgrammePage', () => {
     expect(rows[2].ta?.title).toBe('Sortie');
     expect(rows[2].es).toBeNull(); // TA seul : moitié vide, pas de déplacement
 
-    // Le filtre par piste s'applique aussi à cette vue.
+    // Le filtre par branche s'applique aussi à cette vue.
     component.setTrackFilter(ProgramSequenceTrack.ES);
     const filtered = component.trackRows();
     expect(filtered).toHaveLength(1);
     expect(filtered[0].es?.title).toBe('Atelier');
   });
 
-  it('vue « Par piste » : le cadre de scission noté « Temps séparé » n\u2019est pas rendu en double', () => {
+  it('vue « Par branche » : le cadre de scission noté « Temps séparé » n\u2019est pas rendu en double', () => {
     const { component, flushDay } = setup(['VIEWER']);
     const split = 'Temps séparé : un programme par groupe (TA / ES).';
     flushDay([
@@ -405,7 +405,7 @@ describe('ProgrammePage', () => {
     expect(rows[6].ta?.startTime).toBe('20:30');
   });
 
-  it('envoie la piste choisie à la création', () => {
+  it('envoie la branche choisie à la création', () => {
     const { component, http, flushDay } = setup(['COORDINATOR']);
     flushDay();
 
@@ -693,7 +693,7 @@ describe('ProgrammePage', () => {
     expect(component.columns().flatMap((column) => column.blocks)).toHaveLength(3);
   });
 
-  it('la recherche surligne aussi dans la vue « Par piste »', () => {
+  it('la recherche surligne aussi dans la vue « Par branche »', () => {
     const { component, flushDay } = setup(['VIEWER']);
     flushDay([
       seq(1, '08:00', null, { title: 'Grand Jeu', track: ProgramSequenceTrack.TA }),

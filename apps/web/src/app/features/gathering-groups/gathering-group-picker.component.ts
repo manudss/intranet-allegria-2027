@@ -17,7 +17,7 @@ import {
 type PisteFilter = Track | 'NONE' | 'ALL';
 
 /**
- * Sélecteur évolué de groupe de rassemblement : recherche et filtres (type, piste du créneau lié,
+ * Sélecteur évolué de groupe de rassemblement : recherche et filtres (type, branche du créneau lié,
  * répartition, état), chaque ligne affichant type, lieu, équipes, personnes, capacité et créneau
  * déjà lié. Le choix émet le groupe ; l'appelant décide de l'action.
  */
@@ -34,7 +34,7 @@ type PisteFilter = Track | 'NONE' | 'ALL';
           <input type="text" [ngModel]="query()" (ngModelChange)="query.set($event)" name="picker-query" placeholder="Nom, lieu ou répartition…" />
         </label>
         <app-select-field label="Type" [options]="typeOptions" [value]="type()" (valueChange)="type.set($event ?? 'ALL')" />
-        <app-select-field label="Piste du créneau lié" [options]="pisteOptions" [value]="piste()" (valueChange)="piste.set($event ?? 'ALL')" />
+        <app-select-field label="Branche du créneau lié" [options]="pisteOptions" [value]="piste()" (valueChange)="piste.set($event ?? 'ALL')" />
         <app-select-field label="Répartition" [options]="repartitionOptions()" [value]="repartition()" (valueChange)="repartition.set($event ?? 'ALL')" />
         <app-select-field label="État" [options]="stateOptions" [value]="state()" (valueChange)="state.set($event ?? 'ALL')" />
       </div>
@@ -118,7 +118,7 @@ export class GatheringGroupPickerComponent {
     ...GATHERING_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] })),
   ];
   protected readonly pisteOptions: SelectOption<PisteFilter>[] = [
-    { value: 'ALL', label: 'Toutes les pistes' },
+    { value: 'ALL', label: 'Toutes les branches' },
     { value: 'TA', label: 'TA' },
     { value: 'ES', label: 'ES' },
     { value: 'COMMON', label: 'Temps commun' },

@@ -8,7 +8,7 @@ import { AddressCandidate, EMPTY_POSITION, MapPosition, MapPositionFieldComponen
 import { PLACE_KINDS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceKind, PlaceListItem, PlacePayload, PlaceTrack } from './places.models';
 import { PlacesApiService } from './places.api';
 
-/** Formulaire d'un lieu : identité, type, piste, infos, adresse précise et point exact (composant de position). */
+/** Formulaire d'un lieu : identité, type, branche, infos, adresse précise et point exact (composant de position). */
 @Component({
   selector: 'app-place-form',
   standalone: true,

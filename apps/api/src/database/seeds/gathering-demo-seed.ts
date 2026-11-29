@@ -17,10 +17,10 @@ import { loadPlaceIndex } from './places-demo-seed';
 /**
  * Jeu de démonstration des groupes de rassemblement, branché sur le planning (créneaux de
  * l'agenda réellement semés) pour couvrir les cas à tester dans l'interface :
- * - répartition liée à un temps commun (repas, jeu) ou à une piste TA / ES, et autonome ;
+ * - répartition liée à un temps commun (repas, jeu) ou à une branche TA / ES, et autonome ;
  * - groupes TA, ES, Mixte ; vide, avec places, presque complet, complet, en dépassement ;
  * - dérogation de dépassement active ; groupe sans limite de capacité ;
- * - équipes sans piste renseignée (seulement acceptées par un groupe Mixte) ;
+ * - équipes sans branche renseignée (seulement acceptées par un groupe Mixte) ;
  * - équipes présentes dans plusieurs répartitions, dont deux créneaux qui se chevauchent
  *   (alerte de chevauchement) ;
  * - équipes bénévoles opérationnelles rattachées, responsables nommés ;
@@ -191,7 +191,7 @@ export async function seedGatheringDemo(
   // 2. Grand jeu dans la ville (temps commun) : groupes TA, ES et Mixte, avec équipes à placer.
   const jeu = await build(
     'Grand jeu du samedi apres-midi',
-    'Exemple : trois groupes par piste pour le grand jeu. Des équipes restent à placer pour tester le dispatch.',
+    'Exemple : trois groupes par branche pour le grand jeu. Des équipes restent à placer pour tester le dispatch.',
     sequence('2027-11-01', 'Jeu dans la ville', ProgramSequenceTrack.COMMON),
     [
       { name: 'Vikings', category: TA, location: 'Grand terrain', fill: 1.6, teams: 6 },
@@ -204,10 +204,10 @@ export async function seedGatheringDemo(
     { managers: true },
   );
 
-  // 3. Messe en paroisse, par piste : deux répartitions liées aux créneaux TA et ES.
+  // 3. Messe en paroisse, par branche : deux répartitions liées aux créneaux TA et ES.
   await build(
-    'Messe en paroisse (piste TA)',
-    'Lié au créneau TA. Seules les équipes TA entrent dans les groupes TA ; les équipes sans piste attendent leur piste.',
+    'Messe en paroisse (branche TA)',
+    'Lié au créneau TA. Seules les équipes TA entrent dans les groupes TA ; les équipes sans branche attendent leur branche.',
     sequence('2027-11-01', 'Temps de la Parole', ProgramSequenceTrack.TA),
     [
       { name: 'Paroisse Saint-Pierre', category: TA, location: 'Saint-Pierre', fill: 1.1, teams: 30 },
@@ -217,8 +217,8 @@ export async function seedGatheringDemo(
     taTeams,
   );
   await build(
-    'Messe en autre paroisse (piste ES)',
-    'Lié au créneau ES, même heure que la piste TA.',
+    'Messe en autre paroisse (branche ES)',
+    'Lié au créneau ES, même heure que la branche TA.',
     sequence('2027-11-01', 'Temps de la parole', ProgramSequenceTrack.ES),
     [
       { name: 'Paroisse Sainte-Anne', category: ES, location: 'Sainte-Anne', fill: 1.2, teams: 30 },
@@ -278,7 +278,7 @@ export async function seedGatheringDemo(
   // 7. Départs : un car par groupe, créneau du dernier jour.
   await build(
     'Départs des équipes, mercredi 03/11',
-    'Lié au créneau des départs : un point de départ par groupe, équipes sans piste acceptées (groupes Mixte).',
+    'Lié au créneau des départs : un point de départ par groupe, équipes sans branche acceptées (groupes Mixte).',
     sequence('2027-11-03', 'Départs des équipes'),
     [
       { name: 'Départ gare', category: MIXTE, location: 'Gare', fill: 1.3, teams: 40 },

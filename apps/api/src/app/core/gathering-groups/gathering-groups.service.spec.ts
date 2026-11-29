@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GatheringGroupCategory, ProgramSequenceTrack } from '../entities';
 import { GatheringGroupsService } from './gathering-groups.service';
 
-/** Données fictives : règles de pistes, jauges, capacité bloquante et proposition. */
+/** Données fictives : règles de branches, jauges, capacité bloquante et proposition. */
 
 const repartition = (overrides: Record<string, unknown> = {}) => ({
   id: 1,
@@ -141,8 +141,8 @@ const build = (data: {
   return { service, manager, sequenceLinks, dataSource };
 };
 
-describe('règle des pistes (TA / ES / mixte)', () => {
-  it('un groupe TA ou ES n accepte que sa piste, un groupe mixte accepte tout', () => {
+describe('règle des branches (TA / ES / mixte)', () => {
+  it('un groupe TA ou ES n accepte que sa branche, un groupe mixte accepte tout', () => {
     expect(GatheringGroupsService.trackAllowed(GatheringGroupCategory.TA, ProgramSequenceTrack.TA)).toBe(true);
     expect(GatheringGroupsService.trackAllowed(GatheringGroupCategory.TA, ProgramSequenceTrack.ES)).toBe(false);
     expect(GatheringGroupsService.trackAllowed(GatheringGroupCategory.TA, ProgramSequenceTrack.COMMON)).toBe(false);
@@ -153,7 +153,7 @@ describe('règle des pistes (TA / ES / mixte)', () => {
     expect(GatheringGroupsService.trackAllowed(GatheringGroupCategory.MIXTE, ProgramSequenceTrack.COMMON)).toBe(true);
   });
 
-  it('refuse l affectation d une équipe d une autre piste', async () => {
+  it('refuse l affectation d une équipe d une autre branche', async () => {
     const { service } = build({
       groups: [group(1, { category: GatheringGroupCategory.TA })],
       teams: [team(7, ProgramSequenceTrack.ES)],
@@ -261,7 +261,7 @@ describe('proposition automatique', () => {
     ]);
   });
 
-  it('ne propose rien dans un groupe d une autre piste', async () => {
+  it('ne propose rien dans un groupe d une autre branche', async () => {
     const { service } = build({
       groups: [group(1, { category: GatheringGroupCategory.ES, capacityPersons: 30 })],
       teams: [team(11, ProgramSequenceTrack.TA)],
@@ -269,7 +269,7 @@ describe('proposition automatique', () => {
     const out = await service.propose(1, ALL);
     expect(out.assignments).toEqual([]);
     expect(out.unplaced).toEqual([
-      { teamId: 11, teamName: 'Équipe 11', reason: 'Aucun groupe de sa piste' },
+      { teamId: 11, teamName: 'Équipe 11', reason: 'Aucun groupe de sa branche' },
     ]);
   });
 

@@ -553,7 +553,7 @@ export class GatheringGroupsService {
 
   // ---- Dispatch des équipes ----------------------------------------------
 
-  /** Règle des pistes : un groupe TA ou ES n'accepte que les équipes de sa piste. */
+  /** Règle des branches : un groupe TA ou ES n'accepte que les équipes de sa branche. */
   static trackAllowed(category: GatheringGroupCategory, track: ProgramSequenceTrack): boolean {
     if (category === GatheringGroupCategory.MIXTE) return true;
     return String(category) === String(track);
@@ -572,7 +572,7 @@ export class GatheringGroupsService {
       if (!team) throw new BadRequestException(`Équipe ${teamId} introuvable`);
       if (!GatheringGroupsService.trackAllowed(group.category, team.track)) {
         throw new BadRequestException(
-          `L'équipe « ${team.name} » (piste ${team.track}) n'entre pas dans un groupe ${group.category}.`,
+          `L'équipe « ${team.name} » (branche ${team.track}) n'entre pas dans un groupe ${group.category}.`,
         );
       }
       const existing = await manager.findOne(GatheringGroupTeam, {
@@ -803,7 +803,7 @@ export class GatheringGroupsService {
           teamName: team.name,
           reason: groups.some((g) => GatheringGroupsService.trackAllowed(g.category, team.track))
             ? 'Capacité insuffisante dans les groupes compatibles'
-            : 'Aucun groupe de sa piste',
+            : 'Aucun groupe de sa branche',
         });
         continue;
       }
@@ -864,7 +864,7 @@ export class GatheringGroupsService {
         if (!team) throw new BadRequestException(`Équipe ${change.teamId} introuvable`);
         if (!GatheringGroupsService.trackAllowed(group.category, team.track)) {
           throw new BadRequestException(
-            `L'équipe « ${team.name} » (piste ${team.track}) n'entre pas dans un groupe ${group.category}.`,
+            `L'équipe « ${team.name} » (branche ${team.track}) n'entre pas dans un groupe ${group.category}.`,
           );
         }
         for (const [gid, list] of finalTeams) {
@@ -1103,7 +1103,7 @@ export class GatheringGroupsService {
   // ---- Alertes ----------------------------------------------------------------
 
   /**
-   * Alertes d'une répartition : dépassement, groupe presque complet, équipe sans piste
+   * Alertes d'une répartition : dépassement, groupe presque complet, équipe sans branche
    * renseignée, et chevauchement d'horaires quand une même équipe est dans deux
    * répartitions liées à des événements de l'agenda qui se chevauchent.
    */
@@ -1148,7 +1148,7 @@ export class GatheringGroupsService {
             groupId: groupId ?? 0,
             teamId: team.id,
             teamName: team.name,
-            message: `L'équipe « ${team.name} » n'a pas de piste renseignée (TA ou ES).`,
+            message: `L'équipe « ${team.name} » n'a pas de branche renseignée (TA ou ES).`,
           });
         }
       }

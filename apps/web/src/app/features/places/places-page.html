@@ -20,8 +20,8 @@
       }
     </div>
 
-    <div class="kind-chips" role="group" aria-label="Filtrer par piste">
-      <span class="chips-label">Piste</span>
+    <div class="kind-chips" role="group" aria-label="Filtrer par branche">
+      <span class="chips-label">Branche</span>
       <button type="button" tuiChip size="s" [appearance]="trackFilter() === null ? 'primary' : 'outline'" [attr.aria-pressed]="trackFilter() === null" (click)="trackFilter.set(null)">Toutes</button>
       @for (t of tracks; track t) {
         <button type="button" tuiChip size="s" [appearance]="trackFilter() === t ? 'primary' : 'outline'" [attr.aria-pressed]="trackFilter() === t" (click)="toggleTrack(t)"><span class="logos">@for (l of trackLogos[t]; track l) {<img class="track-logo" [src]="l" alt="" />}</span>{{ trackLabel[t] }}</button>

@@ -83,10 +83,10 @@ export class GatheringDispatchPage implements OnInit, OnDestroy {
   protected readonly membershipFilter = signal<'ALL' | 'WITH' | 'WITHOUT'>('ALL');
   protected readonly minPersons = signal('');
   protected readonly trackOptions: SelectOption<Track | 'ALL'>[] = [
-    { value: 'ALL', label: 'Toutes les pistes' },
+    { value: 'ALL', label: 'Toutes les branches' },
     { value: 'TA', label: 'TA' },
     { value: 'ES', label: 'ES' },
-    { value: 'COMMON', label: 'Piste à renseigner' },
+    { value: 'COMMON', label: 'Branche à renseigner' },
   ];
   protected readonly membershipOptions: SelectOption<'ALL' | 'WITH' | 'WITHOUT'>[] = [
     { value: 'ALL', label: 'Avec ou sans autre groupe' },
@@ -159,7 +159,7 @@ export class GatheringDispatchPage implements OnInit, OnDestroy {
   );
 
 
-  /** Logos officiels des pistes et de la catégorie commune (même dossier que les logos existants). */
+  /** Logos officiels des branches et de la catégorie commune (même dossier que les logos existants). */
   protected readonly trackLogos: Record<Track, string> = {
     TA: '/assets/branches/ta.jpg',
     ES: '/assets/branches/es.jpg',
@@ -256,8 +256,8 @@ export class GatheringDispatchPage implements OnInit, OnDestroy {
     if (!team) return null;
     if (group.category !== 'MIXTE' && group.category !== team.track) {
       return team.track === 'COMMON'
-        ? `Piste de l'équipe à renseigner : seul un groupe Mixte l'accepte`
-        : `Piste ${team.track} : n'entre pas dans un groupe ${CATEGORY_LABELS[group.category]}`;
+        ? `Branche de l'équipe à renseigner : seul un groupe Mixte l'accepte`
+        : `Branche ${team.track} : n'entre pas dans un groupe ${CATEGORY_LABELS[group.category]}`;
     }
     const allowOverflow = this.board()?.repartition.allowOverflow;
     if (!allowOverflow && group.capacity != null && group.persons + team.persons > group.capacity) {

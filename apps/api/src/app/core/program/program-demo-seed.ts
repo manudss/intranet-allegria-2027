@@ -37,7 +37,7 @@ export const MAIN_LOCATION = 'Grande salle';
 /** Un lieu parallèle : ses séquences suivent les créneaux (`slot`) de la chaîne principale du jour. */
 export interface ProgramSeedBranch {
   location: string;
-  /** Piste portée par les séquences de la branche. */
+  /** Branche portée par les séquences de la branche. */
   track: 'TA' | 'ES';
   items: {
     slot: number;

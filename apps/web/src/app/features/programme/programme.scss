@@ -780,7 +780,7 @@ $header-height: 2.5rem;
   .pending-bar { padding: 0.5rem 0.75rem; font-size: 0.85rem; }
 }
 
-/* Pistes TA / ES / temps commun : la couleur de la bordure gauche existante est posée en ligne. */
+/* Branches TA / ES / temps commun : la couleur de la bordure gauche existante est posée en ligne. */
 
 
 .track-logo {
@@ -820,7 +820,7 @@ $header-height: 2.5rem;
   margin-right: 0.25rem;
 }
 
-/* Vue « Par piste » : deux colonnes TA / ES, temps communs pleine largeur (maquette validée). */
+/* Vue « Par branche » : deux colonnes TA / ES, temps communs pleine largeur (maquette validée). */
 .groups-view {
   display: flex;
   flex-direction: column;

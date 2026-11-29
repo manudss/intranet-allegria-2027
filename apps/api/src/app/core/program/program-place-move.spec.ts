@@ -167,4 +167,16 @@ describe('updateSequence : rattachement à un lieu (déplacement de ligne)', () 
     expect(state.logs).toHaveLength(0);
     await expect(service.updateSequence(USER, 2, { title: 'x', placeId: 7, dryRun: true })).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('dryRun : seul `true` simule ; tout autre type est refusé en 400 sans écriture', async () => {
+    const { service, get, state } = setup(lanes());
+    for (const bad of ['true', 1, 0, null, {}]) {
+      await expect(service.updateSequence(USER, 2, { placeId: 7, dryRun: bad as never })).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(get(2).location).toBe('Grande salle');
+    expect(state.logs).toHaveLength(0);
+    // dryRun:false = PATCH réel
+    await service.updateSequence(USER, 2, { placeId: 7, dryRun: false });
+    expect(get(2).location).toBe('Cour');
+  });
 });

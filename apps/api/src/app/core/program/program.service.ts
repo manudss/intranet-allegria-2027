@@ -47,6 +47,7 @@ import {
   SetSequenceGroupsDto,
   UpdateSequenceDto,
   UpdateTaskDto,
+  SequencePlacePreview,
 } from './program.types';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -598,7 +599,7 @@ export class ProgramService {
     user: ProgramRequestUser,
     sequenceId: number,
     dto: UpdateSequenceDto,
-  ): Promise<ProgramSequenceView> {
+  ): Promise<ProgramSequenceView | SequencePlacePreview> {
     const patch = this.validateMetadata(dto);
     if (dto.title !== undefined) {
       this.assertTitle(dto.title);
@@ -608,7 +609,10 @@ export class ProgramService {
     if (!Object.keys(patch).length && !hasPlace) {
       throw new BadRequestException('Aucune modification à appliquer.');
     }
-    if (dto.dryRun && (!hasPlace || Object.keys(patch).length)) {
+    if (dto.dryRun !== undefined && typeof dto.dryRun !== 'boolean') {
+      throw new BadRequestException('dryRun invalide : booléen attendu.');
+    }
+    if (dto.dryRun === true && (!hasPlace || Object.keys(patch).length)) {
       throw new BadRequestException('dryRun s’utilise seul, avec placeId.');
     }
     if (hasPlace) {
@@ -627,7 +631,7 @@ export class ProgramService {
       const moved: string[] = [];
       if (hasPlace) {
         if (dto.placeId === null) {
-          if (dto.dryRun) return { dryRun: true, move: false, from: sequence.location, to: sequence.location } as never;
+          if (dto.dryRun === true) return { dryRun: true, move: false, from: sequence.location, to: sequence.location };
           patch.placeId = null;
           patch.roomId = null;
         } else {
@@ -641,8 +645,8 @@ export class ProgramService {
           // Identité exacte : la ligne est déjà celle du lieu/salle demandés seulement si son libellé est EXACTEMENT celui que le référentiel produit
           // pour (lieu, salle). Aucun découpage du libellé, aucun préfixe, aucun rapprochement de casse/espaces. Sinon : déplacement (ou refus).
           const sameLane = sequence.location === r.text;
-          if (sameLane && dto.dryRun) {
-            return { dryRun: true, move: false, from: sequence.location, to: r.text } as never;
+          if (sameLane && dto.dryRun === true) {
+            return { dryRun: true, move: false, from: sequence.location, to: r.text };
           }
           if (!sameLane) {
             if (sequence.status === ProgramSequenceStatus.FROZEN) {
@@ -675,8 +679,8 @@ export class ProgramService {
                 'La ligne « ' + r.text + ' » se termine à ' + tail.endTime + ' ce jour-là, après le début de cette séquence (' + sequence.startTime + ') : décalez-la ou utilisez « Insérer après ».',
               );
             }
-            if (dto.dryRun) {
-              return { dryRun: true, move: true, from: sequence.location, to: r.text } as never;
+            if (dto.dryRun === true) {
+              return { dryRun: true, move: true, from: sequence.location, to: r.text };
             }
             if (oldNext) {
               await manager.update(ProgramSequence, oldNext.id, { previousSequenceId: sequence.previousSequenceId });

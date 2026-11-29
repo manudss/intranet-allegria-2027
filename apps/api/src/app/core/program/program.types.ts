@@ -250,3 +250,12 @@ export interface ProgramChangeLogView {
 }
 
 export type ProgramRequestUser = { id: number; email: string; roles: string[] };
+
+/** Réponse du PATCH d'une séquence avec `dryRun: true` : simulation sans écriture ni journal. */
+export interface SequencePlacePreview {
+  dryRun: true;
+  /** true : la séquence changerait de ligne d'agenda ; false : seul le lien avec le référentiel serait ajouté. */
+  move: boolean;
+  from: string;
+  to: string;
+}

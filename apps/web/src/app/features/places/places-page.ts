@@ -1,3 +1,4 @@
+import { placeInitials } from './place-initials';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiInput } from '@taiga-ui/core';
@@ -74,13 +75,7 @@ export class PlacesPageComponent implements OnInit {
     this.selectedId.set(id);
   }
   initials(name: string): string {
-    return name
-      .split(/\s+/)
-      .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]!.toUpperCase())
-      .join('');
+    return placeInitials(name);
   }
   /** Texte de repli quand la carte n'a aucune statistique visible. */
   fallback(p: PlaceListItem): string {

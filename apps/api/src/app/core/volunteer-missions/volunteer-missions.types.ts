@@ -39,6 +39,9 @@ export class CreateVolunteerMissionDto {
   @ApiPropertyOptional({ example: 2, nullable: true, description: 'Salle du lieu choisi (facultative).' })
   roomId?: number | null;
 
+  @ApiPropertyOptional({ description: "Avec placeId : confirme le remplacement d'un texte de lieu existant différent (sinon 409 LOCATION_REPLACE qui nomme l'ancien texte)." })
+  confirmReplaceLocation?: boolean;
+
   @ApiPropertyOptional({ example: 12, nullable: true })
   responsibleVolunteerId?: number | null;
 
@@ -77,6 +80,9 @@ export class CreateVolunteerShiftDto {
 
   @ApiPropertyOptional({ example: 2, nullable: true, description: 'Salle du lieu choisi (facultative).' })
   roomId?: number | null;
+
+  @ApiPropertyOptional({ description: "Avec placeId : confirme le remplacement d'un texte de lieu existant différent (sinon 409 LOCATION_REPLACE qui nomme l'ancien texte)." })
+  confirmReplaceLocation?: boolean;
 
   @ApiPropertyOptional({ example: 8, nullable: true })
   capacity?: number | null;

@@ -173,6 +173,8 @@ export interface VolunteerMission {
   location: string | null;
   placeId?: number | null;
   roomId?: number | null;
+  /** Confirme le remplacement d'un texte de lieu existant différent (sinon 409 LOCATION_REPLACE). */
+  confirmReplaceLocation?: boolean;
   responsibleVolunteerId: number | null;
   responsibleVolunteer: Volunteer | null;
   status: VolunteerMissionStatus;
@@ -190,6 +192,7 @@ export interface VolunteerShift {
   location: string | null;
   placeId?: number | null;
   roomId?: number | null;
+  confirmReplaceLocation?: boolean;
   capacity: number | null;
   status: VolunteerShiftStatus;
   isOptional: boolean;

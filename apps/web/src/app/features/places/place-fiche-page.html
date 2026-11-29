@@ -6,7 +6,7 @@
     <p class="hint" role="alert">{{ error() }}</p>
   } @else if (fiche(); as f) {
     <header class="fiche-head">
-      <span class="badge" aria-hidden="true" [style.background]="kindColor[f.kind]">{{ f.name.slice(0, 2).toUpperCase() }}</span>
+      <span class="badge" aria-hidden="true" [style.background]="kindColor[f.kind]">{{ initials(f.name) }}</span>
       <div class="fiche-title">
         <h2>{{ f.name }}</h2>
         <div class="tags">
@@ -152,6 +152,13 @@
                   <app-select-field label="Créneau de la mission" [options]="shiftChoices()" [value]="shiftPick()" (valueChange)="shiftPick.set($event)" />
                   <button tuiButton type="button" size="m" [disabled]="shiftPick() === null" (click)="attachShift()">Rattacher le créneau</button>
                 </div>
+                @if (pendingReplace(); as p) {
+                  <div class="add-team" role="alert">
+                    <p>{{ p.text }}</p>
+                    <button tuiButton type="button" size="m" (click)="confirmReplace()">Confirmer le remplacement</button>
+                    <button tuiButton type="button" size="m" appearance="outline" (click)="cancelReplace()">Annuler</button>
+                  </div>
+                }
               }
             }
           </section>

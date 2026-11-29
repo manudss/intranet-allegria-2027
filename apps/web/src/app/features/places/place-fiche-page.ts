@@ -1,3 +1,5 @@
+import { placeInitials } from './place-initials';
+import { Subscription } from 'rxjs';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -41,6 +43,7 @@ export class PlaceFichePageComponent implements OnInit {
   private readonly programApi = inject(ProgramApiService);
   private readonly groupsApi = inject(GatheringGroupsApiService);
 
+  readonly initials = placeInitials;
   readonly kindLabel = PLACE_KIND_LABELS;
   readonly kindColor = PLACE_KIND_COLORS;
   readonly trackLabel = PLACE_TRACK_LABELS;
@@ -274,24 +277,47 @@ export class PlaceFichePageComponent implements OnInit {
       error: () => this.say('Créneaux indisponibles (droits).', true),
     });
   }
-  attachMission(): void {
+  /** Remplacement d'un texte de lieu existant : jamais silencieux. Le serveur nomme l'ancien texte (409), l'utilisateur confirme, puis on rejoue avec confirmation. */
+  readonly pendingReplace = signal<{ text: string; run: () => void } | null>(null);
+  private replaceOrFail(e: { error?: { code?: string; message?: string | string[] } }, run: () => void): void {
+    if (e?.error?.code === 'LOCATION_REPLACE') {
+      this.pendingReplace.set({ text: String(e.error.message), run });
+      return;
+    }
+    this.fail(e);
+  }
+  confirmReplace(): void {
+    const p = this.pendingReplace();
+    this.pendingReplace.set(null);
+    p?.run();
+  }
+  cancelReplace(): void {
+    this.pendingReplace.set(null);
+  }
+  attachMission(confirm = false): void {
     const f = this.fiche();
     const id = this.missionPick();
     if (!f || id == null) return;
-    this.missionsApi.update(id, { placeId: f.id, roomId: null }).subscribe({ next: () => this.afterShiftLink('Mission rattachée à ce lieu.'), error: (e) => this.fail(e) });
+    this.missionsApi.update(id, { placeId: f.id, ...(confirm ? { confirmReplaceLocation: true } : {}) }).subscribe({
+      next: () => this.afterShiftLink('Mission rattachée à ce lieu.'),
+      error: (e) => this.replaceOrFail(e, () => this.attachMission(true)),
+    });
   }
-  attachShift(): void {
+  attachShift(confirm = false): void {
     const f = this.fiche();
     const m = this.missionPick();
     const s = this.shiftPick();
     if (!f || m == null || s == null) return;
-    this.missionsApi.updateShift(m, s, { placeId: f.id, roomId: null }).subscribe({ next: () => this.afterShiftLink('Créneau rattaché à ce lieu.'), error: (e) => this.fail(e) });
+    this.missionsApi.updateShift(m, s, { placeId: f.id, ...(confirm ? { confirmReplaceLocation: true } : {}) }).subscribe({
+      next: () => this.afterShiftLink('Créneau rattaché à ce lieu.'),
+      error: (e) => this.replaceOrFail(e, () => this.attachShift(true)),
+    });
   }
   detachShift(missionId: number, shiftId: number): void {
-    this.missionsApi.updateShift(missionId, shiftId, { placeId: null, roomId: null }).subscribe({ next: () => { this.reload(); this.say('Créneau retiré de ce lieu.'); }, error: (e) => this.fail(e) });
+    this.missionsApi.updateShift(missionId, shiftId, { placeId: null, roomId: null }).subscribe({ next: () => { this.reload(); this.say('Créneau détaché du référentiel : son texte de lieu reste affiché comme texte libre.'); }, error: (e) => this.fail(e) });
   }
   detachMission(id: number): void {
-    this.missionsApi.update(id, { placeId: null, roomId: null }).subscribe({ next: () => { this.reload(); this.say('Mission retirée de ce lieu.'); }, error: (e) => this.fail(e) });
+    this.missionsApi.update(id, { placeId: null, roomId: null }).subscribe({ next: () => { this.reload(); this.say('Mission détachée du référentiel : son texte de lieu reste affiché comme texte libre.'); }, error: (e) => this.fail(e) });
   }
   private afterShiftLink(text: string): void {
     this.addingShift.set(false);
@@ -315,6 +341,8 @@ export class PlaceFichePageComponent implements OnInit {
     });
   }
   /** Conséquence annoncée par le serveur lui-même (simulation sans écriture : mêmes contrôles, mêmes refus). */
+  /** Simulation en cours : une réponse d'un ancien choix ne doit jamais écraser la conséquence du choix courant. */
+  private previewSub?: Subscription;
   readonly eventConsequence = signal('');
   readonly eventRefused = signal(false);
   pickEvent(id: number | null): void {
@@ -323,12 +351,17 @@ export class PlaceFichePageComponent implements OnInit {
     this.eventRefused.set(false);
     const f = this.fiche();
     if (id == null || !f) return;
-    this.programApi.previewSequencePlace(id, f.id).subscribe({
-      next: (p) => this.eventConsequence.set(
+    this.previewSub?.unsubscribe();
+    this.previewSub = this.programApi.previewSequencePlace(id, f.id).subscribe({
+      next: (p) => this.eventPick() === id && this.eventConsequence.set(
         p.move
           ? `L’événement quitte la ligne « ${p.from} » et passe en fin de la ligne « ${p.to} » de l’agenda ; son ancien voisin est reconnecté à l’événement précédent.`
           : `Sa ligne « ${p.from} » est déjà celle de ce lieu : seul le lien avec le référentiel est ajouté, ligne et libellé ne changent pas.`),
-      error: (e) => { this.eventRefused.set(true); this.eventConsequence.set(e?.error?.message ?? 'Rattachement impossible.'); },
+      error: (e) => {
+        if (this.eventPick() !== id) return;
+        this.eventRefused.set(true);
+        this.eventConsequence.set(e?.error?.message ?? 'Rattachement impossible.');
+      },
     });
   }
   attachEvent(): void {

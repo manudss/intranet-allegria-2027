@@ -604,8 +604,12 @@ export class ProgramService {
       this.assertTitle(dto.title);
       patch.title = dto.title.trim();
     }
-    if (!Object.keys(patch).length) {
+    const hasPlace = dto.placeId !== undefined;
+    if (!Object.keys(patch).length && !hasPlace) {
       throw new BadRequestException('Aucune modification à appliquer.');
+    }
+    if (hasPlace && dto.placeId !== null && !this.places) {
+      throw new BadRequestException('Référentiel des lieux indisponible');
     }
 
     return this.dataSource.transaction(async (manager) => {
@@ -613,6 +617,54 @@ export class ProgramService {
       const sequence = await this.loadSequence(manager, sequenceId);
       if (dto.missionIds)
         await this.missionTiming?.assertMembership(manager, sequenceId, dto.missionIds);
+      const moved: string[] = [];
+      if (hasPlace) {
+        if (dto.placeId === null) {
+          patch.placeId = null;
+          patch.roomId = null;
+        } else {
+          const roomId =
+            dto.roomId !== undefined
+              ? dto.roomId
+              : sequence.placeId === dto.placeId
+                ? sequence.roomId
+                : null;
+          const r = await this.places!.resolveLocation(dto.placeId, roomId);
+          if (r.placeId == null || !r.text) throw new BadRequestException('Lieu introuvable.');
+          patch.placeId = r.placeId;
+          patch.roomId = r.roomId;
+          if (r.text !== sequence.location) {
+            // Changer de ligne d'agenda : mêmes garde-fous que la suppression, puis ajout en fin de la ligne cible.
+            if (sequence.status === ProgramSequenceStatus.FROZEN) {
+              throw new ConflictException('Une séquence figée ne peut pas changer de ligne : défigez-la.');
+            }
+            if (await manager.count(ProgramSequence, { where: { anchorSequenceId: sequenceId } })) {
+              throw new ConflictException('Des branches parallèles sont rattachées à cette séquence : retirez-les d’abord.');
+            }
+            if (this.missionTiming) {
+              const bound = await manager.query('SELECT shift_id FROM program_shift_bindings WHERE sequence_id=$1 LIMIT 1', [sequenceId]);
+              if (bound.length) {
+                throw new ConflictException('Des horaires bénévoles sont pilotés par cette séquence : retirez leur pilotage avant de la déplacer.');
+              }
+            }
+            const oldLane = await manager.find(ProgramSequence, { where: { eventDate: sequence.eventDate, location: sequence.location } });
+            const oldNext = oldLane.find((s) => s.previousSequenceId === sequenceId);
+            const newLane = await manager.find(ProgramSequence, { where: { eventDate: sequence.eventDate, location: r.text } });
+            const tail = newLane.find((s) => !newLane.some((o) => o.previousSequenceId === s.id));
+            if (tail && timeToMinutes(sequence.startTime) < timeToMinutes(tail.endTime)) {
+              throw new ConflictException(
+                'La ligne « ' + r.text + ' » se termine à ' + tail.endTime + ' ce jour-là, après le début de cette séquence (' + sequence.startTime + ') : décalez-la ou utilisez « Insérer après ».',
+              );
+            }
+            if (oldNext) {
+              await manager.update(ProgramSequence, oldNext.id, { previousSequenceId: sequence.previousSequenceId });
+            }
+            patch.location = r.text;
+            patch.previousSequenceId = tail ? tail.id : null;
+            moved.push('ligne « ' + sequence.location + ' » → « ' + r.text + ' »');
+          }
+        }
+      }
       const before: Record<string, unknown> = {};
       for (const key of Object.keys(patch)) {
         before[key] = (sequence as unknown as Record<string, unknown>)[key];
@@ -626,7 +678,7 @@ export class ProgramService {
         affectedSequenceIds: [sequenceId],
         before,
         after: { ...patch },
-        comment: `Modification de « ${sequence.title} » : ${Object.keys(patch).join(', ')}.`,
+        comment: `Modification de « ${sequence.title} » : ${Object.keys(patch).join(', ')}${moved.length ? ' (' + moved.join(' ; ') + ')' : ''}.`,
       });
 
       const refreshed = await manager.findOneOrFail(ProgramSequence, {

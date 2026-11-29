@@ -111,6 +111,16 @@ export class UpdateSequenceDto {
   track?: ProgramSequenceTrack;
   @ApiPropertyOptional({ enum: ProgramSequenceVisibility })
   visibility?: ProgramSequenceVisibility;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      "Lieu du référentiel. Si son libellé diffère de la ligne d'agenda actuelle, la séquence est déplacée en fin de la ligne du lieu (même règles que la suppression : refus si figée, si des branches parallèles lui sont rattachées ou si elle pilote des horaires bénévoles ; refus si elle chevauche la fin de la ligne cible). null détache le lieu sans changer la ligne ni le libellé.",
+  })
+  placeId?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Salle du lieu ; omis = conserve la salle si le lieu ne change pas.' })
+  roomId?: number | null;
 }
 
 export class ChangeLogQueryDto {

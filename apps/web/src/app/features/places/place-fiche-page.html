@@ -93,10 +93,23 @@
                     <a class="rel-link" [routerLink]="['/programme/evenements', e.id]">{{ e.title }}</a>
                     @if (e.room) { <span class="muted">· {{ e.room }}</span> }
                     @if (e.status === 'FROZEN') { <span class="tag frozen">Figé</span> }
+                    @if (canEditEvents()) { <button tuiButton type="button" size="s" appearance="outline" (click)="detachEvent(e.id)">Détacher</button> }
                   </li>
                 }
               </ul>
             } @empty { <p class="muted">Aucun événement rattaché à ce lieu.</p> }
+            @if (canEditEvents()) {
+              <div class="row-actions">
+                <button tuiButton type="button" size="m" appearance="secondary" (click)="toggleAddEvent()">{{ addingEvent() ? 'Fermer' : 'Ajouter un événement à ce lieu' }}</button>
+              </div>
+              @if (addingEvent()) {
+                <div class="add-team">
+                  <app-select-field label="Événement de l'agenda" [options]="eventChoices()" [searchable]="true" [value]="eventPick()" (valueChange)="eventPick.set($event)" />
+                  @if (eventConsequence(); as c) { <p class="muted" role="status">{{ c }}</p> }
+                  <button tuiButton type="button" size="m" [disabled]="eventPick() === null" (click)="attachEvent()">Confirmer le rattachement</button>
+                </div>
+              }
+            }
           </section>
         }
         @case ('shifts') {

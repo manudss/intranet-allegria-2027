@@ -703,6 +703,9 @@ export interface ProgramSequenceUpdatePayload {
   documentLinks?: ProgramDocumentLink[];
   track?: ProgramSequenceTrack;
   visibility?: ProgramSequenceVisibility;
+  /** Lieu du référentiel (null = détacher sans changer la ligne). Un libellé différent déplace la séquence en fin de la ligne du lieu. */
+  placeId?: number | null;
+  roomId?: number | null;
 }
 
 export interface ProgramChangeLogEntry {

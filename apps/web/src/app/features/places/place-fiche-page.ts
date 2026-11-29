@@ -12,7 +12,7 @@ import { SelectFieldComponent, SelectOption } from '../../shared/select-field.co
 import { GatheringGroupPickerComponent } from '../gathering-groups/gathering-group-picker.component';
 import { GatheringGroupsApiService } from '../gathering-groups/gathering-groups.api';
 import { CATEGORY_LABELS, GatheringGroupOption, toGroupOptions } from '../gathering-groups/gathering-groups.models';
-import { VolunteerMissionsApiService } from '../../services/api.services';
+import { ProgramApiService, VolunteerMissionsApiService } from '../../services/api.services';
 import { PlacesApiService } from './places.api';
 import { PLACE_KIND_COLORS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PLACE_TRACK_LOGOS, PlaceFiche } from './places.models';
 import { PlaceFormComponent } from './place-form.component';
@@ -38,6 +38,7 @@ export class PlaceFichePageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly access = inject(MyAccessService);
   private readonly missionsApi = inject(VolunteerMissionsApiService);
+  private readonly programApi = inject(ProgramApiService);
   private readonly groupsApi = inject(GatheringGroupsApiService);
 
   readonly kindLabel = PLACE_KIND_LABELS;
@@ -56,6 +57,11 @@ export class PlaceFichePageComponent implements OnInit {
   readonly shiftChoices = signal<SelectOption<number>[]>([]);
   readonly shiftPick = signal<number | null>(null);
   readonly addingShift = signal(false);
+  readonly canEditEvents = () => this.access.can('AGENDA', 'EDIT');
+  readonly addingEvent = signal(false);
+  readonly eventChoices = signal<SelectOption<number>[]>([]);
+  readonly eventPick = signal<number | null>(null);
+  private readonly eventLocations = new Map<number, string>();
   readonly fiche = signal<PlaceFiche | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -295,6 +301,45 @@ export class PlaceFichePageComponent implements OnInit {
     this.shiftChoices.set([]);
     this.reload();
     this.say(text);
+  }
+
+  /** Événements : choisir une séquence de l'agenda et la rattacher à ce lieu ; la conséquence est annoncée, le serveur applique les règles d'ordonnancement et explique ses refus. */
+  toggleAddEvent(): void {
+    const open = !this.addingEvent();
+    this.addingEvent.set(open);
+    if (!open) return;
+    this.groupsApi.sequenceOptions().subscribe({
+      next: (list) => {
+        this.eventLocations.clear();
+        list.forEach((e) => this.eventLocations.set(e.id, e.location));
+        this.eventChoices.set(list.map((e) => ({ value: e.id, label: `${e.eventDate.slice(8, 10)}/${e.eventDate.slice(5, 7)} ${e.startTime.slice(0, 5)} · ${e.title} (${e.location})` })));
+      },
+      error: () => this.say('Liste des événements indisponible (droits).', true),
+    });
+  }
+  eventConsequence(): string {
+    const f = this.fiche();
+    const id = this.eventPick();
+    if (!f || id == null) return '';
+    const current = this.eventLocations.get(id) ?? '';
+    return current === f.name
+      ? 'Le libellé est déjà celui du lieu : seul le lien avec le référentiel est ajouté, l’agenda ne bouge pas.'
+      : `L’événement quitte la ligne « ${current} » et passe en fin de la ligne « ${f.name} » de l’agenda ; son ancien voisin est reconnecté à l’événement précédent. Le serveur refuse si l’événement est figé, a des branches parallèles, pilote des horaires bénévoles ou chevauche la fin de la ligne cible.`;
+  }
+  attachEvent(): void {
+    const f = this.fiche();
+    const id = this.eventPick();
+    if (!f || id == null) return;
+    this.programApi.updateSequence(id, { placeId: f.id }).subscribe({
+      next: () => { this.addingEvent.set(false); this.eventPick.set(null); this.reload(); this.say('Événement rattaché à ce lieu.'); },
+      error: (e) => this.say(e?.error?.message ?? 'Rattachement refusé.', true),
+    });
+  }
+  detachEvent(id: number): void {
+    this.programApi.updateSequence(id, { placeId: null }).subscribe({
+      next: () => { this.reload(); this.say('Événement détaché du référentiel ; sa ligne d’agenda et son libellé ne changent pas.'); },
+      error: (e) => this.say(e?.error?.message ?? 'Détachement refusé.', true),
+    });
   }
 
   copyAddress(): void {

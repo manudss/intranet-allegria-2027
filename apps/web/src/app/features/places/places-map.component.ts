@@ -72,7 +72,7 @@ export class PlacesMapComponent implements OnDestroy {
       });
       m.bindTooltip(p.name);
       // Bulle au clic : nom, type, adresse et bouton vers la fiche (le détail sous la carte se voit mal).
-      m.bindPopup(() => this.popupFor(p), { minWidth: 180 });
+      m.bindPopup(() => this.popupFor(p), { minWidth: 180, autoPanPaddingTopLeft: L.point(64, 24), autoPanPaddingBottomRight: L.point(16, 24) });
       m.on('click', () => this.selected.emit(p.id));
       m.addTo(this.layer);
       this.markers.set(p.id, m);

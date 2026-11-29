@@ -83,7 +83,7 @@ import {
   SANS_DELEGATION,
 } from './delegations-catalog';
 import { insertDocumentLibraryDemo } from './document-library-demo-seed';
-import { insertPlacesDemo } from './places-demo-seed';
+import { insertPlacesDemo, loadPlaceIndex, type PlaceIndex } from './places-demo-seed';
 import dataSource from '../typeorm.config';
 import { computeTeamMaxSize, hasSecondaryAnimator } from './team-fill';
 
@@ -346,6 +346,17 @@ const operationalTeamCatalog = [
   { kind: 'Santé', zone: 'Observation médicale', shortCode: 'OBS' },
 ] as const;
 
+/** Lieux du référentiel (textes de PLACE_REFS) où se tiennent les missions de chaque type d'équipe, répartis par zone. */
+const missionPlaceRefsByTeamKind: Record<string, string[]> = {
+  Accueil: ['Grande salle', 'Salle des fêtes', 'Parvis', 'Gare'],
+  Sécurité: ['Parvis', 'Parking A', 'Parking B', 'Grande salle'],
+  Cuisine: ['Réfectoire A', 'Réfectoire B', 'Réfectoire C', 'Salle des fêtes'],
+  Restauration: ['Réfectoire A', 'Réfectoire B', 'Réfectoire C', 'Parvis'],
+  Animation: ['Grand terrain', 'Place du village', 'Salle 1', 'Salle 2'],
+  Logistique: ['Parking A', 'Halle', 'Parking B', 'Halle des sports'],
+  Santé: ['Grande salle', 'Salle des fêtes', 'Halle des sports', 'Parvis'],
+};
+
 const missionTemplatesByTeamKind: Record<
   string,
   { title: string; description: string; shiftNotes: string[] }
@@ -555,6 +566,7 @@ async function seedProgram(
   source: DataSource,
   users: User[],
   volunteerTeams: VolunteerTeam[],
+  placeIndex: PlaceIndex,
 ): Promise<void> {
   const coordinator = users.find((user) => user.email === 'coordination@allegria.local');
   const teamCursor = { value: 0 };
@@ -563,6 +575,7 @@ async function seedProgram(
       teamIds: volunteerTeams.map((team) => team.id),
       coordinatorId: coordinator?.id ?? null,
       teamCursor,
+      resolvePlace: placeIndex.resolve,
     });
   }
 }
@@ -1739,6 +1752,10 @@ async function run(): Promise<void> {
     });
     if (noteReplies.length) await personNoteRepository.save(noteReplies, { chunk: 100 });
 
+    // Référentiel des lieux d'abord : tous les seeds qui suivent y rattachent leurs lieux (plus de texte libre seul).
+    await insertPlacesDemo(dataSource);
+    const placeIndex = await loadPlaceIndex(dataSource);
+
     const volunteerMissionsToCreate: VolunteerMission[] = [];
     const volunteerShiftsToCreate: VolunteerShift[] = [];
     const volunteerShiftAssignmentsToCreate: VolunteerShiftAssignment[] = [];
@@ -1768,10 +1785,16 @@ async function run(): Promise<void> {
       const kind = resolveTeamKind(teamName);
       const template = missionTemplatesByTeamKind[kind] ?? missionTemplatesByTeamKind['Accueil'];
       const suffix = `-${String(faker.number.int({ min: 1, max: 99 })).padStart(2, '0')}`;
+      const zone = faker.number.int({ min: 1, max: 4 });
+      const refs = missionPlaceRefsByTeamKind[kind] ?? missionPlaceRefsByTeamKind['Accueil'];
+      const resolved = placeIndex.resolve(refs[(zone - 1) % refs.length]);
       return {
         title: `${template.title}${suffix}`,
         description: template.description,
-        location: `${kind} · Zone ${faker.number.int({ min: 1, max: 4 })}`,
+        // Lieu structuré (et salle) du référentiel ; le texte en reprend l'affichage « Lieu · Salle ».
+        location: resolved?.label ?? `${kind} · Zone ${zone}`,
+        placeId: resolved?.placeId ?? null,
+        roomId: resolved?.roomId ?? null,
         shiftNotes: template.shiftNotes,
       };
     };
@@ -1785,6 +1808,8 @@ async function run(): Promise<void> {
         title: missionContext.title,
         description: missionContext.description,
         location: missionContext.location,
+        placeId: missionContext.placeId,
+        roomId: missionContext.roomId,
         volunteerTeam: selectedTeam,
         volunteerTeamId: selectedTeam.id,
         responsibleVolunteer,
@@ -1831,6 +1856,8 @@ async function run(): Promise<void> {
           startAt: dayStart,
           endAt,
           location: mission.location ?? 'Zone opérationnelle',
+          placeId: mission.placeId,
+          roomId: mission.roomId,
           capacity: pick([4, 6, 8, 10]),
           status: pick([
             VolunteerShiftStatus.TODO,
@@ -2038,6 +2065,8 @@ async function run(): Promise<void> {
     // hebergement collectif cible directement). Tout est fictif.
     const carRepository = dataSource.getRepository(GatheringCar);
     const carStopRepository = dataSource.getRepository(GatheringCarStop);
+    const gareRef = placeIndex.resolve('Gare routiere');
+    const halleRef = placeIndex.resolve('Halle des sports');
     const carAssignmentRepository = dataSource.getRepository(GatheringCarAssignment);
     const carPersonRepository = dataSource.getRepository(GatheringCarPerson);
 
@@ -2076,8 +2105,8 @@ async function run(): Promise<void> {
         }),
       );
       await carStopRepository.save([
-        carStopRepository.create({ car: carOne, orderIndex: 0, label: 'Gare routiere', time: '14:30' }),
-        carStopRepository.create({ car: carOne, orderIndex: 1, label: 'Halle des sports', time: '15:10' }),
+        carStopRepository.create({ car: carOne, orderIndex: 0, label: gareRef?.label ?? 'Gare routiere', time: '14:30', placeId: gareRef?.placeId ?? null, roomId: gareRef?.roomId ?? null }),
+        carStopRepository.create({ car: carOne, orderIndex: 1, label: halleRef?.label ?? 'Halle des sports', time: '15:10', placeId: halleRef?.placeId ?? null, roomId: halleRef?.roomId ?? null }),
       ]);
       await carAssignmentRepository.save(
         carAssignmentRepository.create({
@@ -2190,7 +2219,7 @@ async function run(): Promise<void> {
 
     await participantHealthRepository.save(participantHealthToCreate, { chunk: 1000 });
 
-    await seedProgram(dataSource, users, savedVolunteerTeams);
+    await seedProgram(dataSource, users, savedVolunteerTeams, placeIndex);
 
     // Groupes de rassemblement : apres le programme, pour pouvoir lier les repartitions aux
     // creneaux reels de l'agenda (avant, firstCommonSequence valait null).
@@ -2214,7 +2243,6 @@ async function run(): Promise<void> {
     await seedAccessTestkit(dataSource, adminUser, demoPasswordHash);
 
     const documentLibrary = await insertDocumentLibraryDemo(dataSource);
-    await insertPlacesDemo(dataSource);
 
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);

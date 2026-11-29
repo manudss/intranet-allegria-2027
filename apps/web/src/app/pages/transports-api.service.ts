@@ -34,6 +34,8 @@ export interface CarStop {
   orderIndex: number;
   label: string;
   time: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
 }
 
 export interface CarAssignment {
@@ -86,6 +88,8 @@ export interface CarPayload {
 export interface StopPayload {
   label: string;
   time?: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
 }
 
 @Injectable({ providedIn: 'root' })

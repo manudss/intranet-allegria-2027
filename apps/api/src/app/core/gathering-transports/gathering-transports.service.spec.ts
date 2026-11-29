@@ -89,19 +89,21 @@ const repo = (rows: Row[]) => ({
   remove: vi.fn(async (data: any) => data),
 });
 
-const buildService = (state = makeState()) => {
+const buildService = (state = makeState(), places?: any) => {
   const carsRepository = repo(state.cars);
+  const stopsRepository = repo([]);
   const service = new GatheringTransportsService(
     carsRepository as any,
-    repo([]) as any,
+    stopsRepository as any,
     repo([]) as any,
     repo([]) as any,
     repo(state.groups) as any,
     repo(state.families) as any,
     repo(state.housedRows) as any,
     repo([{ id: 1001, firstName: 'A', lastName: 'Un' }]) as any,
+    places,
   );
-  return { service, state, carsRepository };
+  return { service, state, carsRepository, stopsRepository };
 };
 
 describe('GatheringTransportsService', () => {
@@ -462,5 +464,23 @@ describe('besoin de transport : famille et groupe', () => {
     expect(computeTripOccupancy(null, both, [], rows as any, false, new Set([10]))[0].count).toBe(2);
     const excluded = [{ targetType: GatheringCarTarget.HOSTING_GROUP, id: 1 }];
     expect(computeTripOccupancy(null, excluded, [], rows as any, false, new Set([10]))[0].count).toBe(1);
+  });
+
+  it('arrêts : un lieu du référentiel remplace le libellé, une salle d\'un autre lieu est refusée avant toute écriture', async () => {
+    const places = {
+      resolveLocation: vi.fn(async (placeId: number | null, roomId: number | null) => {
+        if (placeId === 7 && roomId === 99) throw new BadRequestException("Cette salle n'appartient pas au lieu choisi");
+        return { placeId, roomId, text: placeId === 7 ? 'Gare (exemple)' : null };
+      }),
+    };
+    const { service, stopsRepository } = buildService(makeState(), places);
+
+    await service.setStops(100, [{ label: 'ignoré', placeId: 7, time: '08:00' }, { label: 'Zone libre', time: null }]);
+    const saved = (stopsRepository.save.mock.calls[0][0] as any[]).map((x) => [x.label, x.placeId, x.roomId]);
+    expect(saved).toEqual([['Gare (exemple)', 7, null], ['Zone libre', null, null]]);
+
+    stopsRepository.delete.mockClear();
+    await expect(service.setStops(100, [{ label: 'x', placeId: 7, roomId: 99 }])).rejects.toBeInstanceOf(BadRequestException);
+    expect(stopsRepository.delete).not.toHaveBeenCalled();
   });
 });

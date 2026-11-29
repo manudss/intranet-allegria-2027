@@ -1,3 +1,4 @@
+import { PlaceSelectComponent } from '../shared/place-select/place-select.component';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -49,7 +50,7 @@ function gatheringDays(): { value: string; label: string }[] {
 @Component({
   selector: 'app-transports',
   standalone: true,
-  imports: [...SHARED_IMPORTS, RouterLink, SelectFieldComponent, PersonPickerComponent],
+  imports: [...SHARED_IMPORTS, RouterLink, SelectFieldComponent, PersonPickerComponent, PlaceSelectComponent],
   templateUrl: './transports.html',
   styleUrls: ['../shared/crud.scss', './transports.scss'],
 })
@@ -343,11 +344,11 @@ export class Transports implements OnInit {
 
   protected openStopsDrawer(car: GatheringCar) {
     this.editingCarId.set(car.id);
-    this.stopsForm.set(car.stops.map((s) => ({ label: s.label, time: s.time })));
+    this.stopsForm.set(car.stops.map((s) => ({ label: s.label, time: s.time, placeId: s.placeId ?? null, roomId: s.roomId ?? null })));
     this.drawer.set('stops');
   }
   protected addStop() {
-    this.stopsForm.update((stops) => [...stops, { label: '', time: null }]);
+    this.stopsForm.update((stops) => [...stops, { label: '', time: null, placeId: null, roomId: null }]);
   }
   protected removeStop(index: number) {
     this.stopsForm.update((stops) => stops.filter((_, i) => i !== index));
@@ -367,8 +368,8 @@ export class Transports implements OnInit {
   protected saveStops() {
     const carId = this.editingCarId();
     if (!carId) return;
-    const stops = this.stopsForm().filter((s) => s.label.trim());
-    this.api.setStops(carId, stops.map((s) => ({ label: s.label.trim(), time: s.time || null }))).subscribe({
+    const stops = this.stopsForm().filter((s) => s.label.trim() || s.placeId);
+    this.api.setStops(carId, stops.map((s) => ({ label: s.label.trim(), time: s.time || null, placeId: s.placeId ?? null, roomId: s.placeId ? s.roomId ?? null : null }))).subscribe({
       next: () => {
         this.drawer.set(null);
         this.reload();

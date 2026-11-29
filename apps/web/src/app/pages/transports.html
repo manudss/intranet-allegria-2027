@@ -271,14 +271,17 @@
     <form class="drawer-form" id="stops-form" (submit)="saveStops(); $event.preventDefault()">
       @for (stop of stopsForm(); track $index) {
         <div class="stop-row">
+          @if (!stop.placeId) {
           <tui-textfield class="stop-label">
             <label [attr.for]="'s-label-' + $index" tuiLabel>Arrêt {{ $index + 1 }}</label
-            ><input tuiInput [id]="'s-label-' + $index" [ngModel]="stop.label" (ngModelChange)="updateStop($index, { label: $event })" [name]="'slabel' + $index" required />
+            ><input tuiInput [id]="'s-label-' + $index" [ngModel]="stop.label" (ngModelChange)="updateStop($index, { label: $event })" [name]="'slabel' + $index" required placeholder="Texte libre, ou choisir un lieu ci-dessous" />
           </tui-textfield>
+          }
           <tui-textfield class="stop-time">
             <label [attr.for]="'s-time-' + $index" tuiLabel>Heure</label
             ><input tuiInput [id]="'s-time-' + $index" type="time" [ngModel]="stop.time" (ngModelChange)="updateStop($index, { time: $event || null })" [name]="'stime' + $index" />
           </tui-textfield>
+          <app-place-select class="stop-place" label="Lieu de l'arrêt" [placeId]="stop.placeId ?? null" [roomId]="stop.roomId ?? null" (selectionChange)="updateStop($index, { placeId: $event.placeId, roomId: $event.roomId })" />
           <div class="stop-actions">
             <button tuiButton type="button" size="xs" appearance="flat" [disabled]="$index === 0" (click)="moveStop($index, -1)">↑</button>
             <button tuiButton type="button" size="xs" appearance="flat" [disabled]="$index === stopsForm().length - 1" (click)="moveStop($index, 1)">↓</button>

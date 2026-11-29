@@ -55,6 +55,16 @@ export class CarStopDto {
   @MaxLength(200)
   label!: string;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Lieu du référentiel (le libellé en reprend le nom).' })
+  @IsOptional()
+  @IsInt()
+  placeId?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Salle du lieu choisi (vérifiée côté serveur).' })
+  @IsOptional()
+  @IsInt()
+  roomId?: number | null;
+
   @ApiPropertyOptional({ example: '07:30', nullable: true, description: 'Heure de passage HH:mm.' })
   @IsOptional()
   @Matches(/^\d{2}:\d{2}$/)

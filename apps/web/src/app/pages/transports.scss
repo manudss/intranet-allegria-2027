@@ -56,7 +56,7 @@
 .stop-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: flex-end; padding-bottom: 0.75rem; border-bottom: 1px solid var(--tui-border-normal); }
 .stop-row .stop-place { order: 2; flex: 1 1 100%; }
 .stop-row .stop-label { flex: 1 1 10rem; min-width: 0; }
-.stop-row .stop-time { flex: 0 0 7rem; }
+.stop-row .stop-time { flex: 0 0 11rem; }
 .stop-actions { display: flex; gap: 0.15rem; padding-bottom: 0.35rem; }
 @media (max-width: 767px) {
   .toolbar { gap: 0.35rem; margin-bottom: 0.4rem; }

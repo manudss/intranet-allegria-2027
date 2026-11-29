@@ -178,7 +178,7 @@ export class VolunteerMissionsPage implements OnInit {
     },
     {
       key: 'shifts',
-      label: 'Shifts',
+      label: 'Créneaux',
       type: 'number',
       value: (mission) => mission.shifts?.length ?? 0,
       hidden: true,

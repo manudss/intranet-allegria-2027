@@ -483,4 +483,30 @@ describe('besoin de transport : famille et groupe', () => {
     await expect(service.setStops(100, [{ label: 'x', placeId: 7, roomId: 99 }])).rejects.toBeInstanceOf(BadRequestException);
     expect(stopsRepository.delete).not.toHaveBeenCalled();
   });
+
+  it('arrêts : un arrêt libre vide est refusé avant toute écriture', async () => {
+    const { service, stopsRepository } = buildService(makeState(), { resolveLocation: vi.fn() });
+    await expect(service.setStops(100, [{ label: '  ', time: null }])).rejects.toBeInstanceOf(BadRequestException);
+    expect(stopsRepository.delete).not.toHaveBeenCalled();
+  });
+
+  it('arrêts : lieu seul sans libellé accepté, salle sans lieu refusée, texte libre jamais rattaché automatiquement', async () => {
+    const places = {
+      resolveLocation: vi.fn(async (placeId: number | null, roomId: number | null) => {
+        if (placeId == null && roomId != null) throw new BadRequestException('Une salle exige un lieu');
+        if (placeId === 404) throw new BadRequestException('Lieu introuvable');
+        return { placeId, roomId, text: placeId === 7 ? (roomId ? 'Gare (exemple) · Quai 1' : 'Gare (exemple)') : null };
+      }),
+    };
+    const { service, stopsRepository } = buildService(makeState(), places);
+
+    await service.setStops(100, [{ placeId: 7 }, { placeId: 7, roomId: 3 }, { label: 'Gare (exemple)' }]);
+    const saved = (stopsRepository.save.mock.calls[0][0] as any[]).map((x) => [x.label, x.placeId, x.roomId]);
+    expect(saved).toEqual([['Gare (exemple)', 7, null], ['Gare (exemple) · Quai 1', 7, 3], ['Gare (exemple)', null, null]]);
+
+    stopsRepository.delete.mockClear();
+    await expect(service.setStops(100, [{ roomId: 3 }])).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.setStops(100, [{ placeId: 404 }])).rejects.toBeInstanceOf(BadRequestException);
+    expect(stopsRepository.delete).not.toHaveBeenCalled();
+  });
 });

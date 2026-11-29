@@ -5,6 +5,7 @@ import {
   gaugeState,
   jaugePercent,
   selectionPersonCount,
+  stopsPayload,
   serviceDatesSummary,
   stopsSummary,
   targetKey,
@@ -68,5 +69,20 @@ describe('transports-board.logic', () => {
 
   it('targetKey : stable par type et id', () => {
     expect(targetKey({ targetType: 'HOST_FAMILY', id: 13 })).toBe('HOST_FAMILY:13');
+  });
+
+  it('stopsPayload : arrêt vide écarté, salle seulement avec un lieu, libellé nettoyé', () => {
+    expect(
+      stopsPayload([
+        { label: '  Zone libre  ', time: '', placeId: null, roomId: 4 },
+        { label: '', time: '08:00', placeId: 3, roomId: 9 },
+        { label: ' ', time: null, placeId: null, roomId: null },
+        { label: 'x', placeId: 3 },
+      ]),
+    ).toEqual([
+      { label: 'Zone libre', time: null, placeId: null, roomId: null },
+      { label: '', time: '08:00', placeId: 3, roomId: 9 },
+      { label: 'x', time: null, placeId: 3, roomId: null },
+    ]);
   });
 });

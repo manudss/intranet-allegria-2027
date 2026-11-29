@@ -468,6 +468,10 @@ export class GatheringTransportsService {
 
   async setStops(carId: number, stops: CarStopDto[]): Promise<CarView> {
     const car = await this.findCar(carId);
+    // Un arrêt libre doit avoir un libellé : refusé avant toute écriture (la liste existante reste intacte).
+    if (stops.some((stop) => stop.placeId == null && stop.roomId == null && !stop.label?.trim())) {
+      throw new BadRequestException("Un arrêt sans lieu du référentiel doit avoir un libellé");
+    }
     // Lieu et salle vérifiés AVANT toute écriture : un arrêt invalide ne vide pas la liste existante.
     const resolved = await Promise.all(
       stops.map(async (stop) => {
@@ -484,7 +488,7 @@ export class GatheringTransportsService {
             car,
             orderIndex: index,
             // Lieu choisi : le libellé en reprend l'affichage « Lieu · Salle ».
-            label: resolved[index]?.text ?? stop.label,
+            label: resolved[index]?.text ?? (stop.label ?? '').trim(),
             time: stop.time ?? null,
             placeId: resolved[index]?.placeId ?? null,
             roomId: resolved[index]?.roomId ?? null,

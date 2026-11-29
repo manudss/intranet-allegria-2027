@@ -24,6 +24,7 @@ import {
   jaugePercent,
   selectionPersonCount,
   serviceDatesSummary,
+  stopsPayload,
   stopsSummary,
   targetKey,
 } from './transports-board.logic';
@@ -368,8 +369,7 @@ export class Transports implements OnInit {
   protected saveStops() {
     const carId = this.editingCarId();
     if (!carId) return;
-    const stops = this.stopsForm().filter((s) => s.label.trim() || s.placeId);
-    this.api.setStops(carId, stops.map((s) => ({ label: s.label.trim(), time: s.time || null, placeId: s.placeId ?? null, roomId: s.placeId ? s.roomId ?? null : null }))).subscribe({
+    this.api.setStops(carId, stopsPayload(this.stopsForm())).subscribe({
       next: () => {
         this.drawer.set(null);
         this.reload();

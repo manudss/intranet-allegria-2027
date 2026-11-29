@@ -2065,8 +2065,6 @@ async function run(): Promise<void> {
     // hebergement collectif cible directement). Tout est fictif.
     const carRepository = dataSource.getRepository(GatheringCar);
     const carStopRepository = dataSource.getRepository(GatheringCarStop);
-    const gareRef = placeIndex.resolve('Gare routiere');
-    const halleRef = placeIndex.resolve('Halle des sports');
     const carAssignmentRepository = dataSource.getRepository(GatheringCarAssignment);
     const carPersonRepository = dataSource.getRepository(GatheringCarPerson);
 
@@ -2105,8 +2103,8 @@ async function run(): Promise<void> {
         }),
       );
       await carStopRepository.save([
-        carStopRepository.create({ car: carOne, orderIndex: 0, label: gareRef?.label ?? 'Gare routiere', time: '14:30', placeId: gareRef?.placeId ?? null, roomId: gareRef?.roomId ?? null }),
-        carStopRepository.create({ car: carOne, orderIndex: 1, label: halleRef?.label ?? 'Halle des sports', time: '15:10', placeId: halleRef?.placeId ?? null, roomId: halleRef?.roomId ?? null }),
+        carStopRepository.create({ car: carOne, orderIndex: 0, label: 'Gare routiere', time: '14:30' }),
+        carStopRepository.create({ car: carOne, orderIndex: 1, label: 'Halle des sports', time: '15:10' }),
       ]);
       await carAssignmentRepository.save(
         carAssignmentRepository.create({

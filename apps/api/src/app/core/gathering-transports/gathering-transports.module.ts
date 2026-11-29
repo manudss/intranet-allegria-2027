@@ -12,13 +12,11 @@ import {
   ParticipantHostFamilyAssignment,
 } from '../entities';
 import { GatheringTransportsController } from './gathering-transports.controller';
-import { PlacesModule } from '../places/places.module';
 import { GatheringTransportsService } from './gathering-transports.service';
 
 @Module({
   imports: [
     AuthModule,
-    PlacesModule,
     TypeOrmModule.forFeature([
       GatheringCar,
       GatheringCarStop,

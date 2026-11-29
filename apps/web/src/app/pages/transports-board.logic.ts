@@ -54,17 +54,3 @@ export function serviceDatesSummary(dates: string[] | null): string {
     })
     .join(' · ');
 }
-
-/** Charge utile d'enregistrement des arrêts : un arrêt sans libellé ni lieu est écarté ; la salle n'est envoyée qu'avec un lieu. */
-export function stopsPayload(
-  stops: { label: string; time?: string | null; placeId?: number | null; roomId?: number | null }[],
-): { label: string; time: string | null; placeId: number | null; roomId: number | null }[] {
-  return stops
-    .filter((s) => s.label.trim() || s.placeId)
-    .map((s) => ({
-      label: s.label.trim(),
-      time: s.time || null,
-      placeId: s.placeId ?? null,
-      roomId: s.placeId ? (s.roomId ?? null) : null,
-    }));
-}

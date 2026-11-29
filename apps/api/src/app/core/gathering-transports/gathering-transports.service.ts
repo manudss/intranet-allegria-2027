@@ -3,11 +3,9 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { PlacesService } from '../places/places.service';
 import {
   AccommodationType,
   AssignmentStatus,
@@ -61,8 +59,6 @@ export interface CarStopView {
   orderIndex: number;
   label: string;
   time: string | null;
-  placeId: number | null;
-  roomId: number | null;
 }
 
 export interface CarAssignmentView {
@@ -204,7 +200,6 @@ export class GatheringTransportsService {
     private readonly housedRepository: Repository<ParticipantHostFamilyAssignment>,
     @InjectRepository(Participant)
     private readonly participantsRepository: Repository<Participant>,
-    @Optional() private readonly places?: PlacesService,
   ) {}
 
   // ------------------------------------------------------- besoin de transport
@@ -468,18 +463,6 @@ export class GatheringTransportsService {
 
   async setStops(carId: number, stops: CarStopDto[]): Promise<CarView> {
     const car = await this.findCar(carId);
-    // Un arrêt libre doit avoir un libellé : refusé avant toute écriture (la liste existante reste intacte).
-    if (stops.some((stop) => stop.placeId == null && stop.roomId == null && !stop.label?.trim())) {
-      throw new BadRequestException("Un arrêt sans lieu du référentiel doit avoir un libellé");
-    }
-    // Lieu et salle vérifiés AVANT toute écriture : un arrêt invalide ne vide pas la liste existante.
-    const resolved = await Promise.all(
-      stops.map(async (stop) => {
-        if (stop.placeId == null && stop.roomId == null) return null;
-        if (!this.places) throw new BadRequestException('Référentiel des lieux indisponible');
-        return this.places.resolveLocation(stop.placeId ?? null, stop.roomId ?? null);
-      }),
-    );
     await this.stopsRepository.delete({ car: { id: car.id } });
     if (stops.length) {
       await this.stopsRepository.save(
@@ -487,11 +470,8 @@ export class GatheringTransportsService {
           this.stopsRepository.create({
             car,
             orderIndex: index,
-            // Lieu choisi : le libellé en reprend l'affichage « Lieu · Salle ».
-            label: resolved[index]?.text ?? (stop.label ?? '').trim(),
+            label: stop.label,
             time: stop.time ?? null,
-            placeId: resolved[index]?.placeId ?? null,
-            roomId: resolved[index]?.roomId ?? null,
           }),
         ),
       );

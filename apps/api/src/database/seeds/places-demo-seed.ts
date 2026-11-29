@@ -24,7 +24,7 @@ const place = (
 
 /**
  * Référentiel des lieux et salles FICTIFS de démonstration : tous les lieux utilisés par les autres seeds
- * (programme, groupes de rassemblement, missions et créneaux bénévoles, arrêts de car). Aucune adresse réelle ;
+ * (programme, groupes de rassemblement, missions et créneaux bénévoles). Aucune adresse réelle ;
  * points GPS approximatifs au niveau de la ville. Les quatre premiers sont ceux de la première version
  * (leurs noms ne changent pas : le seed reste idempotent sur les bases de preview).
  */

@@ -6,6 +6,7 @@ import {
   jaugePercent,
   selectionPersonCount,
   serviceDatesSummary,
+  buildStopsPayload,
   stopsSummary,
   targetKey,
 } from './transports-board.logic';
@@ -68,5 +69,20 @@ describe('transports-board.logic', () => {
 
   it('targetKey : stable par type et id', () => {
     expect(targetKey({ targetType: 'HOST_FAMILY', id: 13 })).toBe('HOST_FAMILY:13');
+  });
+});
+
+describe('buildStopsPayload', () => {
+  it('lieu conservé, texte libre inchangé et jamais rattaché, arrêt vide ignoré', () => {
+    expect(
+      buildStopsPayload([
+        { label: 'Gare', time: '', placeId: 3, roomId: 7 },
+        { label: '  Gare routière ', time: '14:30' },
+        { label: '   ', placeId: null },
+      ]),
+    ).toEqual([
+      { label: 'Gare', time: null, placeId: 3, roomId: 7 },
+      { label: 'Gare routière', time: '14:30', placeId: null, roomId: null },
+    ]);
   });
 });

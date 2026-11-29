@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { SHARED_IMPORTS } from '../shared/shared-imports';
 import { ConfirmDialogService } from '../shared/confirm-dialog.service';
+import { PlaceSelectComponent } from '../shared/place-select/place-select.component';
 import { PersonPickerComponent, PersonSummary } from '../shared/person-picker.component';
 import { SelectFieldComponent, SelectOption } from '../shared/select-field.component';
 import { ALLEGRIA_2027_EVENT_DATES } from '../shared/event-date-selector/event-date.config';
@@ -25,6 +26,7 @@ import {
   serviceDatesSummary,
   stopsSummary,
   targetKey,
+  buildStopsPayload,
 } from './transports-board.logic';
 
 /** Jours de circulation proposés : les 4 jours du rassemblement (config partagée). */
@@ -49,7 +51,7 @@ function gatheringDays(): { value: string; label: string }[] {
 @Component({
   selector: 'app-transports',
   standalone: true,
-  imports: [...SHARED_IMPORTS, RouterLink, SelectFieldComponent, PersonPickerComponent],
+  imports: [...SHARED_IMPORTS, RouterLink, SelectFieldComponent, PersonPickerComponent, PlaceSelectComponent],
   templateUrl: './transports.html',
   styleUrls: ['../shared/crud.scss', './transports.scss'],
 })
@@ -343,11 +345,11 @@ export class Transports implements OnInit {
 
   protected openStopsDrawer(car: GatheringCar) {
     this.editingCarId.set(car.id);
-    this.stopsForm.set(car.stops.map((s) => ({ label: s.label, time: s.time })));
+    this.stopsForm.set(car.stops.map((s) => ({ label: s.label, time: s.time, placeId: s.placeId ?? null, roomId: s.roomId ?? null })));
     this.drawer.set('stops');
   }
   protected addStop() {
-    this.stopsForm.update((stops) => [...stops, { label: '', time: null }]);
+    this.stopsForm.update((stops) => [...stops, { label: '', time: null, placeId: null, roomId: null }]);
   }
   protected removeStop(index: number) {
     this.stopsForm.update((stops) => stops.filter((_, i) => i !== index));
@@ -364,11 +366,15 @@ export class Transports implements OnInit {
   protected updateStop(index: number, patch: Partial<StopPayload>) {
     this.stopsForm.update((stops) => stops.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   }
+  protected setStopPlace(index: number, place: { placeId: number | null; roomId: number | null }) {
+    this.updateStop(index, { placeId: place.placeId, roomId: place.roomId });
+  }
   protected saveStops() {
     const carId = this.editingCarId();
     if (!carId) return;
-    const stops = this.stopsForm().filter((s) => s.label.trim());
-    this.api.setStops(carId, stops.map((s) => ({ label: s.label.trim(), time: s.time || null }))).subscribe({
+    this.api
+      .setStops(carId, buildStopsPayload(this.stopsForm()))
+      .subscribe({
       next: () => {
         this.drawer.set(null);
         this.reload();

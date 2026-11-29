@@ -50,15 +50,26 @@ export class CreateCarDto {
 export class UpdateCarDto extends PartialType(CreateCarDto) {}
 
 export class CarStopDto {
-  @ApiProperty({ example: 'Zone Nord' })
+  @ApiPropertyOptional({ example: 'Zone Nord', description: 'Texte de l\'arrêt. Facultatif si un lieu du référentiel est choisi (le texte est alors le nom du lieu, avec la salle).' })
+  @IsOptional()
   @IsString()
   @MaxLength(200)
-  label!: string;
+  label?: string;
 
   @ApiPropertyOptional({ example: '07:30', nullable: true, description: 'Heure de passage HH:mm.' })
   @IsOptional()
   @Matches(/^\d{2}:\d{2}$/)
   time?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Lieu du référentiel. Absent ou null : arrêt en texte libre.' })
+  @IsOptional()
+  @IsInt()
+  placeId?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Salle de ce lieu (facultative).' })
+  @IsOptional()
+  @IsInt()
+  roomId?: number | null;
 }
 
 export class SetStopsDto {

@@ -54,3 +54,16 @@ export function serviceDatesSummary(dates: string[] | null): string {
     })
     .join(' · ');
 }
+
+/** Arrêts à envoyer : un arrêt rattaché à un lieu garde son lieu (texte déduit côté serveur), un arrêt libre vide est ignoré, aucun rattachement automatique. */
+export function buildStopsPayload(
+  stops: { label: string; time?: string | null; placeId?: number | null; roomId?: number | null }[],
+): { label: string; time: string | null; placeId: number | null; roomId: number | null }[] {
+  return stops
+    .filter((s) => s.placeId || s.label.trim())
+    .map((s) =>
+      s.placeId
+        ? { label: s.label, time: s.time || null, placeId: s.placeId, roomId: s.roomId ?? null }
+        : { label: s.label.trim(), time: s.time || null, placeId: null, roomId: null },
+    );
+}

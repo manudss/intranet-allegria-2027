@@ -84,6 +84,7 @@ import {
 } from './delegations-catalog';
 import { insertDocumentLibraryDemo } from './document-library-demo-seed';
 import { insertPlacesDemo } from './places-demo-seed';
+import { linkCarStopsToDemoPlaces } from './car-stops-places-demo-seed';
 import dataSource from '../typeorm.config';
 import { computeTeamMaxSize, hasSecondaryAnimator } from './team-fill';
 
@@ -2072,12 +2073,13 @@ async function run(): Promise<void> {
           name: 'Car 1 · Samedi et mardi',
           capacity: 53,
           serviceDates: ['2027-10-30', '2027-11-03'],
-          notes: 'Deux arrets dans la zone, horaires a confirmer avec le transporteur.',
+          notes: 'Trois arrets dans la zone, horaires a confirmer avec le transporteur.',
         }),
       );
       await carStopRepository.save([
         carStopRepository.create({ car: carOne, orderIndex: 0, label: 'Gare routiere', time: '14:30' }),
         carStopRepository.create({ car: carOne, orderIndex: 1, label: 'Halle des sports', time: '15:10' }),
+        carStopRepository.create({ car: carOne, orderIndex: 2, label: 'Parking relais Nord', time: '15:40' }),
       ]);
       await carAssignmentRepository.save(
         carAssignmentRepository.create({
@@ -2215,6 +2217,7 @@ async function run(): Promise<void> {
 
     const documentLibrary = await insertDocumentLibraryDemo(dataSource);
     await insertPlacesDemo(dataSource);
+    await linkCarStopsToDemoPlaces(dataSource);
 
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);

@@ -3,8 +3,10 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { PlacesService } from '../places/places.service';
 import { Repository } from 'typeorm';
 import {
   AccommodationType,
@@ -59,6 +61,8 @@ export interface CarStopView {
   orderIndex: number;
   label: string;
   time: string | null;
+  placeId: number | null;
+  roomId: number | null;
 }
 
 export interface CarAssignmentView {
@@ -200,6 +204,7 @@ export class GatheringTransportsService {
     private readonly housedRepository: Repository<ParticipantHostFamilyAssignment>,
     @InjectRepository(Participant)
     private readonly participantsRepository: Repository<Participant>,
+    @Optional() private readonly places?: PlacesService,
   ) {}
 
   // ------------------------------------------------------- besoin de transport
@@ -461,19 +466,31 @@ export class GatheringTransportsService {
     await this.carsRepository.remove(car);
   }
 
+  /**
+   * Remplace les arrêts du car. Un arrêt peut être rattaché à un lieu du référentiel (et une salle de ce lieu) :
+   * son texte est alors le nom du lieu (« Lieu · Salle »). Sans lieu, le texte libre est conservé tel quel et
+   * n'est jamais rattaché automatiquement. Tout est validé avant la moindre écriture.
+   */
   async setStops(carId: number, stops: CarStopDto[]): Promise<CarView> {
     const car = await this.findCar(carId);
+    const resolved: { label: string; time: string | null; placeId: number | null; roomId: number | null }[] = [];
+    for (const stop of stops) {
+      const placeId = stop.placeId ?? null;
+      const roomId = stop.roomId ?? null;
+      if (placeId !== null || roomId !== null) {
+        if (!this.places) throw new BadRequestException('Référentiel des lieux indisponible');
+        const place = await this.places.resolveLocation(placeId, roomId);
+        resolved.push({ label: place.text ?? '', time: stop.time ?? null, placeId: place.placeId, roomId: place.roomId });
+      } else {
+        const label = (stop.label ?? '').trim();
+        if (!label) throw new BadRequestException('Un arrêt a besoin d\'un texte ou d\'un lieu du référentiel');
+        resolved.push({ label, time: stop.time ?? null, placeId: null, roomId: null });
+      }
+    }
     await this.stopsRepository.delete({ car: { id: car.id } });
-    if (stops.length) {
+    if (resolved.length) {
       await this.stopsRepository.save(
-        stops.map((stop, index) =>
-          this.stopsRepository.create({
-            car,
-            orderIndex: index,
-            label: stop.label,
-            time: stop.time ?? null,
-          }),
-        ),
+        resolved.map((stop, index) => this.stopsRepository.create({ car, orderIndex: index, ...stop })),
       );
     }
     return this.carView(carId);

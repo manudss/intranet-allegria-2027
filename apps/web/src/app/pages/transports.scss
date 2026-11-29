@@ -53,7 +53,9 @@
 .jauge-fill.complete { background: #e08a00; }
 .day-choices { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.25rem; }
 .day-choice { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9rem; }
-.stop-row { display: flex; gap: 0.4rem; align-items: flex-end; }
+.stop-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: flex-end; padding-bottom: 0.6rem; border-bottom: 1px solid var(--tui-border-normal); }
+.stop-row .stop-place { flex: 1 1 100%; min-width: 0; }
+.stop-row .stop-derived { flex: 1; min-width: 0; margin: 0; color: var(--tui-text-secondary); font-size: 0.8rem; }
 .stop-row .stop-label { flex: 1; min-width: 0; }
 .stop-row .stop-time { width: 6.5rem; }
 .stop-actions { display: flex; gap: 0.15rem; padding-bottom: 0.35rem; }

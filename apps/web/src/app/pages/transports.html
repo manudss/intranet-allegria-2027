@@ -271,10 +271,15 @@
     <form class="drawer-form" id="stops-form" (submit)="saveStops(); $event.preventDefault()">
       @for (stop of stopsForm(); track $index) {
         <div class="stop-row">
-          <tui-textfield class="stop-label">
-            <label [attr.for]="'s-label-' + $index" tuiLabel>Arrêt {{ $index + 1 }}</label
-            ><input tuiInput [id]="'s-label-' + $index" [ngModel]="stop.label" (ngModelChange)="updateStop($index, { label: $event })" [name]="'slabel' + $index" required />
-          </tui-textfield>
+          <app-place-select class="stop-place" [label]="'Lieu de l\'arrêt ' + ($index + 1)" [placeId]="stop.placeId ?? null" [roomId]="stop.roomId ?? null" (selectionChange)="setStopPlace($index, $event)" />
+          @if (!stop.placeId) {
+            <tui-textfield class="stop-label">
+              <label [attr.for]="'s-label-' + $index" tuiLabel>Ou texte libre, arrêt {{ $index + 1 }}</label
+              ><input tuiInput [id]="'s-label-' + $index" [ngModel]="stop.label" (ngModelChange)="updateStop($index, { label: $event })" [name]="'slabel' + $index" />
+            </tui-textfield>
+          } @else {
+            <p class="stop-derived">Le texte de l'arrêt suit le lieu choisi.</p>
+          }
           <tui-textfield class="stop-time">
             <label [attr.for]="'s-time-' + $index" tuiLabel>Heure</label
             ><input tuiInput [id]="'s-time-' + $index" type="time" [ngModel]="stop.time" (ngModelChange)="updateStop($index, { time: $event || null })" [name]="'stime' + $index" />

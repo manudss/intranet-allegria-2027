@@ -17,7 +17,14 @@ export class GatheringCarStop {
 
   @Column({ type: 'int' }) orderIndex: number;
 
+  /** Texte affiché de l'arrêt : libre, ou « Lieu » / « Lieu · Salle » aligné sur le lieu du référentiel rattaché. */
   @Column({ type: 'varchar', length: 200 }) label: string;
+
+  /** Lieu du référentiel (facultatif). Un arrêt en texte libre n'est jamais rattaché automatiquement. */
+  @Column({ name: 'place_id', type: 'int', nullable: true }) placeId: number | null;
+
+  /** Salle facultative : doit appartenir au lieu (clé composée en base). */
+  @Column({ name: 'room_id', type: 'int', nullable: true }) roomId: number | null;
 
   /** Heure de passage au format HH:mm (texte, sans fuseau) ; null = non précisée. */
   @Column({ type: 'varchar', length: 5, nullable: true }) time: string | null;

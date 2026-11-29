@@ -221,12 +221,12 @@ export class PlaceFichePageComponent implements OnInit {
       this.groupsApi.list().subscribe({ next: (r) => this.groupOptions.set(toGroupOptions(r)), error: () => this.groupOptions.set([]) });
     }
   }
-  attachGroup(g: GatheringGroupOption): void {
+  attachGroup(g: GatheringGroupOption, confirm = false): void {
     const f = this.fiche();
     if (!f) return;
-    this.groupsApi.updateGroup(g.groupId, { placeId: f.id, roomId: null }).subscribe({
+    this.groupsApi.updateGroup(g.groupId, { placeId: f.id, ...(confirm ? { confirmReplaceLocation: true } : {}) }).subscribe({
       next: () => { this.addingGroup.set(false); this.reload(); this.say(`Groupe « ${g.name} » rattaché à ce lieu.`); },
-      error: (e) => this.fail(e),
+      error: (e) => this.replaceOrFail(e, () => this.attachGroup(g, true)),
     });
   }
   detachGroup(id: number, name: string): void {

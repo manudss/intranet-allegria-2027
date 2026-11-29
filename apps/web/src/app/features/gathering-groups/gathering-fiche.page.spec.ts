@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { MyAccessService } from '../../core/my-access.service';
 import { GatheringFiche } from './gathering-groups.models';
 import { GatheringFichePage } from './gathering-fiche.page';
@@ -134,6 +135,25 @@ describe('GatheringFichePage (modification du groupe)', () => {
     expect(component.notice()?.text).toContain('périmètre');
     expect(component.editing()).toBe(true);
     expect(component.busy()).toBe(false);
+  });
+
+  it('409 LOCATION_REPLACE : confirmation, puis renvoi avec confirmReplaceLocation ; refus = aucun renvoi', () => {
+    const { http, component } = setup();
+    const dialog = TestBed.inject(ConfirmDialogService);
+    const ask = vi.spyOn(dialog, 'ask').mockReturnValueOnce(of(false)).mockReturnValueOnce(of(true));
+    const conflict = { code: 'LOCATION_REPLACE', from: 'Porte Ouest', to: 'Gymnase' };
+    const patch = () => http.expectOne((r) => r.method === 'PATCH' && r.url === '/api/gathering/groups/19');
+    component.startEdit();
+    component.saveEdit();
+    patch().flush(conflict, { status: 409, statusText: 'Conflict' });
+    expect(ask.mock.calls[0][0].message).toContain('Porte Ouest');
+    http.expectNone((r) => r.method === 'PATCH');
+    expect(component.busy()).toBe(false);
+    component.saveEdit();
+    patch().flush(conflict, { status: 409, statusText: 'Conflict' });
+    const resent = patch();
+    expect(resent.request.body.confirmReplaceLocation).toBe(true);
+    resent.flush({});
   });
 });
 

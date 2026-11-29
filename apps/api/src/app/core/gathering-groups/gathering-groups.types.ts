@@ -82,6 +82,11 @@ export class CreateGroupDto {
   @IsInt()
   roomId?: number | null;
 
+  @ApiPropertyOptional({ description: "Avec placeId : confirme le remplacement d'un texte de lieu existant différent (sinon 409 LOCATION_REPLACE qui nomme l'ancien texte)." })
+  @IsOptional()
+  @IsBoolean()
+  confirmReplaceLocation?: boolean;
+
   @ApiPropertyOptional({ example: 3, nullable: true, description: "Groupe d'hébergement lié." })
   @IsOptional()
   @IsInt()

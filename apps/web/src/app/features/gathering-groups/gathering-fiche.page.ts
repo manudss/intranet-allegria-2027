@@ -273,8 +273,8 @@ export class GatheringFichePage implements OnInit, OnDestroy {
       return;
     }
     this.busy.set(true);
-    this.api
-      .updateGroup(this.groupId(), {
+    const send = (confirm: boolean) =>
+      this.api.updateGroup(this.groupId(), {
         name: this.editName().trim(),
         category: this.editCategory() ?? 'MIXTE',
         capacityPersons: capacity,
@@ -282,19 +282,38 @@ export class GatheringFichePage implements OnInit, OnDestroy {
         placeId: this.editPlace().placeId,
         roomId: this.editPlace().roomId,
         notes: this.editNotes().trim() || null,
-      })
-      .subscribe({
-        next: () => {
-          this.busy.set(false);
-          this.editing.set(false);
-          this.showNotice({ kind: 'info', text: 'Fiche mise à jour.' });
-          this.reload();
-        },
-        error: (err) => {
-          this.busy.set(false);
-          this.showNotice({ kind: 'error', text: this.readError(err, 'Enregistrement impossible.') });
-        },
+        ...(confirm ? { confirmReplaceLocation: true } : {}),
       });
+    const done = () => {
+      this.busy.set(false);
+      this.editing.set(false);
+      this.showNotice({ kind: 'info', text: 'Fiche mise à jour.' });
+      this.reload();
+    };
+    send(false).subscribe({
+      next: done,
+      error: (err) => {
+        const body = err?.error as { code?: string; from?: string; to?: string } | undefined;
+        if (err?.status === 409 && body?.code === 'LOCATION_REPLACE') {
+          // Jamais de remplacement silencieux du texte de lieu : on demande, puis on renvoie avec confirmation.
+          this.confirmDialog
+            .ask({ title: 'Remplacer le lieu ?', message: `Le texte actuel « ${body.from ?? ''} » sera remplacé par « ${body.to ?? ''} ».`, yes: 'Remplacer' })
+            .subscribe((ok) => {
+              if (!ok) return this.busy.set(false);
+              send(true).subscribe({
+                next: done,
+                error: (e2) => {
+                  this.busy.set(false);
+                  this.showNotice({ kind: 'error', text: this.readError(e2, 'Enregistrement impossible.') });
+                },
+              });
+            });
+          return;
+        }
+        this.busy.set(false);
+        this.showNotice({ kind: 'error', text: this.readError(err, 'Enregistrement impossible.') });
+      },
+    });
   }
 
   protected attachVolunteerTeam(): void {

@@ -100,13 +100,24 @@ export class GatheringGroupsService {
   ) {}
 
   /** Lieu/salle du référentiel : valide la salle côté serveur et aligne le texte historique. */
-  private async applyPlace(target: { placeId: number | null; roomId: number | null; location: string | null }, dto: { placeId?: number | null; roomId?: number | null; location?: string | null }, creating: boolean) {
+  private async applyPlace(target: { placeId: number | null; roomId: number | null; location: string | null }, dto: { placeId?: number | null; roomId?: number | null; location?: string | null; confirmReplaceLocation?: boolean }, creating: boolean) {
     const has = (k: string) => Object.prototype.hasOwnProperty.call(dto, k);
     if (has('placeId') || has('roomId')) {
       if (!this.places) throw new BadRequestException('Référentiel des lieux indisponible');
       const placeId = has('placeId') ? dto.placeId ?? null : target.placeId;
-      const roomId = has('placeId') && !has('roomId') ? null : has('roomId') ? dto.roomId ?? null : target.roomId;
+      // Salle : explicite si fournie ; sinon conservée tant que le lieu ne change pas.
+      const roomId = has('roomId') ? dto.roomId ?? null : has('placeId') && placeId !== target.placeId ? null : target.roomId;
       const r = await this.places.resolveLocation(placeId, roomId);
+      if (!creating && r.text !== null && target.location && target.location !== r.text && dto.confirmReplaceLocation !== true) {
+        // Jamais de remplacement silencieux d'un texte de lieu existant : l'ancien texte est nommé, l'appelant confirme.
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'LOCATION_REPLACE',
+          message: `Le texte de lieu « ${target.location} » sera remplacé par « ${r.text} ». Confirmez pour continuer.`,
+          from: target.location,
+          to: r.text,
+        });
+      }
       target.placeId = r.placeId;
       target.roomId = r.roomId;
       if (r.text !== null) target.location = r.text;

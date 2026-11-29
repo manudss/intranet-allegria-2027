@@ -87,6 +87,7 @@ export class GatheringGroupsApiService {
       location: string | null;
       placeId: number | null;
       roomId: number | null;
+      confirmReplaceLocation: boolean;
       hostingGroupId: number | null;
       documentLinkId: number | null;
       notes: string | null;

@@ -37,6 +37,13 @@
           [class.active]="trackFilter() === option.value"
           (click)="setTrackFilter(option.value)"
         >
+          @if (option.value !== 'ALL') {
+            <span class="track-logos" aria-hidden="true">
+              @for (logo of trackLogos(option.value); track logo) {
+                <img class="track-logo" [src]="logo" alt="" />
+              }
+            </span>
+          }
           {{ option.label }}
         </button>
       }

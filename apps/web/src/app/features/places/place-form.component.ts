@@ -1,3 +1,4 @@
+import { BRANCH_LOGOS } from '../../shared/branch-logos.component';
 import { ChangeDetectionStrategy, Component, OnChanges, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -28,7 +29,7 @@ export class PlaceFormComponent implements OnInit, OnChanges {
   readonly cancelled = output<void>();
 
   readonly kindOptions: SelectOption<PlaceKind>[] = PLACE_KINDS.map((k) => ({ value: k, label: PLACE_KIND_LABELS[k] }));
-  readonly trackOptions: SelectOption<PlaceTrack>[] = (Object.keys(PLACE_TRACK_LABELS) as PlaceTrack[]).map((t) => ({ value: t, label: PLACE_TRACK_LABELS[t] }));
+  readonly trackOptions: SelectOption<PlaceTrack>[] = (Object.keys(PLACE_TRACK_LABELS) as PlaceTrack[]).map((t) => ({ value: t, label: PLACE_TRACK_LABELS[t], logos: BRANCH_LOGOS[t] }));
 
   readonly name = signal('');
   readonly kind = signal<PlaceKind>('OTHER');

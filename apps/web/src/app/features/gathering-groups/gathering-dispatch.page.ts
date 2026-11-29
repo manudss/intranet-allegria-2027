@@ -1,3 +1,4 @@
+import { BRANCH_LOGOS } from '../../shared/branch-logos.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -84,9 +85,9 @@ export class GatheringDispatchPage implements OnInit, OnDestroy {
   protected readonly minPersons = signal('');
   protected readonly trackOptions: SelectOption<Track | 'ALL'>[] = [
     { value: 'ALL', label: 'Toutes les branches' },
-    { value: 'TA', label: 'TA' },
-    { value: 'ES', label: 'ES' },
-    { value: 'COMMON', label: 'Branche à renseigner' },
+    { value: 'TA', label: 'TA', logos: BRANCH_LOGOS['TA'] },
+    { value: 'ES', label: 'ES', logos: BRANCH_LOGOS['ES'] },
+    { value: 'COMMON', label: 'Branche à renseigner', logos: BRANCH_LOGOS['COMMON'] },
   ];
   protected readonly membershipOptions: SelectOption<'ALL' | 'WITH' | 'WITHOUT'>[] = [
     { value: 'ALL', label: 'Avec ou sans autre groupe' },

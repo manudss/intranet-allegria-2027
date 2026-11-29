@@ -1,3 +1,4 @@
+import { BRANCH_LOGOS } from '../../shared/branch-logos.component';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -119,9 +120,9 @@ export class GatheringGroupPickerComponent {
   ];
   protected readonly pisteOptions: SelectOption<PisteFilter>[] = [
     { value: 'ALL', label: 'Toutes les branches' },
-    { value: 'TA', label: 'TA' },
-    { value: 'ES', label: 'ES' },
-    { value: 'COMMON', label: 'Temps commun' },
+    { value: 'TA', label: 'TA', logos: BRANCH_LOGOS['TA'] },
+    { value: 'ES', label: 'ES', logos: BRANCH_LOGOS['ES'] },
+    { value: 'COMMON', label: 'Temps commun', logos: BRANCH_LOGOS['COMMON'] },
     { value: 'NONE', label: 'Non lié à un créneau' },
   ];
   protected readonly stateOptions: SelectOption<GroupState | 'ALL'>[] = [

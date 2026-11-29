@@ -69,6 +69,9 @@
   padding-bottom: 0.25rem;
 }
 .filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   flex: none;
   border: 1px solid var(--tui-border-normal);
   background: var(--appearance-surface);

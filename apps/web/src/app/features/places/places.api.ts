@@ -41,6 +41,12 @@ export class PlacesApiService {
   removeRoom(id: number, roomId: number): Observable<{ deleted: boolean }> {
     return this.http.delete<{ deleted: boolean }>(`${this.path}/${id}/rooms/${roomId}`);
   }
+  addTeam(id: number, teamId: number): Observable<{ added: number }> {
+    return this.http.post<{ added: number }>(`${this.path}/${id}/teams/${teamId}`, {});
+  }
+  removeTeam(id: number, teamId: number): Observable<{ removed: number }> {
+    return this.http.delete<{ removed: number }>(`${this.path}/${id}/teams/${teamId}`);
+  }
   setTeams(id: number, volunteerTeamIds: number[]): Observable<{ volunteerTeamIds: number[] }> {
     return this.http.put<{ volunteerTeamIds: number[] }>(`${this.path}/${id}/teams`, { volunteerTeamIds });
   }

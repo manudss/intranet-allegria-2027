@@ -221,6 +221,24 @@ export class PlacesService {
     return { volunteerTeamIds: ids };
   }
 
+  /** Ajout unitaire : n'écrase pas les équipes ajoutées entre-temps par quelqu'un d'autre (contrairement au remplacement d'ensemble). Idempotent. */
+  async addTeam(placeId: number, teamId: number) {
+    await this.getOrFail(placeId);
+    if (!(await this.teams.createQueryBuilder('t').where('t.id = :teamId', { teamId }).getCount())) throw new BadRequestException('Équipe introuvable');
+    await this.dataSource.query(
+      `INSERT INTO "place_volunteer_teams" ("place_id","volunteer_team_id") VALUES ($1, $2) ON CONFLICT ("place_id","volunteer_team_id") DO NOTHING`,
+      [placeId, teamId],
+    );
+    return { added: teamId };
+  }
+
+  /** Retrait unitaire, idempotent. */
+  async removeTeam(placeId: number, teamId: number) {
+    await this.getOrFail(placeId);
+    await this.dataSource.query(`DELETE FROM "place_volunteer_teams" WHERE "place_id" = $1 AND "volunteer_team_id" = $2`, [placeId, teamId]);
+    return { removed: teamId };
+  }
+
   /**
    * Fiche complète : infos du lieu + relations. Chaque relation n'apparaît que si la personne a le
    * droit sur son module source, et seulement avec les objets qu'elle y voit (compteurs compris).

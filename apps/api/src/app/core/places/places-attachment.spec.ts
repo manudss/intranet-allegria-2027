@@ -31,10 +31,10 @@ describe('rattachement lieu/salle (missions, créneaux, groupes)', () => {
     await expect(apply(make(), { placeId: null, roomId: null, location: null }, { placeId: 1, roomId: 20 }, true)).rejects.toBeInstanceOf(BadRequestException);
     await expect(apply(make(), { placeId: null, roomId: null, location: null }, { roomId: 10 }, true)).rejects.toBeInstanceOf(BadRequestException);
   });
-  it('changer de lieu sans préciser la salle retire l\'ancienne salle', async () => {
+  it('même lieu sans préciser la salle : la salle est conservée', async () => {
     const t = { placeId: 1, roomId: 10, location: 'Gymnase Test · Salle A' };
     await apply(make(), t, { placeId: 1 }, false);
-    expect(t).toEqual({ placeId: 1, roomId: null, location: 'Gymnase Test' });
+    expect(t).toEqual({ placeId: 1, roomId: 10, location: 'Gymnase Test · Salle A' });
   });
   it('texte libre non rattaché : jamais modifié ni associé automatiquement', async () => {
     const t = { placeId: null, roomId: null, location: 'Porte Ouest' };

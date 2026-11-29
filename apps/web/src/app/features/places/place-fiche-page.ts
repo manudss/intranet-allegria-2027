@@ -248,12 +248,12 @@ export class PlaceFichePageComponent implements OnInit {
   addTeam(id: number | null): void {
     const f = this.fiche();
     if (!f || id == null) return;
-    this.api.setTeams(f.id, [...this.teamIds(), id]).subscribe({ next: () => { this.teamToAdd.set(null); this.reload(); this.say('Équipe ajoutée au lieu.'); }, error: (e) => this.fail(e) });
+    this.api.addTeam(f.id, id).subscribe({ next: () => { this.teamToAdd.set(null); this.reload(); this.say('Équipe ajoutée au lieu.'); }, error: (e) => this.fail(e) });
   }
   removeTeam(id: number): void {
     const f = this.fiche();
     if (!f) return;
-    this.api.setTeams(f.id, this.teamIds().filter((x) => x !== id)).subscribe({ next: () => { this.reload(); this.say('Équipe retirée du lieu.'); }, error: (e) => this.fail(e) });
+    this.api.removeTeam(f.id, id).subscribe({ next: () => { this.reload(); this.say('Équipe retirée du lieu.'); }, error: (e) => this.fail(e) });
   }
 
   /** Missions et créneaux : on choisit une mission, puis la mission elle-même ou l'un de ses créneaux. */

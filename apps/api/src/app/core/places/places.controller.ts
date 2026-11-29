@@ -107,6 +107,20 @@ export class PlacesController {
   setTeams(@Param('id', ParseIntPipe) id: number, @Body() dto: SetTeamsDto) {
     return this.service.setTeams(id, dto.volunteerTeamIds);
   }
+
+  @ApiOperation({ summary: 'Ajouter une équipe au lieu (sans remplacer l\'ensemble)' })
+  @Post(':id/teams/:teamId')
+  @AccessLevelRequired('EDIT')
+  addTeam(@Param('id', ParseIntPipe) id: number, @Param('teamId', ParseIntPipe) teamId: number) {
+    return this.service.addTeam(id, teamId);
+  }
+
+  @ApiOperation({ summary: 'Retirer une équipe du lieu (sans remplacer l\'ensemble)' })
+  @Delete(':id/teams/:teamId')
+  @AccessLevelRequired('EDIT')
+  removeTeam(@Param('id', ParseIntPipe) id: number, @Param('teamId', ParseIntPipe) teamId: number) {
+    return this.service.removeTeam(id, teamId);
+  }
 }
 
 /**

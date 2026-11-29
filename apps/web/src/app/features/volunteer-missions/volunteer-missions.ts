@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { form, required, submit } from '@angular/forms/signals';
-import { finalize } from 'rxjs';
+import { finalize, type Observable } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import {
   VolunteerMission,
@@ -358,15 +358,41 @@ export class VolunteerMissionsPage implements OnInit {
   saveMission(): void {
     submit(this.missionForm, async () => {
       const payload = this.missionModel();
-      const request =
-        this.drawerMode() === 'create'
-          ? this.missionsApi.create(payload)
-          : this.missionsApi.update(this.requireMission().id, payload);
-
-      request.subscribe((mission) => {
+      const create = this.drawerMode() === 'create';
+      const send = (confirm: boolean) => {
+        const body = confirm ? { ...payload, confirmReplaceLocation: true } : payload;
+        return create ? this.missionsApi.create(body) : this.missionsApi.update(this.requireMission().id, body);
+      };
+      this.withLocationConfirm<VolunteerMission>(send, (mission) => {
         this.loadMissions();
         this.openMission(mission);
       });
+    });
+  }
+
+  /**
+   * Le serveur refuse (409 LOCATION_REPLACE) de remplacer un texte de lieu existant différent sans
+   * confirmation : on demande à la personne, puis on renvoie avec `confirmReplaceLocation`. Le texte libre
+   * n'est donc jamais perdu en silence, et le lieu reste modifiable depuis cet écran.
+   */
+  private withLocationConfirm<T>(send: (confirm: boolean) => Observable<T>, done: (r: T) => void): void {
+    send(false).subscribe({
+      next: done,
+      error: (error: HttpErrorResponse) => {
+        const body = error?.error as { code?: string; from?: string; to?: string } | undefined;
+        if (error?.status !== 409 || body?.code !== 'LOCATION_REPLACE') {
+          throw error;
+        }
+        this.confirmDialog
+          .ask({
+            title: 'Remplacer le lieu ?',
+            message: `Le texte actuel « ${body.from ?? ''} » sera remplacé par « ${body.to ?? ''} ».`,
+            yes: 'Remplacer',
+          })
+          .subscribe((ok) => {
+            if (ok) send(true).subscribe(done);
+          });
+      },
     });
   }
 
@@ -410,11 +436,14 @@ export class VolunteerMissionsPage implements OnInit {
     const mission = this.requireMission();
     submit(this.shiftForm, async () => {
       const payload = this.normalizeShiftPayload(this.shiftModel());
-      const request = this.editingShiftId()
-        ? this.missionsApi.updateShift(mission.id, this.editingShiftId() as number, payload)
-        : this.missionsApi.createShift(mission.id, payload);
-
-      request.subscribe(() => {
+      const editing = this.editingShiftId();
+      const send = (confirm: boolean) => {
+        const body = confirm ? { ...payload, confirmReplaceLocation: true } : payload;
+        return editing
+          ? this.missionsApi.updateShift(mission.id, editing, body)
+          : this.missionsApi.createShift(mission.id, body);
+      };
+      this.withLocationConfirm(send, () => {
         this.resetShiftForm();
         this.loadShifts(mission.id);
       });

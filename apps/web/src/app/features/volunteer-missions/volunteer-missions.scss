@@ -89,3 +89,14 @@
 .shift-assignments ul { padding-left: 0.5rem; }
 .shift-assignments select, .shift-actions select { max-inline-size: 100%; }
 @media (max-width: 700px) { .shift-head { flex-wrap: wrap; } }
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block: 0.5rem; }
+.mission-desc { margin: 0.5rem 0; color: var(--tui-text-secondary); }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-block: 0.75rem; }
+.tile { border: 1px solid var(--tui-border-normal); border-radius: 0.75rem; padding: 0.6rem 0.4rem; text-align: center; display: grid; gap: 0.15rem; }
+.tile strong { font-size: 1.5rem; } .tile small { font-size: 0.85rem; color: var(--tui-text-secondary); }
+.tile span { font-size: 0.75rem; color: var(--tui-text-secondary); }
+.day-title { text-transform: capitalize; margin: 1rem 0 0.4rem; }
+.gauge { inline-size: 100%; block-size: 0.5rem; accent-color: var(--tui-status-positive); }
+.gauge.full { accent-color: var(--tui-status-warning); }
+.people > summary { cursor: pointer; padding-block: 0.4rem; color: var(--tui-text-action); }

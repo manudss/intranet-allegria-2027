@@ -93,32 +93,21 @@
     </header>
 
     @if (drawerMode() === 'detail') {
-      <dl>
-        <dt>Statut</dt>
-        <dd>
-              <span
-                size="m"
-                tuiBadge
-                [appearance]="
-                  statusAppearance(selectedMission()?.status || VolunteerMissionStatus.DRAFT)
-                "
-              >{{
-                  missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT)
-                }}</span
-              >
-        </dd>
-        <dt>Équipe</dt>
-        <dd>{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</dd>
-        <dt>Lieu</dt>
-        <dd>{{ selectedMission()?.location || '—' }}</dd>
-        @if (selectedMission()?.placeId) {
-          <dd class="place-full"><app-place-card [placeId]="selectedMission()?.placeId ?? null" /></dd>
-        }
-        <dt>Optionnelle</dt>
-        <dd>{{ selectedMission()?.isOptional ? 'Oui' : 'Non' }}</dd>
-        <dt>Description</dt>
-        <dd>{{ selectedMission()?.description || '—' }}</dd>
-      </dl>
+      <div class="chips">
+        <span size="m" tuiBadge [appearance]="statusAppearance(selectedMission()?.status || VolunteerMissionStatus.DRAFT)">{{ missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT) }}</span>
+        <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</span>
+        @if (selectedMission()?.isOptional) { <span size="m" tuiBadge appearance="neutral">Optionnelle</span> }
+        @if (selectedMission()?.location) { <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.location }}</span> }
+      </div>
+      @if (selectedMission()?.placeId) {
+        <div class="place-full"><app-place-card [placeId]="selectedMission()?.placeId ?? null" /></div>
+      }
+      @if (selectedMission()?.description) { <p class="mission-desc">{{ selectedMission()?.description }}</p> }
+      <div class="tiles">
+        <div class="tile"><strong>{{ summary().active }}<small> / {{ summary().capacity }}</small></strong><span>places pourvues (cumul des créneaux)</span></div>
+        <div class="tile"><strong>{{ summary().confirmed }}</strong><span>affectations confirmées</span></div>
+        <div class="tile"><strong>{{ shifts().length }}</strong><span>créneaux</span></div>
+      </div>
 
       @if (canWrite()) {
         <div class="status-actions">
@@ -144,8 +133,10 @@
         } @else if (shifts().length === 0) {
           <p>Aucun créneaux pour cette mission.</p>
         } @else {
+          @for (day of shiftDays(); track day.key) {
+          <h4 class="day-title">{{ day.date | date: 'EEEE d MMMM y' }}</h4>
           <ul class="shift-list">
-            @for (shift of shifts(); track shift.id) {
+            @for (shift of day.shifts; track shift.id) {
               <li>
                 <div class="shift-head">
                   <strong
@@ -166,6 +157,8 @@
                   {{ shift.confirmedAssignmentsCount ?? 0 }}
                 </p>
                 <small>{{ shift.notes || 'Aucune note' }}</small>
+                <progress class="gauge" [class.full]="(shift.activeAssignmentsCount ?? 0) >= (shift.capacity ?? 0) && !!shift.capacity" [max]="shift.capacity || 1" [value]="shift.activeAssignmentsCount ?? 0"></progress>
+                <details class="people"><summary>Personnes et affectations</summary>
                 <div class="shift-assignments">
                   <label tuiLabel>
                     Filtrer affectations
@@ -331,6 +324,7 @@
                     }
                   }
                 </div>
+                </details>
                 @if (canWrite()) {
                   <div class="shift-actions">
                     <button
@@ -371,6 +365,7 @@
               </li>
             }
           </ul>
+          }
         }
 
         @if (canWrite()) {

@@ -246,6 +246,27 @@ export class VolunteerMissionsPage implements OnInit {
     required(path.endAt);
   });
 
+  readonly summary = computed(() => {
+    const list = this.shifts();
+    return {
+      active: list.reduce((n, s) => n + (s.activeAssignmentsCount ?? 0), 0),
+      confirmed: list.reduce((n, s) => n + (s.confirmedAssignmentsCount ?? 0), 0),
+      capacity: list.reduce((n, s) => n + (s.capacity ?? 0), 0),
+    };
+  });
+
+  readonly shiftDays = computed(() => {
+    const days = new Map<string, { key: string; date: string; shifts: VolunteerShift[] }>();
+    const sorted = [...this.shifts()].sort((x, y) => String(x.startAt).localeCompare(String(y.startAt)));
+    for (const shift of sorted) {
+      const key = String(shift.startAt).slice(0, 10);
+      const day = days.get(key) ?? { key, date: String(shift.startAt), shifts: [] };
+      day.shifts.push(shift);
+      days.set(key, day);
+    }
+    return [...days.values()];
+  });
+
   readonly canWrite = computed(() =>
     this.auth.hasAnyRole(['ADMIN', 'COORDINATOR', 'VOLUNTEERS', 'HEALTH', 'ANIMATOR', 'LOGISTICS']),
   );

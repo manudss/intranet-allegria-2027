@@ -579,3 +579,16 @@ $radius-sm: 0.375rem;
 /* Carte dépliée : reste dans la largeur visible, même quand le tableau défile horizontalement. */
 .place-row app-place-card { display: block; position: sticky; inset-inline-start: 0; max-inline-size: calc(100cqw - 1.5rem); }
 .location-table-wrapper { container-type: inline-size; }
+
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #b42318;
+  border-radius: 0.5rem;
+  background: #fef3f2;
+  color: #7a271a;
+}

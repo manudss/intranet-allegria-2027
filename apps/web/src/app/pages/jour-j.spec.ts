@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../core/auth.service';
 import {
@@ -126,6 +126,25 @@ describe('JourJ', () => {
     expect(component.openPlaces().has(7)).toBe(true);
     component.togglePlace(7);
     expect(component.openPlaces().has(7)).toBe(false);
+  });
+
+  it("échec de chargement (todo/équipes) : message visible + Réessayer, jamais un onglet vide muet ; le succès l'efface", async () => {
+    let fail = true;
+    const { fixture, component, dashApiMock } = await setup({
+      getTodoList: vi.fn(() => (fail ? throwError(() => new Error('500')) : of(emptyTodo))),
+      getTeamsSummary: vi.fn(() => (fail ? throwError(() => new Error('500')) : of([]))),
+    });
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.failedParts().has('todo')).toBe(true);
+    expect(el.querySelector('.load-error')?.textContent).toContain('missions et créneaux');
+    expect(el.querySelector('.load-error')?.textContent).toContain('équipes');
+    fail = false;
+    (el.querySelector('.load-error button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(dashApiMock.getTodoList.mock.calls.length).toBeGreaterThan(1);
+    expect(component.failedParts().size).toBe(0);
+    expect(el.querySelector('.load-error')).toBeNull();
   });
 
   it('affiche le titre de la page', async () => {

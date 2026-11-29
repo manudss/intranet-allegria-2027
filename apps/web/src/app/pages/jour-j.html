@@ -128,6 +128,13 @@
   </div>
   }
 
+  @if (failedParts().size > 0) {
+  <div class="load-error" role="alert">
+    <span>Chargement impossible pour : {{ failedLabels() }}. Les données affichées peuvent être incomplètes.</span>
+    <button type="button" class="link-btn" (click)="refreshAll()">Réessayer</button>
+  </div>
+  }
+
   <!-- ── Navigation onglets ─────────────────────────────────────────────── -->
   <nav class="tab-bar" role="tablist" aria-label="Onglets du tableau de bord">
     <button

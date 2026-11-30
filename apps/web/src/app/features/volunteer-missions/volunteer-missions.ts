@@ -368,7 +368,25 @@ export class VolunteerMissionsPage implements OnInit {
 
   changeMissionStatus(status: VolunteerMissionStatus): void {
     const mission = this.requireMission();
-    this.missionsApi.changeStatus(mission.id, { status }).subscribe((updated) => {
+    // « Annulée » est un statut terminal côté API : confirmation explicite avant le PATCH.
+    if (status === VolunteerMissionStatus.CANCELLED) {
+      this.confirmDialog
+        .ask({
+          title: `Annuler la mission « ${mission.title} » ?`,
+          message: 'Cette action est définitive : la mission ne pourra pas être réactivée.',
+          yes: 'Annuler la mission',
+          no: 'Conserver',
+        })
+        .subscribe((ok) => {
+          if (ok) this.applyMissionStatus(mission.id, status);
+        });
+      return;
+    }
+    this.applyMissionStatus(mission.id, status);
+  }
+
+  private applyMissionStatus(missionId: number, status: VolunteerMissionStatus): void {
+    this.missionsApi.changeStatus(missionId, { status }).subscribe((updated) => {
       this.selectedMission.set(updated);
       this.loadMissions();
     });

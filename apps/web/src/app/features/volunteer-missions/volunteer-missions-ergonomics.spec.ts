@@ -176,6 +176,44 @@ describe('VolunteerMissionsPage (ergonomie)', () => {
     const page = await makePage();
     expect(page.volunteerInitials(volunteer(5))).toBe('NP');
   });
+
+  it('annulation de la mission : confirmation exigée avant le PATCH (statut terminal)', async () => {
+    const changeStatus = vi.fn(() => of({ ...mission, status: VolunteerMissionStatus.CANCELLED }));
+    const ask = vi.fn(() => of(false));
+    await TestBed.configureTestingModule({
+      imports: [VolunteerMissionsPage],
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        {
+          provide: VolunteerMissionsApiService,
+          useValue: { listFiltered: () => of([mission]), listShifts: () => of([]), changeStatus },
+        },
+        { provide: VolunteerShiftAssignmentsApiService, useValue: {} },
+        { provide: VolunteerTeamsApiService, useValue: { list: () => of([team]) } },
+        { provide: AuthService, useValue: { hasAnyRole: () => true } },
+        { provide: ConfirmDialogService, useValue: { ask } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(VolunteerMissionsPage);
+    const page = fixture.componentInstance;
+    page.ngOnInit();
+    await fixture.whenStable();
+    page.selectedMission.set(mission);
+    // refus : aucun PATCH
+    page.changeMissionStatus(VolunteerMissionStatus.CANCELLED);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(changeStatus).not.toHaveBeenCalled();
+    // acceptation : un seul PATCH
+    ask.mockReturnValue(of(true));
+    page.changeMissionStatus(VolunteerMissionStatus.CANCELLED);
+    expect(changeStatus).toHaveBeenCalledTimes(1);
+    expect(changeStatus).toHaveBeenCalledWith(mission.id, { status: VolunteerMissionStatus.CANCELLED });
+    // autre statut : pas de confirmation
+    ask.mockClear();
+    page.changeMissionStatus(VolunteerMissionStatus.IN_PROGRESS);
+    expect(ask).not.toHaveBeenCalled();
+    expect(changeStatus).toHaveBeenCalledTimes(2);
+  });
 });
 
 const dialogContext = <T>(data: T) => ({

@@ -106,8 +106,11 @@ tui-drawer footer {
 }
 .drawer-form {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
+}
+.drawer-form > * {
+  min-inline-size: 0;
 }
 /*.drawer-form label {
   display: grid;
@@ -139,7 +142,7 @@ dd {
 }
 @media (max-width: 700px) {
   .drawer-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .drawer-form label {
     grid-column: 1;

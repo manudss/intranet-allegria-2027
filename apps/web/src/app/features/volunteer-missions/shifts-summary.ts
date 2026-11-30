@@ -66,9 +66,9 @@ const SHIFT_NEXT_STATUSES: Partial<Record<VolunteerShiftStatus, VolunteerShiftSt
         </div>
       </section>
 
-      <!-- Compteurs shifts -->
+      <!-- Compteurs créneaux -->
       <section class="section">
-        <h2 class="section-title">Shifts</h2>
+        <h2 class="section-title">Créneaux</h2>
         <div class="summary-grid">
           @for (entry of shiftCards; track entry.status) {
             <button
@@ -144,7 +144,7 @@ const SHIFT_NEXT_STATUSES: Partial<Record<VolunteerShiftStatus, VolunteerShiftSt
                 <p class="item-meta">
                   Équipe : {{ mission.volunteerTeam?.name || 'Transversale' }}
                 </p>
-                <p class="item-meta">Shifts : {{ mission.shifts?.length ?? 0 }}</p>
+                <p class="item-meta">Créneaux : {{ mission.shifts?.length ?? 0 }}</p>
               </li>
             }
           </ul>
@@ -156,7 +156,7 @@ const SHIFT_NEXT_STATUSES: Partial<Record<VolunteerShiftStatus, VolunteerShiftSt
     @if (currentView() === 'shifts' && currentStatus()) {
       <section class="details-section">
         <div class="details-header">
-          <h2>Shifts — {{ statusLabel(currentStatus()) }}</h2>
+          <h2>Créneaux — {{ statusLabel(currentStatus()) }}</h2>
           <div class="filter-tabs">
             <button
               type="button"

@@ -93,32 +93,21 @@
     </header>
 
     @if (drawerMode() === 'detail') {
-      <dl>
-        <dt>Statut</dt>
-        <dd>
-              <span
-                size="m"
-                tuiBadge
-                [appearance]="
-                  statusAppearance(selectedMission()?.status || VolunteerMissionStatus.DRAFT)
-                "
-              >{{
-                  missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT)
-                }}</span
-              >
-        </dd>
-        <dt>Équipe</dt>
-        <dd>{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</dd>
-        <dt>Lieu</dt>
-        <dd>{{ selectedMission()?.location || '—' }}</dd>
-        @if (selectedMission()?.placeId) {
-          <dd class="place-full"><app-place-card [placeId]="selectedMission()?.placeId ?? null" /></dd>
-        }
-        <dt>Optionnelle</dt>
-        <dd>{{ selectedMission()?.isOptional ? 'Oui' : 'Non' }}</dd>
-        <dt>Description</dt>
-        <dd>{{ selectedMission()?.description || '—' }}</dd>
-      </dl>
+      <div class="chips">
+        <span size="m" tuiBadge [appearance]="statusAppearance(selectedMission()?.status || VolunteerMissionStatus.DRAFT)">{{ missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT) }}</span>
+        <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</span>
+        @if (selectedMission()?.isOptional) { <span size="m" tuiBadge appearance="neutral">Optionnelle</span> }
+        @if (selectedMission()?.location) { <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.location }}</span> }
+      </div>
+      @if (selectedMission()?.placeId) {
+        <div class="place-full"><app-place-card [placeId]="selectedMission()?.placeId ?? null" /></div>
+      }
+      @if (selectedMission()?.description) { <p class="mission-desc">{{ selectedMission()?.description }}</p> }
+      <div class="tiles">
+        <div class="tile"><strong>{{ summary().active }}<small> / {{ summary().capacity }}</small></strong><span>places pourvues (cumul des créneaux)</span></div>
+        <div class="tile"><strong>{{ summary().confirmed }}</strong><span>affectations confirmées</span></div>
+        <div class="tile"><strong>{{ shifts().length }}</strong><span>créneaux</span></div>
+      </div>
 
       @if (canWrite()) {
         <div class="status-actions">
@@ -138,61 +127,145 @@
       }
 
       <section>
-        <h3>Shifts</h3>
+        <div class="section-head">
+          <h3>Créneaux</h3>
+          @if (canWrite()) {
+            <button
+              tuiButton
+              size="s"
+              type="button"
+              iconStart="@tui.plus"
+              (click)="openShiftDialog()"
+            >
+              Ajouter un créneau
+            </button>
+          }
+        </div>
         @if (shiftsLoading()) {
           <app-loading-skeleton />
         } @else if (shifts().length === 0) {
           <p>Aucun créneaux pour cette mission.</p>
         } @else {
+          @for (day of shiftDays(); track day.key) {
+          <h4 class="day-title">{{ day.date | date: 'EEEE d MMMM y' }}</h4>
           <ul class="shift-list">
-            @for (shift of shifts(); track shift.id) {
-              <li>
+            @for (shift of day.shifts; track shift.id) {
+              <li class="shift-card" [style.border-left-color]="shiftAccent(shift.status)">
+                <div class="shift-time">
+                  <strong>{{ shift.startAt | date: 'HH:mm' }}</strong>
+                  <span class="shift-time-sep" aria-hidden="true"></span>
+                  <span>{{ shift.endAt | date: 'HH:mm' }}</span>
+                </div>
+                <div class="shift-body">
                 <div class="shift-head">
-                  <strong
-                  >{{ shift.startAt | date: 'HH:mm' }} -
-                    {{ shift.endAt | date: 'HH:mm' }}</strong
-                  >
+                  <span class="shift-loc">{{
+                    shift.location || selectedMission()?.location || 'Sans lieu'
+                  }}</span>
+                  <span class="shift-head-side">
                   <span size="s" tuiBadge [appearance]="statusAppearance(shift.status)">{{
                       shiftStatusLabel(shift.status)
                     }}</span>
+                  @if (canWrite()) {
+                    <button
+                      tuiIconButton
+                      appearance="flat"
+                      size="s"
+                      type="button"
+                      iconStart="@tui.more-vertical"
+                      class="shift-menu-btn"
+                      title="Actions du créneau"
+                      [tuiDropdown]="shiftMenu"
+                      tuiDropdownAuto
+                    >
+                      Actions du créneau
+                    </button>
+                    <ng-template #shiftMenu>
+                      <tui-data-list size="m">
+                        <button tuiOption type="button" (click)="openShiftDialog(shift)">
+                          Modifier
+                        </button>
+                        @for (status of shiftStatuses; track status) {
+                          <button
+                            tuiOption
+                            type="button"
+                            [disabled]="status === shift.status"
+                            (click)="changeShiftStatus(shift.id, status)"
+                          >
+                            Statut : {{ shiftStatusLabel(status) }}
+                          </button>
+                        }
+                        <button
+                          tuiOption
+                          type="button"
+                          class="menu-danger"
+                          (click)="removeShift(shift.id)"
+                        >
+                          Supprimer
+                        </button>
+                      </tui-data-list>
+                    </ng-template>
+                  }
+                  </span>
                 </div>
-                <p>
-                  {{ shift.location || selectedMission()?.location || 'Sans lieu' }} · Capacité
-                  {{ shift.capacity || '—' }}
-                </p>
                 @if (shift.placeId && shift.placeId !== selectedMission()?.placeId) { <app-place-card [placeId]="shift.placeId" /> }
-                <p>
-                  Affectés actifs : {{ shift.activeAssignmentsCount ?? 0 }} · Confirmés :
+                <p class="shift-meta">
+                  Capacité {{ shift.capacity ?? '—' }} · Affectés :
+                  {{ shift.activeAssignmentsCount ?? 0 }} · Confirmés :
                   {{ shift.confirmedAssignmentsCount ?? 0 }}
                 </p>
-                <small>{{ shift.notes || 'Aucune note' }}</small>
-                <div class="shift-assignments">
-                  <label tuiLabel>
-                    Filtrer affectations
-                    <tui-textfield
-                      iconStart="@tui.list-filter"
-                      tuiChevron
-                      tuiTextfieldSize="m"
-                      [stringify]="stringifyAssignmentStatusFilter"
+                @if (shift.notes) { <small class="shift-notes">{{ shift.notes }}</small> }
+                <progress class="gauge" [class.full]="(shift.activeAssignmentsCount ?? 0) >= (shift.capacity ?? 0) && !!shift.capacity" [max]="shift.capacity || 1" [value]="shift.activeAssignmentsCount ?? 0"></progress>
+                <div class="shift-people-row">
+                  <tui-avatar-stack class="shift-stack">
+                    @for (assignment of activeAssignmentsForShift(shift).slice(0, 5); track assignment.id) {
+                      <span
+                        tuiAvatar
+                        size="xs"
+                        [round]="true"
+                        class="avatar-person"
+                        [title]="assignment.volunteer.lastName + ' ' + assignment.volunteer.firstName"
+                        [style.background]="(assignment.volunteer.lastName + ' ' + assignment.volunteer.firstName) | tuiAutoColor"
+                      >{{ volunteerInitials(assignment.volunteer) }}</span>
+                    }
+                    @if (activeAssignmentsForShift(shift).length > 5) {
+                      <span tuiAvatar size="xs" [round]="true" class="stack-more">+{{ activeAssignmentsForShift(shift).length - 5 }}</span>
+                    }
+                  </tui-avatar-stack>
+                  @if (canWrite()) {
+                    <button
+                      tuiButton
+                      size="s"
+                      appearance="secondary"
+                      type="button"
+                      iconStart="@tui.user-plus"
+                      class="assign-btn"
+                      (click)="openAssignDialog(shift)"
                     >
-                      <input
-                        placeholder="Toutes"
-                        tuiSelect
-                        [ngModel]="assignmentStatusFilters()[shift.id] || ''"
-                        (ngModelChange)="setAssignmentStatusFilter(shift.id, $event)"
-                      />
-
-                      <tui-data-list-wrapper *tuiDropdown [items]="assignmentStatusFilterItems"/>
-                    </tui-textfield>
-                  </label>
-                  @if (filteredAssignmentsForShift(shift).length === 0) {
+                      Affecter des bénévoles
+                    </button>
+                  }
+                </div>
+                <details class="people"><summary>Personnes et affectations ({{ shift.activeAssignmentsCount ?? 0 }})</summary>
+                <div class="shift-assignments">
+                  @if (visibleAssignmentsForShift(shift).length === 0) {
                     <p>Aucune affectation.</p>
                   } @else {
                     <ul>
-                      @for (assignment of filteredAssignmentsForShift(shift);
+                      @for (assignment of visibleAssignmentsForShift(shift);
                         track assignment.id) {
-                        <li>
-                          <strong
+                        <li
+                          class="person-row"
+                          [class.cancelled]="assignment.status === VolunteerShiftAssignmentStatus.CANCELLED"
+                        >
+                          <span
+                            tuiAvatar
+                            size="xs"
+                            [round]="true"
+                            class="avatar-person"
+                            aria-hidden="true"
+                            [style.background]="(assignment.volunteer.lastName + ' ' + assignment.volunteer.firstName) | tuiAutoColor"
+                          >{{ volunteerInitials(assignment.volunteer) }}</span>
+                          <strong class="person-name"
                           >{{ assignment.volunteer.lastName }}
                             {{ assignment.volunteer.firstName }}</strong
                           >
@@ -202,228 +275,79 @@
                             [appearance]="statusAppearance(assignment.status)"
                           >{{ assignmentStatusLabel(assignment.status) }}</span
                           >
-                          <small> · par {{ assignment.assignedByUser.email }}</small>
                           @if (canWrite()) {
-                            <tui-textfield
-                              iconStart="@tui.activity"
-                              tuiChevron
-                              tuiTextfieldSize="m"
-                              [stringify]="assignmentStatusLabel"
-                            >
-                              <input
-                                tuiSelect
-                                [ngModel]="assignment.status"
-                                (ngModelChange)="changeAssignmentStatus(shift, assignment, $event)"
-                              />
-
-                              <tui-data-list-wrapper *tuiDropdown [items]="assignmentStatuses"/>
-                            </tui-textfield>
-
                             <button
-                              tuiButton
+                              tuiIconButton
+                              appearance="flat"
                               size="s"
-                              appearance="secondary-destructive"
                               type="button"
-                              (click)="cancelAssignment(shift, assignment)"
+                              iconStart="@tui.more-vertical"
+                              class="person-menu-btn"
+                              title="Actions pour cette affectation"
+                              [tuiDropdown]="personMenu"
+                              tuiDropdownAuto
                             >
-                              Annuler
+                              Actions pour cette affectation
                             </button>
+                            <ng-template #personMenu>
+                              <tui-data-list size="m">
+                                @if (assignment.status !== VolunteerShiftAssignmentStatus.CONFIRMED) {
+                                  <button
+                                    tuiOption
+                                    type="button"
+                                    (click)="changeAssignmentStatus(shift, assignment, VolunteerShiftAssignmentStatus.CONFIRMED)"
+                                  >
+                                    Confirmer
+                                  </button>
+                                }
+                                @if (assignment.status !== VolunteerShiftAssignmentStatus.PROVISIONAL) {
+                                  <button
+                                    tuiOption
+                                    type="button"
+                                    (click)="changeAssignmentStatus(shift, assignment, VolunteerShiftAssignmentStatus.PROVISIONAL)"
+                                  >
+                                    Remettre provisoire
+                                  </button>
+                                }
+                                @if (assignment.status !== VolunteerShiftAssignmentStatus.CANCELLED) {
+                                  <button
+                                    tuiOption
+                                    type="button"
+                                    class="menu-danger"
+                                    (click)="cancelAssignment(shift, assignment)"
+                                  >
+                                    Annuler l'affectation
+                                  </button>
+                                }
+                              </tui-data-list>
+                            </ng-template>
                           }
                         </li>
                       }
                     </ul>
                   }
-
-                  @if (canWrite()) {
-                    <div class="assign-search">
-                      <tui-textfield iconStart="@tui.search">
-                        <input
-                          tuiInput
-                          placeholder="Recherche bénévole"
-                          [value]="assignmentSearchQuery()"
-                          (input)="assignmentSearchQuery.set($any($event.target).value)"
-                        />
-                      </tui-textfield>
-
-                      <tui-textfield
-                        iconStart="@tui.badge-check"
-                        tuiChevron
-                        [stringify]="stringifySkillFilter"
-                      >
-                        <input
-                          placeholder="Compétence"
-                          tuiSelect
-                          [ngModel]="assignmentSearchSkill() || ''"
-                          (ngModelChange)="assignmentSearchSkill.set($event || null)"
-                        />
-
-                        <tui-data-list-wrapper *tuiDropdown [items]="skillFilterItems"/>
-                      </tui-textfield>
-
-                      <tui-textfield iconStart="@tui.tag">
-                        <input
-                          tuiInput
-                          placeholder="Tag"
-                          [value]="assignmentSearchTag()"
-                          (input)="assignmentSearchTag.set($any($event.target).value)"
-                        />
-                      </tui-textfield>
-
-                      <label class="check">
-                        <input
-                          type="checkbox"
-                          [checked]="assignmentSearchAvailableOnly()"
-                          (change)="
-                                assignmentSearchAvailableOnly.set($any($event.target).checked)
-                              "
-                        />
-                        Disponibles
-                      </label>
-                      <button
-                        tuiButton
-                        size="s"
-                        type="button"
-                        (click)="searchVolunteersForShift(shift)"
-                      >
-                        Rechercher
-                      </button>
-                    </div>
-                    @if (assignmentSearchResults()[shift.id]?.length) {
-                      <ul>
-                        @for (entry of assignmentSearchResults()[shift.id];
-                          track entry.volunteer.id) {
-                          <li>
-                            {{ entry.volunteer.lastName }} {{ entry.volunteer.firstName }}
-                            @if (entry.hasOverlap) {
-                              <small class="warning">Chevauchement détecté</small>
-                            }
-                            <button
-                              tuiButton
-                              size="s"
-                              type="button"
-                              (click)="
-                                    assignVolunteer(
-                                      shift,
-                                      entry.volunteer.id,
-                                      VolunteerShiftAssignmentStatus.PROVISIONAL
-                                    )
-                                  "
-                            >
-                              Provisoire
-                            </button>
-                            <button
-                              tuiButton
-                              size="s"
-                              type="button"
-                              (click)="
-                                    assignVolunteer(
-                                      shift,
-                                      entry.volunteer.id,
-                                      VolunteerShiftAssignmentStatus.CONFIRMED
-                                    )
-                                  "
-                            >
-                              Confirmée
-                            </button>
-                          </li>
-                        }
-                      </ul>
-                    }
+                  @if (cancelledAssignmentsCount(shift) > 0) {
+                    <button
+                      class="link-toggle"
+                      type="button"
+                      (click)="toggleCancelledAssignments(shift.id)"
+                    >
+                      {{
+                        showCancelledAssignments()[shift.id]
+                          ? 'Masquer les affectations annulées'
+                          : 'Voir les ' + cancelledAssignmentsCount(shift) + ' affectations annulées'
+                      }}
+                    </button>
                   }
                 </div>
-                @if (canWrite()) {
-                  <div class="shift-actions">
-                    <button
-                      tuiButton
-                      size="s"
-                      appearance="secondary"
-                      type="button"
-                      (click)="startEditShift(shift)"
-                    >
-                      Modifier
-                    </button>
-                    <button
-                      tuiButton
-                      size="s"
-                      appearance="secondary-destructive"
-                      type="button"
-                      (click)="removeShift(shift.id)"
-                    >
-                      Supprimer
-                    </button>
-
-                    <tui-textfield
-                      iconStart="@tui.activity"
-                      tuiChevron
-                      tuiTextfieldSize="m"
-                      [stringify]="shiftStatusLabel"
-                    >
-                      <input
-                        tuiSelect
-                        [ngModel]="shift.status"
-                        (ngModelChange)="changeShiftStatus(shift.id, $event)"
-                      />
-
-                      <tui-data-list-wrapper *tuiDropdown [items]="shiftStatuses"/>
-                    </tui-textfield>
-                  </div>
-                }
+                </details>
+                </div>
               </li>
             }
           </ul>
+          }
         }
 
-        @if (canWrite()) {
-          <h4>{{ editingShiftId() ? 'Modifier un créneau' : 'Ajouter un créneau' }}</h4>
-          <form class="drawer-form">
-            <app-event-date-selector
-              label="Début"
-              hint="Date et heure de debut du créneau."
-              [config]="eventDateConfig"
-              mode="datetime-local"
-              [formField]="shiftForm.startAt"
-              id="debut-2"
-            />
-            <app-event-date-selector
-              label="Fin"
-              hint="Date et heure de fin du créneau."
-              [config]="eventDateConfig"
-              mode="datetime-local"
-              [formField]="shiftForm.endAt"
-              id="fin-2"
-            />
-            <app-place-select [placeId]="shiftModel().placeId ?? null" [roomId]="shiftModel().roomId ?? null" (selectionChange)="setShiftPlace($event)" />
-            @if (!shiftModel().placeId) {
-            <tui-textfield iconStart="@tui.map-pin">
-              <label for="lieu-2" tuiLabel>Lieu en texte libre (non rattaché)</label
-              ><input tuiInput [formField]="$any(shiftForm.location)" id="lieu-2"/>
-            </tui-textfield>
-            }
-            <tui-textfield iconStart="@tui.users">
-              <label for="capacite-2" tuiLabel>Capacité</label
-              ><input tuiInput type="number" [formField]="shiftForm.capacity" id="capacite-2"/>
-            </tui-textfield>
-            <label class="check"
-            ><input type="checkbox" [formField]="shiftForm.isOptional"/> Optionnel</label
-            >
-            <tui-textfield iconStart="@tui.file-text" class="wide">
-              <label for="notes-2" tuiLabel>Notes</label
-              ><textarea
-              tuiTextarea
-              [formField]="$any(shiftForm.notes)"
-              id="notes-2"
-            ></textarea>
-            </tui-textfield>
-          </form>
-          <div class="shift-form-actions">
-            <button tuiButton appearance="flat" type="button" (click)="resetShiftForm()">
-              Réinitialiser
-            </button>
-            <button tuiButton type="button" (click)="saveShift()">
-              {{ editingShiftId() ? 'Mettre à jour' : 'Ajouter' }}
-            </button>
-          </div>
-        }
       </section>
     } @else {
       <form class="drawer-form">

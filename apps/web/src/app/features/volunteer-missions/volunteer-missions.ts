@@ -1,6 +1,7 @@
 import { PlaceCardComponent } from '../../shared/place-select/place-card.component';
 import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
+import { withLocationConfirm } from '../../shared/location-confirm';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
@@ -30,7 +31,11 @@ import { DataTableColumn } from '../../shared/data-table';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { EventDateSelectorComponent } from '../../shared/event-date-selector/event-date-selector.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
-import { TuiDataListWrapper, TuiSelect } from "@taiga-ui/kit";
+import { TuiAutoColorPipe, TuiAvatar, TuiAvatarStack, TuiDataListWrapper, TuiSelect } from "@taiga-ui/kit";
+import { TuiDataList, TuiDialogService, TuiDropdown } from "@taiga-ui/core";
+import { PolymorpheusComponent } from '@taiga-ui/polymorpheus';
+import { AssignVolunteersDialogComponent } from './assign-volunteers-dialog.component';
+import { ShiftFormDialogComponent } from './shift-form-dialog.component';
 import { FormsModule } from "@angular/forms";
 
 const MISSION_STATUSES = Object.values(VolunteerMissionStatus);
@@ -79,26 +84,10 @@ const missionDraft = (): VolunteerMissionPayload => ({
   isOptional: false,
 });
 
-const shiftDraft = (): VolunteerShiftPayload => ({
-  startAt: '',
-  endAt: '',
-  location: '',
-  capacity: null,
-  status: VolunteerShiftStatus.TODO,
-  isOptional: false,
-  notes: '',
-});
-
-const assignmentDraft = (): VolunteerShiftAssignmentPayload => ({
-  volunteerId: 0,
-  status: VolunteerShiftAssignmentStatus.PROVISIONAL,
-  notes: '',
-});
-
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
@@ -109,7 +98,6 @@ export class VolunteerMissionsPage implements OnInit {
   readonly missionStatuses = MISSION_STATUSES;
   readonly shiftStatuses = SHIFT_STATUSES;
   readonly assignmentStatuses = ASSIGNMENT_STATUSES;
-  readonly allSkills = Object.values(VolunteerSkillType);
 
   private readonly missionsApi = inject(VolunteerMissionsApiService);
   private readonly confirmDialog = inject(ConfirmDialogService);
@@ -117,6 +105,7 @@ export class VolunteerMissionsPage implements OnInit {
   private readonly teamsApi = inject(VolunteerTeamsApiService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
+  private readonly dialogs = inject(TuiDialogService);
 
   readonly columns: readonly DataTableColumn<VolunteerMission>[] = [
     {
@@ -178,7 +167,7 @@ export class VolunteerMissionsPage implements OnInit {
     },
     {
       key: 'shifts',
-      label: 'Shifts',
+      label: 'Créneaux',
       type: 'number',
       value: (mission) => mission.shifts?.length ?? 0,
       hidden: true,
@@ -212,18 +201,8 @@ export class VolunteerMissionsPage implements OnInit {
   opened = signal(false);
   drawerMode = signal<'detail' | 'create' | 'edit'>('detail');
   selectedMission = signal<VolunteerMission | null>(null);
-  editingShiftId = signal<number | null>(null);
   missionModel = signal<VolunteerMissionPayload>(missionDraft());
-  shiftModel = signal<VolunteerShiftPayload>(shiftDraft());
-  assignmentModel = signal<VolunteerShiftAssignmentPayload>(assignmentDraft());
-  assignmentStatusFilters = signal<Record<number, VolunteerShiftAssignmentStatus | ''>>({});
-  assignmentSearchResults = signal<Record<number, { volunteer: Volunteer; hasOverlap: boolean }[]>>(
-    {},
-  );
-  assignmentSearchQuery = signal('');
-  assignmentSearchSkill = signal<VolunteerSkillType | null>(null);
-  assignmentSearchTag = signal('');
-  assignmentSearchAvailableOnly = signal(true);
+  showCancelledAssignments = signal<Record<number, boolean>>({});
   filters = signal<{
     volunteerTeamId: number | null;
     location: string;
@@ -241,9 +220,25 @@ export class VolunteerMissionsPage implements OnInit {
     required(path.status);
   });
 
-  shiftForm = form(this.shiftModel, (path) => {
-    required(path.startAt);
-    required(path.endAt);
+  readonly summary = computed(() => {
+    const list = this.shifts();
+    return {
+      active: list.reduce((n, s) => n + (s.activeAssignmentsCount ?? 0), 0),
+      confirmed: list.reduce((n, s) => n + (s.confirmedAssignmentsCount ?? 0), 0),
+      capacity: list.reduce((n, s) => n + (s.capacity ?? 0), 0),
+    };
+  });
+
+  readonly shiftDays = computed(() => {
+    const days = new Map<string, { key: string; date: string; shifts: VolunteerShift[] }>();
+    const sorted = [...this.shifts()].sort((x, y) => String(x.startAt).localeCompare(String(y.startAt)));
+    for (const shift of sorted) {
+      const key = String(shift.startAt).slice(0, 10);
+      const day = days.get(key) ?? { key, date: String(shift.startAt), shifts: [] };
+      day.shifts.push(shift);
+      days.set(key, day);
+    }
+    return [...days.values()];
   });
 
   readonly canWrite = computed(() =>
@@ -254,8 +249,6 @@ export class VolunteerMissionsPage implements OnInit {
 
   readonly teamFilterItems = computed(() => [null, ...this.teams().map((team) => team.id)]);
   readonly missionStatusFilterItems = ['', ...this.missionStatuses];
-  readonly assignmentStatusFilterItems = ['', ...this.assignmentStatuses];
-  readonly skillFilterItems = ['', ...this.allSkills];
 
   stringifyTeam = (id: number | null): string => {
     if (id === null) {
@@ -280,11 +273,6 @@ export class VolunteerMissionsPage implements OnInit {
   stringifyMissionStatusFilter = (status: VolunteerMissionStatus | ''): string =>
     status ? this.missionStatusLabel(status) : 'Tous';
 
-  stringifyAssignmentStatusFilter = (status: VolunteerShiftAssignmentStatus | ''): string =>
-    status ? this.assignmentStatusLabel(status) : 'Toutes';
-
-  stringifySkillFilter = (skill: VolunteerSkillType | ''): string => skill || 'Compétence';
-
   ngOnInit(): void {
     this.teamsApi.list().subscribe((teams) => this.teams.set(teams));
     this.loadMissions();
@@ -300,10 +288,6 @@ export class VolunteerMissionsPage implements OnInit {
 
   setMissionPlace(sel: PlaceSelection): void {
     this.missionModel.update((m) => ({ ...m, placeId: sel.placeId, roomId: sel.roomId }));
-  }
-
-  setShiftPlace(sel: PlaceSelection): void {
-    this.shiftModel.update((m) => ({ ...m, placeId: sel.placeId, roomId: sel.roomId }));
   }
 
   setLocationFilter(location: string): void {
@@ -328,7 +312,6 @@ export class VolunteerMissionsPage implements OnInit {
     this.selectedMission.set(mission);
     this.drawerMode.set('detail');
     this.opened.set(true);
-    this.resetShiftForm();
     this.loadShifts(mission.id);
   }
 
@@ -363,36 +346,10 @@ export class VolunteerMissionsPage implements OnInit {
         const body = confirm ? { ...payload, confirmReplaceLocation: true } : payload;
         return create ? this.missionsApi.create(body) : this.missionsApi.update(this.requireMission().id, body);
       };
-      this.withLocationConfirm<VolunteerMission>(send, (mission) => {
+      withLocationConfirm<VolunteerMission>(this.confirmDialog, send, (mission) => {
         this.loadMissions();
         this.openMission(mission);
       });
-    });
-  }
-
-  /**
-   * Le serveur refuse (409 LOCATION_REPLACE) de remplacer un texte de lieu existant différent sans
-   * confirmation : on demande à la personne, puis on renvoie avec `confirmReplaceLocation`. Le texte libre
-   * n'est donc jamais perdu en silence, et le lieu reste modifiable depuis cet écran.
-   */
-  private withLocationConfirm<T>(send: (confirm: boolean) => Observable<T>, done: (r: T) => void): void {
-    send(false).subscribe({
-      next: done,
-      error: (error: HttpErrorResponse) => {
-        const body = error?.error as { code?: string; from?: string; to?: string } | undefined;
-        if (error?.status !== 409 || body?.code !== 'LOCATION_REPLACE') {
-          throw error;
-        }
-        this.confirmDialog
-          .ask({
-            title: 'Remplacer le lieu ?',
-            message: `Le texte actuel « ${body.from ?? ''} » sera remplacé par « ${body.to ?? ''} ».`,
-            yes: 'Remplacer',
-          })
-          .subscribe((ok) => {
-            if (ok) send(true).subscribe(done);
-          });
-      },
     });
   }
 
@@ -411,43 +368,58 @@ export class VolunteerMissionsPage implements OnInit {
 
   changeMissionStatus(status: VolunteerMissionStatus): void {
     const mission = this.requireMission();
-    this.missionsApi.changeStatus(mission.id, { status }).subscribe((updated) => {
+    // « Annulée » est un statut terminal côté API : confirmation explicite avant le PATCH.
+    if (status === VolunteerMissionStatus.CANCELLED) {
+      this.confirmDialog
+        .ask({
+          title: `Annuler la mission « ${mission.title} » ?`,
+          message: 'Cette action est définitive : la mission ne pourra pas être réactivée.',
+          yes: 'Annuler la mission',
+          no: 'Conserver',
+        })
+        .subscribe((ok) => {
+          if (ok) this.applyMissionStatus(mission.id, status);
+        });
+      return;
+    }
+    this.applyMissionStatus(mission.id, status);
+  }
+
+  private applyMissionStatus(missionId: number, status: VolunteerMissionStatus): void {
+    this.missionsApi.changeStatus(missionId, { status }).subscribe((updated) => {
       this.selectedMission.set(updated);
       this.loadMissions();
     });
   }
 
-  startEditShift(shift: VolunteerShift): void {
-    this.editingShiftId.set(shift.id);
-    this.shiftModel.set({
-      startAt: this.toLocalDateTime(shift.startAt),
-      endAt: this.toLocalDateTime(shift.endAt),
-      location: shift.location || '',
-      placeId: shift.placeId ?? null,
-      roomId: shift.roomId ?? null,
-      capacity: shift.capacity,
-      status: shift.status,
-      isOptional: shift.isOptional,
-      notes: shift.notes || '',
-    });
+  /** Dialogue « Ajouter / modifier un créneau » ; rechargement seulement si enregistré. */
+  openShiftDialog(shift: VolunteerShift | null = null): void {
+    const mission = this.requireMission();
+    this.dialogs
+      .open<boolean>(new PolymorpheusComponent(ShiftFormDialogComponent), {
+        label: shift ? 'Modifier un créneau' : 'Ajouter un créneau',
+        size: 'm',
+        data: { mission, shift },
+      })
+      .subscribe((saved) => {
+        if (saved) this.loadShifts(mission.id);
+      });
   }
 
-  saveShift(): void {
+  /** Dialogue « Affecter des bénévoles » : la page se rafraîchit après chaque affectation. */
+  openAssignDialog(shift: VolunteerShift): void {
     const mission = this.requireMission();
-    submit(this.shiftForm, async () => {
-      const payload = this.normalizeShiftPayload(this.shiftModel());
-      const editing = this.editingShiftId();
-      const send = (confirm: boolean) => {
-        const body = confirm ? { ...payload, confirmReplaceLocation: true } : payload;
-        return editing
-          ? this.missionsApi.updateShift(mission.id, editing, body)
-          : this.missionsApi.createShift(mission.id, body);
-      };
-      this.withLocationConfirm(send, () => {
-        this.resetShiftForm();
-        this.loadShifts(mission.id);
-      });
-    });
+    this.dialogs
+      .open<void>(new PolymorpheusComponent(AssignVolunteersDialogComponent), {
+        label: 'Affecter des bénévoles',
+        size: 'm',
+        data: {
+          mission,
+          shift,
+          onChange: () => this.loadShifts(mission.id),
+        },
+      })
+      .subscribe();
   }
 
   removeShift(shiftId: number): void {
@@ -456,9 +428,6 @@ export class VolunteerMissionsPage implements OnInit {
       if (!ok) return;
       this.missionsApi.deleteShift(mission.id, shiftId).subscribe(() => {
         this.loadShifts(mission.id);
-        if (this.editingShiftId() === shiftId) {
-          this.resetShiftForm();
-        }
       });
     });
   }
@@ -470,11 +439,6 @@ export class VolunteerMissionsPage implements OnInit {
       .subscribe(() => {
         this.loadShifts(mission.id);
       });
-  }
-
-  resetShiftForm(): void {
-    this.editingShiftId.set(null);
-    this.shiftModel.set(shiftDraft());
   }
 
   missionStatusLabel(status: VolunteerMissionStatus): string {
@@ -507,71 +471,62 @@ export class VolunteerMissionsPage implements OnInit {
     }[status];
   }
 
-  filteredAssignmentsForShift(shift: VolunteerShift): VolunteerShiftAssignment[] {
-    const filter = this.assignmentStatusFilters()[shift.id];
+  /** Affectations visibles : les annulées sont masquées sauf demande explicite par créneau. */
+  visibleAssignmentsForShift(shift: VolunteerShift): VolunteerShiftAssignment[] {
     const list = shift.assignments ?? [];
-    return filter ? list.filter((assignment) => assignment.status === filter) : list;
+    return this.showCancelledAssignments()[shift.id]
+      ? list
+      : list.filter(
+          (assignment) => assignment.status !== VolunteerShiftAssignmentStatus.CANCELLED,
+        );
   }
 
-  setAssignmentStatusFilter(shiftId: number, status: string): void {
-    this.assignmentStatusFilters.update((filters) => ({
-      ...filters,
-      [shiftId]: (status as VolunteerShiftAssignmentStatus) || '',
+  cancelledAssignmentsCount(shift: VolunteerShift): number {
+    return (shift.assignments ?? []).filter(
+      (assignment) => assignment.status === VolunteerShiftAssignmentStatus.CANCELLED,
+    ).length;
+  }
+
+  toggleCancelledAssignments(shiftId: number): void {
+    this.showCancelledAssignments.update((state) => ({
+      ...state,
+      [shiftId]: !state[shiftId],
     }));
   }
 
-  searchVolunteersForShift(shift: VolunteerShift): void {
-    this.assignmentsApi
-      .searchVolunteers({
-        shiftId: shift.id,
-        q: this.assignmentSearchQuery() || undefined,
-        skill: this.assignmentSearchSkill(),
-        tag: this.assignmentSearchTag() || undefined,
-        availableOnly: this.assignmentSearchAvailableOnly(),
-      })
-      .subscribe((results) => {
-        this.assignmentSearchResults.update((state) => ({ ...state, [shift.id]: results }));
-      });
+  /** Affectations actives (non annulées) : pile d'avatars de la carte. */
+  activeAssignmentsForShift(shift: VolunteerShift): VolunteerShiftAssignment[] {
+    return (shift.assignments ?? []).filter(
+      (assignment) => assignment.status !== VolunteerShiftAssignmentStatus.CANCELLED,
+    );
   }
 
-  assignVolunteer(
-    shift: VolunteerShift,
-    volunteerId: number,
-    status: VolunteerShiftAssignmentStatus,
-    force = false,
-  ): void {
-    const mission = this.requireMission();
-    this.assignmentsApi
-      .create(mission.id, shift.id, {
-        volunteerId,
-        status,
-        notes: this.assignmentModel().notes,
-        force,
-      })
-      .subscribe({
-        next: () => this.loadShifts(mission.id),
-        error: (error: HttpErrorResponse) => {
-          if (error.status === 409 && error.error?.canForce) {
-            this.confirmDialog
-              .ask({ title: 'Chevauchement détecté', message: "Forcer l'affectation malgré le chevauchement ?", yes: 'Forcer' })
-              .subscribe((ok) => {
-                if (ok) this.assignVolunteer(shift, volunteerId, status, true);
-              });
-          }
-        },
-      });
+  /** Couleur de liseré de la carte créneau, inspirée des cartes de la planification. */
+  shiftAccent(status: VolunteerShiftStatus): string {
+    return {
+      [VolunteerShiftStatus.TODO]: 'var(--tui-border-focus)',
+      [VolunteerShiftStatus.ASSIGNED]: 'var(--tui-status-info)',
+      [VolunteerShiftStatus.IN_PROGRESS]: 'var(--tui-status-warning)',
+      [VolunteerShiftStatus.DONE]: 'var(--tui-status-positive)',
+      [VolunteerShiftStatus.CANCELLED]: 'var(--tui-status-negative)',
+      [VolunteerShiftStatus.NOT_DONE]: 'var(--tui-status-negative)',
+    }[status];
+  }
+
+  volunteerInitials(volunteer: Volunteer): string {
+    return `${volunteer.lastName.charAt(0)}${volunteer.firstName.charAt(0)}`.toUpperCase();
   }
 
   changeAssignmentStatus(
     shift: VolunteerShift,
     assignment: VolunteerShiftAssignment,
-    status: string,
+    status: VolunteerShiftAssignmentStatus,
     force = false,
   ): void {
     const mission = this.requireMission();
     this.assignmentsApi
       .changeStatus(mission.id, shift.id, assignment.id, {
-        status: status as VolunteerShiftAssignmentStatus,
+        status,
         force,
       })
       .subscribe({
@@ -652,27 +607,4 @@ export class VolunteerMissionsPage implements OnInit {
     return mission;
   }
 
-  private normalizeShiftPayload(payload: VolunteerShiftPayload): VolunteerShiftPayload {
-    return {
-      ...payload,
-      startAt: new Date(payload.startAt).toISOString(),
-      endAt: new Date(payload.endAt).toISOString(),
-      location: payload.location?.trim() || null,
-      notes: payload.notes?.trim() || null,
-      capacity:
-        payload.capacity == null || payload.capacity === ('' as never)
-          ? null
-          : Number(payload.capacity),
-    };
-  }
-
-  private toLocalDateTime(isoDate: string): string {
-    const date = new Date(isoDate);
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
-  }
 }

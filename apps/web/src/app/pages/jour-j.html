@@ -98,7 +98,7 @@
     </div>
     <div class="summary-card">
       <span class="card-value">{{ g.shiftCount }}</span>
-      <span class="card-label">Shifts</span>
+      <span class="card-label">Créneaux</span>
     </div>
     <div class="summary-card" [ngClass]="{ 'card-positive': g.shiftsByStatus.IN_PROGRESS > 0 }">
       <span class="card-value">{{ g.shiftsByStatus.IN_PROGRESS }}</span>
@@ -367,7 +367,7 @@
     @if (loadingLocations()) {
     <app-loading-skeleton />
     } @else if (locations().length === 0) {
-    <p class="empty-state">Aucun lieu avec des shifts ce jour.</p>
+    <p class="empty-state">Aucun lieu avec des créneaux ce jour.</p>
     } @else {
     <div class="location-table-wrapper">
       <table class="data-table">

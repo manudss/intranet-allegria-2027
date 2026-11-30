@@ -1,0 +1,102 @@
+<p class="mission-desc">
+  {{ shift.startAt | date: 'EEEE d MMMM y à HH:mm' }} - {{ shift.endAt | date: 'HH:mm' }} ·
+  {{ shift.location || 'Sans lieu' }} · Affectés : {{ counts().active
+  }}{{ counts().capacity ? ' / ' + counts().capacity : '' }}
+</p>
+
+<div class="assign-search">
+  <tui-textfield iconStart="@tui.search">
+    <input
+      tuiInput
+      placeholder="Recherche bénévole"
+      [ngModel]="query()"
+      (ngModelChange)="query.set($event)"
+      (keyup.enter)="search()"
+    />
+  </tui-textfield>
+
+  <tui-textfield iconStart="@tui.badge-check" tuiChevron [stringify]="stringifySkillFilter">
+    <input
+      placeholder="Compétence"
+      tuiSelect
+      [ngModel]="skill() || ''"
+      (ngModelChange)="skill.set($event || null)"
+    />
+
+    <tui-data-list-wrapper *tuiDropdown [items]="skillFilterItems" />
+  </tui-textfield>
+
+  <tui-textfield iconStart="@tui.tag">
+    <input
+      tuiInput
+      placeholder="Tag"
+      [ngModel]="tag()"
+      (ngModelChange)="tag.set($event)"
+      (keyup.enter)="search()"
+    />
+  </tui-textfield>
+
+  <label class="check">
+    <input
+      type="checkbox"
+      [checked]="availableOnly()"
+      (change)="availableOnly.set($any($event.target).checked)"
+    />
+    Disponibles
+  </label>
+  <button tuiButton size="s" type="button" [disabled]="searching()" (click)="search()">
+    Rechercher
+  </button>
+</div>
+
+@if (results(); as list) {
+  @if (list.length === 0) {
+    <p>Aucun bénévole trouvé.</p>
+  } @else {
+    <ul class="assign-results">
+      @for (entry of list; track entry.volunteer.id) {
+        <li class="person-row">
+          <span
+            tuiAvatar
+            size="xs"
+            [round]="true"
+            class="avatar-person"
+            aria-hidden="true"
+            [style.background]="(entry.volunteer.lastName + ' ' + entry.volunteer.firstName) | tuiAutoColor"
+          >{{ volunteerInitials(entry.volunteer) }}</span>
+          <span class="person-name">
+            {{ entry.volunteer.lastName }} {{ entry.volunteer.firstName }}
+            @if (entry.hasOverlap) {
+              <small class="warning">Chevauchement détecté</small>
+            }
+          </span>
+          @if (assignedIds().has(entry.volunteer.id)) {
+            <span size="s" tuiBadge appearance="positive">Affecté</span>
+          } @else {
+            <button
+              tuiButton
+              size="s"
+              appearance="secondary"
+              type="button"
+              (click)="assign(entry.volunteer.id, VolunteerShiftAssignmentStatus.PROVISIONAL)"
+            >
+              Provisoire
+            </button>
+            <button
+              tuiButton
+              size="s"
+              type="button"
+              (click)="assign(entry.volunteer.id, VolunteerShiftAssignmentStatus.CONFIRMED)"
+            >
+              Confirmée
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+}
+
+<div class="shift-form-actions">
+  <button tuiButton appearance="flat" type="button" (click)="close()">Fermer</button>
+</div>

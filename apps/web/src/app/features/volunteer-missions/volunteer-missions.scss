@@ -10,13 +10,6 @@
   display: grid;
   gap: 0.25rem;
 }
-.filters select,
-.filters input {
-  min-block-size: 2.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--tui-border-normal);
-  padding-inline: 0.625rem;
-}
 .status-actions,
 .shift-actions,
 .shift-form-actions {
@@ -32,19 +25,11 @@
   margin: 0;
   padding: 0;
 }
-.shift-list li {
-  border: 1px solid var(--tui-border-normal);
-  border-radius: 0.75rem;
-  padding: 0.75rem;
-}
 .shift-head {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
   align-items: center;
-}
-.shift-actions select {
-  min-block-size: 2.75rem;
 }
 .shift-assignments {
   margin-top: 0.75rem;
@@ -56,13 +41,6 @@
   padding-left: 1rem;
   display: grid;
   gap: 0.35rem;
-}
-.shift-assignments select,
-.assign-search input {
-  min-block-size: 2.5rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--tui-border-normal);
-  padding-inline: 0.5rem;
 }
 .assign-search {
   display: grid;
@@ -85,7 +63,173 @@
   dd { overflow-wrap: anywhere; min-inline-size: 0; }
 }
 
-.shift-list li, .shift-assignments, .shift-assignments li, .shift-assignments ul, .assign-search > * { min-inline-size: 0; }
+.shift-card, .shift-assignments, .shift-assignments li, .shift-assignments ul, .assign-search > * { min-inline-size: 0; }
 .shift-assignments ul { padding-left: 0.5rem; }
-.shift-assignments select, .shift-actions select { max-inline-size: 100%; }
 @media (max-width: 700px) { .shift-head { flex-wrap: wrap; } }
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block: 0.5rem; }
+.mission-desc { margin: 0.5rem 0; color: var(--tui-text-secondary); }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-block: 0.75rem; }
+.tile { border: 1px solid var(--tui-border-normal); border-radius: 0.75rem; padding: 0.6rem 0.4rem; text-align: center; display: grid; gap: 0.15rem; }
+.tile strong { font-size: 1.5rem; } .tile small { font-size: 0.85rem; color: var(--tui-text-secondary); }
+.tile span { font-size: 0.75rem; color: var(--tui-text-secondary); }
+.day-title { text-transform: capitalize; margin: 1rem 0 0.4rem; }
+.gauge { inline-size: 100%; block-size: 0.5rem; accent-color: var(--tui-status-positive); }
+.gauge.full { accent-color: var(--tui-status-warning); }
+.people > summary { cursor: pointer; padding-block: 0.4rem; color: var(--tui-text-action); }
+
+/* Lignes de personnes compactes : avatar + nom + statut + menu, sans formulaire par personne. */
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: nowrap;
+}
+.person-row.cancelled .person-name,
+.person-row.cancelled .avatar-person {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.person-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avatar-person {
+  color: #fff;
+  flex: none;
+}
+.person-menu-btn,
+.shift-menu-btn {
+  flex: none;
+}
+.link-toggle {
+  background: none;
+  border: none;
+  padding: 0.25rem 0;
+  color: var(--tui-text-action);
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+.link-toggle:hover {
+  text-decoration: underline;
+}
+.menu-danger {
+  color: var(--tui-text-negative) !important;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.assign-btn {
+  margin-block: 0.4rem;
+}
+.assign-results {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+/* Carte créneau façon événement d'agenda : heure à gauche, contenu à droite, liseré de statut. */
+.shift-card {
+  display: flex;
+  gap: 0.75rem;
+  border: 1px solid var(--tui-border-normal);
+  border-left: 4px solid var(--tui-border-focus);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  background: var(--tui-background-base);
+}
+.shift-time {
+  flex: none;
+  inline-size: 3.4rem;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.15rem;
+  text-align: center;
+  color: var(--tui-text-secondary);
+  font-size: 0.85rem;
+}
+.shift-time strong {
+  color: var(--tui-text-primary);
+  font-size: 0.95rem;
+}
+.shift-time-sep {
+  inline-size: 1px;
+  block-size: 0.6rem;
+  background: var(--tui-border-normal);
+}
+.shift-body {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+}
+.shift-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.shift-head-side {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
+.shift-loc {
+  font-weight: 600;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.shift-meta {
+  margin: 0;
+  color: var(--tui-text-secondary);
+  font-size: 0.85rem;
+}
+.shift-notes {
+  color: var(--tui-text-secondary);
+}
+.shift-people-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.shift-stack {
+  min-inline-size: 0;
+}
+.stack-more {
+  color: #fff;
+  background: var(--tui-background-neutral-2, var(--tui-text-tertiary));
+}
+@media (max-width: 700px) {
+  .shift-card {
+    gap: 0.5rem;
+    padding: 0.6rem;
+  }
+  .shift-time {
+    inline-size: 3rem;
+  }
+}
+
+/* Détail mission en plein écran sur mobile (maquette validée). */
+@media (max-width: 700px) {
+  tui-drawer {
+    inline-size: 100vw;
+    max-inline-size: 100vw;
+    border-top-left-radius: 0;
+  }
+}

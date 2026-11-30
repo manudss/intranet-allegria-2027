@@ -32,6 +32,7 @@ let nextId = 0;
       [attr.data-testid]="testId()"
       [placeholder]="placeholder()"
       [disabled]="disabled()"
+      [style.padding-inline-start.px]="padStart()"
       [ngModel]="value()"
       [ngModelOptions]="{ standalone: true }"
       (ngModelChange)="valueChange.emit($event)"
@@ -45,6 +46,7 @@ let nextId = 0;
       [attr.data-testid]="testId()"
       [placeholder]="placeholder()"
       [disabled]="disabled()"
+      [style.padding-inline-start.px]="padStart()"
       [ngModel]="value()"
       [ngModelOptions]="{ standalone: true }"
       (ngModelChange)="valueChange.emit($event)"
@@ -56,8 +58,9 @@ let nextId = 0;
     <span class="opt">@for (l of logosOf(value); track l) {<img class="logo" [src]="l" alt="" />}{{ labelOf(value) }}</span>
   </ng-template>`,
   styles: `
-    .row { display: flex; align-items: center; gap: 0.4rem; }
-    .row tui-textfield { flex: 1 1 auto; min-inline-size: 0; }
+    .row { position: relative; }
+    /* Logos dans le champ, devant la valeur choisie (pas à côté : le champ garde la largeur des autres). */
+    .logos { position: absolute; inset-inline-start: 0.75rem; inset-block-end: 0.55rem; z-index: 1; pointer-events: none; }
     .logos, .opt { display: inline-flex; align-items: center; gap: 0.25rem; }
     .logo { inline-size: 1.25rem; block-size: 1.25rem; border-radius: 50%; object-fit: cover; }
     :host {
@@ -88,6 +91,7 @@ export class SelectFieldComponent<T> {
   readonly valueChange = output<T | null>();
   protected readonly inputId = `app-select-field-${nextId++}`;
   protected readonly values = computed(() => this.options().map((o) => o.value));
+  protected readonly padStart = computed(() => { const n = this.selectedLogos().length; return n ? n * 22 + 20 : null; });
   protected readonly selectedLogos = computed(() => this.options().find((o) => o.value === this.value())?.logos ?? []);
   protected logosOf(v: T | null): readonly string[] { return this.options().find((o) => o.value === v)?.logos ?? []; }
   protected labelOf(v: T | null): string { return this.options().find((o) => o.value === v)?.label ?? ''; }

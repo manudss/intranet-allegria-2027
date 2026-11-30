@@ -6,7 +6,7 @@
 .chips-label { font-size: 0.8rem; opacity: 0.75; }
 .places-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .places-list { display: grid; gap: 0.6rem; }
-.place-card { border: 1px solid var(--tui-border-normal); border-radius: 0.8rem; background: var(--tui-background-elevation-1); }
+.place-card { border: 1px solid var(--tui-border-normal); border-radius: 0.8rem; background: var(--appearance-raised, var(--tui-background-elevation-1)); }
 .place-card.is-selected { border-color: var(--tui-background-accent-1); box-shadow: 0 0 0 1px var(--tui-background-accent-1); }
 .place-main { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.75rem 0.75rem 0.4rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 3rem; }
 .place-badge { flex: none; width: 2.1rem; height: 2.1rem; border-radius: 0.4rem; display: grid; place-items: center; font-weight: 700; font-size: 0.8rem; color: #fff; background: var(--tui-background-accent-1); }

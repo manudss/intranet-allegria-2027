@@ -32,11 +32,6 @@
   margin: 0;
   padding: 0;
 }
-.shift-list li {
-  border: 1px solid var(--tui-border-normal);
-  border-radius: 0.75rem;
-  padding: 0.75rem;
-}
 .shift-head {
   display: flex;
   justify-content: space-between;
@@ -85,7 +80,7 @@
   dd { overflow-wrap: anywhere; min-inline-size: 0; }
 }
 
-.shift-list li, .shift-assignments, .shift-assignments li, .shift-assignments ul, .assign-search > * { min-inline-size: 0; }
+.shift-card, .shift-assignments, .shift-assignments li, .shift-assignments ul, .assign-search > * { min-inline-size: 0; }
 .shift-assignments ul { padding-left: 0.5rem; }
 .shift-assignments select, .shift-actions select { max-inline-size: 100%; }
 @media (max-width: 700px) { .shift-head { flex-wrap: wrap; } }
@@ -158,4 +153,90 @@
   padding: 0;
   display: grid;
   gap: 0.4rem;
+}
+
+/* Carte créneau façon événement d'agenda : heure à gauche, contenu à droite, liseré de statut. */
+.shift-card {
+  display: flex;
+  gap: 0.75rem;
+  border: 1px solid var(--tui-border-normal);
+  border-left: 4px solid var(--tui-border-focus);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  background: var(--tui-background-base);
+}
+.shift-time {
+  flex: none;
+  inline-size: 3rem;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.15rem;
+  text-align: center;
+  color: var(--tui-text-secondary);
+  font-size: 0.85rem;
+}
+.shift-time strong {
+  color: var(--tui-text-primary);
+  font-size: 1rem;
+}
+.shift-time-sep {
+  inline-size: 1px;
+  block-size: 0.6rem;
+  background: var(--tui-border-normal);
+}
+.shift-body {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+}
+.shift-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.shift-head-side {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
+.shift-loc {
+  font-weight: 600;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.shift-meta {
+  margin: 0;
+  color: var(--tui-text-secondary);
+  font-size: 0.85rem;
+}
+.shift-notes {
+  color: var(--tui-text-secondary);
+}
+.shift-people-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.shift-stack {
+  min-inline-size: 0;
+}
+.stack-more {
+  color: #fff;
+  background: var(--tui-background-neutral-2, var(--tui-text-tertiary));
+}
+@media (max-width: 700px) {
+  .shift-card {
+    gap: 0.5rem;
+    padding: 0.6rem;
+  }
+  .shift-time {
+    inline-size: 2.6rem;
+  }
 }

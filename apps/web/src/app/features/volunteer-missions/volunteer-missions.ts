@@ -31,7 +31,7 @@ import { DataTableColumn } from '../../shared/data-table';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { EventDateSelectorComponent } from '../../shared/event-date-selector/event-date-selector.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
-import { TuiAutoColorPipe, TuiAvatar, TuiDataListWrapper, TuiSelect } from "@taiga-ui/kit";
+import { TuiAutoColorPipe, TuiAvatar, TuiAvatarStack, TuiDataListWrapper, TuiSelect } from "@taiga-ui/kit";
 import { TuiDataList, TuiDialogService, TuiDropdown } from "@taiga-ui/core";
 import { PolymorpheusComponent } from '@taiga-ui/polymorpheus';
 import { AssignVolunteersDialogComponent } from './assign-volunteers-dialog.component';
@@ -87,7 +87,7 @@ const missionDraft = (): VolunteerMissionPayload => ({
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAutoColorPipe],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
@@ -474,6 +474,25 @@ export class VolunteerMissionsPage implements OnInit {
       ...state,
       [shiftId]: !state[shiftId],
     }));
+  }
+
+  /** Affectations actives (non annulées) : pile d'avatars de la carte. */
+  activeAssignmentsForShift(shift: VolunteerShift): VolunteerShiftAssignment[] {
+    return (shift.assignments ?? []).filter(
+      (assignment) => assignment.status !== VolunteerShiftAssignmentStatus.CANCELLED,
+    );
+  }
+
+  /** Couleur de liseré de la carte créneau, inspirée des cartes de la planification. */
+  shiftAccent(status: VolunteerShiftStatus): string {
+    return {
+      [VolunteerShiftStatus.TODO]: 'var(--tui-border-focus)',
+      [VolunteerShiftStatus.ASSIGNED]: 'var(--tui-status-info)',
+      [VolunteerShiftStatus.IN_PROGRESS]: 'var(--tui-status-warning)',
+      [VolunteerShiftStatus.DONE]: 'var(--tui-status-positive)',
+      [VolunteerShiftStatus.CANCELLED]: 'var(--tui-status-negative)',
+      [VolunteerShiftStatus.NOT_DONE]: 'var(--tui-status-negative)',
+    }[status];
   }
 
   volunteerInitials(volunteer: Volunteer): string {

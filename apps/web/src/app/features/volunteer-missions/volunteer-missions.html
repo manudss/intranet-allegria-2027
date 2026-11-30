@@ -150,12 +150,18 @@
           <h4 class="day-title">{{ day.date | date: 'EEEE d MMMM y' }}</h4>
           <ul class="shift-list">
             @for (shift of day.shifts; track shift.id) {
-              <li>
+              <li class="shift-card" [style.border-left-color]="shiftAccent(shift.status)">
+                <div class="shift-time">
+                  <strong>{{ shift.startAt | date: 'HH:mm' }}</strong>
+                  <span class="shift-time-sep" aria-hidden="true"></span>
+                  <span>{{ shift.endAt | date: 'HH:mm' }}</span>
+                </div>
+                <div class="shift-body">
                 <div class="shift-head">
-                  <strong
-                  >{{ shift.startAt | date: 'HH:mm' }} -
-                    {{ shift.endAt | date: 'HH:mm' }}</strong
-                  >
+                  <span class="shift-loc">{{
+                    shift.location || selectedMission()?.location || 'Sans lieu'
+                  }}</span>
+                  <span class="shift-head-side">
                   <span size="s" tuiBadge [appearance]="statusAppearance(shift.status)">{{
                       shiftStatusLabel(shift.status)
                     }}</span>
@@ -198,31 +204,46 @@
                       </tui-data-list>
                     </ng-template>
                   }
+                  </span>
                 </div>
-                <p>
-                  {{ shift.location || selectedMission()?.location || 'Sans lieu' }} · Capacité
-                  {{ shift.capacity || '—' }}
-                </p>
                 @if (shift.placeId && shift.placeId !== selectedMission()?.placeId) { <app-place-card [placeId]="shift.placeId" /> }
-                <p>
-                  Affectés actifs : {{ shift.activeAssignmentsCount ?? 0 }} · Confirmés :
+                <p class="shift-meta">
+                  Capacité {{ shift.capacity ?? '—' }} · Affectés :
+                  {{ shift.activeAssignmentsCount ?? 0 }} · Confirmés :
                   {{ shift.confirmedAssignmentsCount ?? 0 }}
                 </p>
-                <small>{{ shift.notes || 'Aucune note' }}</small>
+                @if (shift.notes) { <small class="shift-notes">{{ shift.notes }}</small> }
                 <progress class="gauge" [class.full]="(shift.activeAssignmentsCount ?? 0) >= (shift.capacity ?? 0) && !!shift.capacity" [max]="shift.capacity || 1" [value]="shift.activeAssignmentsCount ?? 0"></progress>
-                @if (canWrite()) {
-                  <button
-                    tuiButton
-                    size="s"
-                    appearance="secondary"
-                    type="button"
-                    iconStart="@tui.user-plus"
-                    class="assign-btn"
-                    (click)="openAssignDialog(shift)"
-                  >
-                    Affecter des bénévoles
-                  </button>
-                }
+                <div class="shift-people-row">
+                  <tui-avatar-stack class="shift-stack">
+                    @for (assignment of activeAssignmentsForShift(shift).slice(0, 5); track assignment.id) {
+                      <span
+                        tuiAvatar
+                        size="xs"
+                        [round]="true"
+                        class="avatar-person"
+                        [title]="assignment.volunteer.lastName + ' ' + assignment.volunteer.firstName"
+                        [style.background]="(assignment.volunteer.lastName + ' ' + assignment.volunteer.firstName) | tuiAutoColor"
+                      >{{ volunteerInitials(assignment.volunteer) }}</span>
+                    }
+                    @if (activeAssignmentsForShift(shift).length > 5) {
+                      <span tuiAvatar size="xs" [round]="true" class="stack-more">+{{ activeAssignmentsForShift(shift).length - 5 }}</span>
+                    }
+                  </tui-avatar-stack>
+                  @if (canWrite()) {
+                    <button
+                      tuiButton
+                      size="s"
+                      appearance="secondary"
+                      type="button"
+                      iconStart="@tui.user-plus"
+                      class="assign-btn"
+                      (click)="openAssignDialog(shift)"
+                    >
+                      Affecter des bénévoles
+                    </button>
+                  }
+                </div>
                 <details class="people"><summary>Personnes et affectations ({{ shift.activeAssignmentsCount ?? 0 }})</summary>
                 <div class="shift-assignments">
                   @if (visibleAssignmentsForShift(shift).length === 0) {
@@ -318,6 +339,7 @@
                   }
                 </div>
                 </details>
+                </div>
               </li>
             }
           </ul>

@@ -18,7 +18,11 @@ import {
   VolunteerMissionsApiService,
   VolunteerTeamsApiService,
 } from '../services/api.services';
-import { ALLEGRIA_2027_EVENT_DATES } from '../shared/event-date-selector/event-date.config';
+import { buildEventDateOptions } from '../shared/event-date-selector/event-date.utils';
+import {
+  ALLEGRIA_2027_EVENT_DATES,
+  EventDateConfig,
+} from '../shared/event-date-selector/event-date.config';
 import {
   EVENT_DATE_VALUE_PROVIDER,
   EventDateSelectorComponent,
@@ -54,6 +58,12 @@ const TEAM_SHIFT_STATUSES: ReadonlyArray<{
   { key: VolunteerShiftStatus.NOT_DONE, label: 'Non réalisé' },
 ];
 
+/** Aujourd'hui s'il tombe dans la fenêtre préparation → rangement, sinon le premier jour du rassemblement. */
+export function defaultJourJDate(today: string, config: EventDateConfig): string {
+  const days = buildEventDateOptions(config).map((o) => o.value);
+  return days.includes(today) ? today : config.startDate;
+}
+
 @Component({
   selector: 'app-jour-j',
   standalone: true,
@@ -71,7 +81,9 @@ export class JourJ implements OnInit, OnDestroy {
 
   // ─── Filtres ──────────────────────────────────────────────────────────────
   readonly eventDateConfig = ALLEGRIA_2027_EVENT_DATES;
-  readonly selectedDate = signal(this.dateProvider.todayIsoDate());
+  readonly selectedDate = signal(
+    defaultJourJDate(this.dateProvider.todayIsoDate(), ALLEGRIA_2027_EVENT_DATES),
+  );
   readonly selectedTeamId = signal<number | null>(null);
   readonly refreshInterval = signal(0);
   readonly activeTab = signal<Tab>('missions');
@@ -297,12 +309,24 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getGlobalSummary(this.selectedDate(), this.selectedTeamId())
       .pipe(finalize(() => this.loadingGlobal.set(false)))
-      .subscribe({ next: (d) => { this.global.set(d); this.markLoaded('global'); }, error: () => this.markFailed('global') });
+      .subscribe({
+        next: (d) => {
+          this.global.set(d);
+          this.markLoaded('global');
+        },
+        error: () => this.markFailed('global'),
+      });
   }
 
   /** Sections dont le chargement a échoué : affichées (jamais d'onglet vide sans explication). */
   readonly failedParts = signal<ReadonlySet<string>>(new Set());
-  readonly partLabels: Record<string, string> = { global: 'compteurs', teams: 'équipes', locations: 'lieux', who: 'qui fait quoi', todo: 'missions et créneaux' };
+  readonly partLabels: Record<string, string> = {
+    global: 'compteurs',
+    teams: 'équipes',
+    locations: 'lieux',
+    who: 'qui fait quoi',
+    todo: 'missions et créneaux',
+  };
   failedLabels(): string {
     return [...this.failedParts()].map((p) => this.partLabels[p] ?? p).join(', ');
   }
@@ -319,7 +343,13 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getTeamsSummary(this.selectedDate(), this.selectedTeamId())
       .pipe(finalize(() => this.loadingTeams.set(false)))
-      .subscribe({ next: (d) => { this.teamsSummary.set(d); this.markLoaded('teams'); }, error: () => this.markFailed('teams') });
+      .subscribe({
+        next: (d) => {
+          this.teamsSummary.set(d);
+          this.markLoaded('teams');
+        },
+        error: () => this.markFailed('teams'),
+      });
   }
 
   private loadLocations(): void {
@@ -327,7 +357,13 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getLocationsSummary(this.selectedDate(), this.selectedTeamId())
       .pipe(finalize(() => this.loadingLocations.set(false)))
-      .subscribe({ next: (d) => { this.locations.set(d); this.markLoaded('locations'); }, error: () => this.markFailed('locations') });
+      .subscribe({
+        next: (d) => {
+          this.locations.set(d);
+          this.markLoaded('locations');
+        },
+        error: () => this.markFailed('locations'),
+      });
   }
 
   private loadWho(): void {
@@ -341,7 +377,13 @@ export class JourJ implements OnInit, OnDestroy {
         limit: 20,
       })
       .pipe(finalize(() => this.loadingWho.set(false)))
-      .subscribe({ next: (d) => { this.whoResult.set(d); this.markLoaded('who'); }, error: () => this.markFailed('who') });
+      .subscribe({
+        next: (d) => {
+          this.whoResult.set(d);
+          this.markLoaded('who');
+        },
+        error: () => this.markFailed('who'),
+      });
   }
 
   private loadTodo(): void {
@@ -349,7 +391,13 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getTodoList(this.selectedDate(), this.selectedTeamId())
       .pipe(finalize(() => this.loadingTodo.set(false)))
-      .subscribe({ next: (d) => { this.todoList.set(d); this.markLoaded('todo'); }, error: () => this.markFailed('todo') });
+      .subscribe({
+        next: (d) => {
+          this.todoList.set(d);
+          this.markLoaded('todo');
+        },
+        error: () => this.markFailed('todo'),
+      });
   }
 
   private downloadBlob(blob: Blob, format: 'xlsx' | 'print' | 'pdf'): void {

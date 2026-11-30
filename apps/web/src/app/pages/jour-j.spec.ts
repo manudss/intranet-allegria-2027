@@ -15,7 +15,8 @@ import {
   VolunteerMissionsApiService,
   VolunteerTeamsApiService,
 } from '../services/api.services';
-import { JourJ } from './jour-j';
+import { JourJ, defaultJourJDate } from './jour-j';
+import { ALLEGRIA_2027_EVENT_DATES } from '../shared/event-date-selector/event-date.config';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -111,8 +112,22 @@ describe('JourJ', () => {
 
   it("onglet Lieux : 'Voir le lieu' seulement si le groupe est rattaché sans ambiguïté, carte repliée par défaut", async () => {
     const rows = [
-      { location: 'Gymnase (exemple)', placeId: 7, shiftsInProgress: 0, shiftsUpcoming: 1, assignedVolunteers: 2, alerts: [] },
-      { location: 'Cour (exemple)', placeId: null, shiftsInProgress: 0, shiftsUpcoming: 1, assignedVolunteers: 1, alerts: [] },
+      {
+        location: 'Gymnase (exemple)',
+        placeId: 7,
+        shiftsInProgress: 0,
+        shiftsUpcoming: 1,
+        assignedVolunteers: 2,
+        alerts: [],
+      },
+      {
+        location: 'Cour (exemple)',
+        placeId: null,
+        shiftsInProgress: 0,
+        shiftsUpcoming: 1,
+        assignedVolunteers: 1,
+        alerts: [],
+      },
     ];
     const { fixture, component } = await setup({ getLocationsSummary: vi.fn(() => of(rows)) });
     component.setTab('locations');
@@ -278,5 +293,15 @@ describe('JourJ', () => {
     // déclenchement de loadWho via l'onglet
     component.setTab('who');
     expect(component.whoTotalPages()).toBe(3);
+  });
+});
+
+describe('defaultJourJDate', () => {
+  it("garde aujourd'hui dans la fenêtre préparation → rangement, sinon le 1er jour", () => {
+    expect(defaultJourJDate('2027-11-01', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-11-01');
+    expect(defaultJourJDate('2027-10-29', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-10-29');
+    expect(defaultJourJDate('2027-11-05', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-11-05');
+    expect(defaultJourJDate('2026-11-30', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-10-31');
+    expect(defaultJourJDate('2027-11-06', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-10-31');
   });
 });

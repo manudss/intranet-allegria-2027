@@ -100,3 +100,44 @@
 .gauge { inline-size: 100%; block-size: 0.5rem; accent-color: var(--tui-status-positive); }
 .gauge.full { accent-color: var(--tui-status-warning); }
 .people > summary { cursor: pointer; padding-block: 0.4rem; color: var(--tui-text-action); }
+
+/* Lignes de personnes compactes : avatar + nom + statut + menu, sans formulaire par personne. */
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.person-row.cancelled .person-name,
+.person-row.cancelled .avatar-person {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.person-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.avatar-person {
+  color: #fff;
+  flex: none;
+}
+.person-menu-btn,
+.shift-menu-btn {
+  flex: none;
+}
+.link-toggle {
+  background: none;
+  border: none;
+  padding: 0.25rem 0;
+  color: var(--tui-text-action);
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+.link-toggle:hover {
+  text-decoration: underline;
+}
+.menu-danger {
+  color: var(--tui-text-negative) !important;
+}

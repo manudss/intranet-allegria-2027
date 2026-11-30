@@ -30,7 +30,8 @@ import { DataTableColumn } from '../../shared/data-table';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { EventDateSelectorComponent } from '../../shared/event-date-selector/event-date-selector.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
-import { TuiDataListWrapper, TuiSelect } from "@taiga-ui/kit";
+import { TuiAutoColorPipe, TuiAvatar, TuiDataListWrapper, TuiSelect } from "@taiga-ui/kit";
+import { TuiDataList, TuiDropdown } from "@taiga-ui/core";
 import { FormsModule } from "@angular/forms";
 
 const MISSION_STATUSES = Object.values(VolunteerMissionStatus);
@@ -98,7 +99,7 @@ const assignmentDraft = (): VolunteerShiftAssignmentPayload => ({
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAutoColorPipe],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
@@ -216,7 +217,7 @@ export class VolunteerMissionsPage implements OnInit {
   missionModel = signal<VolunteerMissionPayload>(missionDraft());
   shiftModel = signal<VolunteerShiftPayload>(shiftDraft());
   assignmentModel = signal<VolunteerShiftAssignmentPayload>(assignmentDraft());
-  assignmentStatusFilters = signal<Record<number, VolunteerShiftAssignmentStatus | ''>>({});
+  showCancelledAssignments = signal<Record<number, boolean>>({});
   assignmentSearchResults = signal<Record<number, { volunteer: Volunteer; hasOverlap: boolean }[]>>(
     {},
   );
@@ -275,7 +276,6 @@ export class VolunteerMissionsPage implements OnInit {
 
   readonly teamFilterItems = computed(() => [null, ...this.teams().map((team) => team.id)]);
   readonly missionStatusFilterItems = ['', ...this.missionStatuses];
-  readonly assignmentStatusFilterItems = ['', ...this.assignmentStatuses];
   readonly skillFilterItems = ['', ...this.allSkills];
 
   stringifyTeam = (id: number | null): string => {
@@ -300,9 +300,6 @@ export class VolunteerMissionsPage implements OnInit {
 
   stringifyMissionStatusFilter = (status: VolunteerMissionStatus | ''): string =>
     status ? this.missionStatusLabel(status) : 'Tous';
-
-  stringifyAssignmentStatusFilter = (status: VolunteerShiftAssignmentStatus | ''): string =>
-    status ? this.assignmentStatusLabel(status) : 'Toutes';
 
   stringifySkillFilter = (skill: VolunteerSkillType | ''): string => skill || 'Compétence';
 
@@ -528,17 +525,31 @@ export class VolunteerMissionsPage implements OnInit {
     }[status];
   }
 
-  filteredAssignmentsForShift(shift: VolunteerShift): VolunteerShiftAssignment[] {
-    const filter = this.assignmentStatusFilters()[shift.id];
+  /** Affectations visibles : les annulées sont masquées sauf demande explicite par créneau. */
+  visibleAssignmentsForShift(shift: VolunteerShift): VolunteerShiftAssignment[] {
     const list = shift.assignments ?? [];
-    return filter ? list.filter((assignment) => assignment.status === filter) : list;
+    return this.showCancelledAssignments()[shift.id]
+      ? list
+      : list.filter(
+          (assignment) => assignment.status !== VolunteerShiftAssignmentStatus.CANCELLED,
+        );
   }
 
-  setAssignmentStatusFilter(shiftId: number, status: string): void {
-    this.assignmentStatusFilters.update((filters) => ({
-      ...filters,
-      [shiftId]: (status as VolunteerShiftAssignmentStatus) || '',
+  cancelledAssignmentsCount(shift: VolunteerShift): number {
+    return (shift.assignments ?? []).filter(
+      (assignment) => assignment.status === VolunteerShiftAssignmentStatus.CANCELLED,
+    ).length;
+  }
+
+  toggleCancelledAssignments(shiftId: number): void {
+    this.showCancelledAssignments.update((state) => ({
+      ...state,
+      [shiftId]: !state[shiftId],
     }));
+  }
+
+  volunteerInitials(volunteer: Volunteer): string {
+    return `${volunteer.lastName.charAt(0)}${volunteer.firstName.charAt(0)}`.toUpperCase();
   }
 
   searchVolunteersForShift(shift: VolunteerShift): void {
@@ -586,13 +597,13 @@ export class VolunteerMissionsPage implements OnInit {
   changeAssignmentStatus(
     shift: VolunteerShift,
     assignment: VolunteerShiftAssignment,
-    status: string,
+    status: VolunteerShiftAssignmentStatus,
     force = false,
   ): void {
     const mission = this.requireMission();
     this.assignmentsApi
       .changeStatus(mission.id, shift.id, assignment.id, {
-        status: status as VolunteerShiftAssignmentStatus,
+        status,
         force,
       })
       .subscribe({

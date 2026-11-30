@@ -1,0 +1,46 @@
+<form class="drawer-form">
+  <app-event-date-selector
+    label="Début"
+    hint="Date et heure de debut du créneau."
+    [config]="eventDateConfig"
+    mode="datetime-local"
+    [formField]="shiftForm.startAt"
+    id="debut-2"
+  />
+  <app-event-date-selector
+    label="Fin"
+    hint="Date et heure de fin du créneau."
+    [config]="eventDateConfig"
+    mode="datetime-local"
+    [formField]="shiftForm.endAt"
+    id="fin-2"
+  />
+  <app-place-select
+    [placeId]="model().placeId ?? null"
+    [roomId]="model().roomId ?? null"
+    (selectionChange)="setPlace($event)"
+  />
+  @if (!model().placeId) {
+    <tui-textfield iconStart="@tui.map-pin">
+      <label for="lieu-2" tuiLabel>Lieu en texte libre (non rattaché)</label
+      ><input tuiInput [formField]="$any(shiftForm.location)" id="lieu-2" />
+    </tui-textfield>
+  }
+  <tui-textfield iconStart="@tui.users">
+    <label for="capacite-2" tuiLabel>Capacité</label
+    ><input tuiInput type="number" [formField]="shiftForm.capacity" id="capacite-2" />
+  </tui-textfield>
+  <label class="check"
+    ><input type="checkbox" [formField]="shiftForm.isOptional" /> Optionnel</label
+  >
+  <tui-textfield iconStart="@tui.file-text" class="wide">
+    <label for="notes-2" tuiLabel>Notes</label
+    ><textarea tuiTextarea [formField]="$any(shiftForm.notes)" id="notes-2"></textarea>
+  </tui-textfield>
+</form>
+<div class="shift-form-actions">
+  <button tuiButton appearance="flat" type="button" (click)="cancel()">Annuler</button>
+  <button tuiButton type="button" [disabled]="saving()" (click)="save()">
+    {{ editing ? 'Mettre à jour' : 'Ajouter' }}
+  </button>
+</div>

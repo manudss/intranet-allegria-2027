@@ -69,6 +69,9 @@
   padding-bottom: 0.25rem;
 }
 .filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   flex: none;
   border: 1px solid var(--tui-border-normal);
   background: var(--appearance-surface);
@@ -149,7 +152,7 @@
   margin-top: 0.25rem;
 }
 
-/* Pistes TA / ES / temps commun */
+/* Branches TA / ES / temps commun */
 .card {
   border-left: 4px solid transparent;
 }

@@ -62,7 +62,7 @@ export class ProgramSequence {
   status!: ProgramSequenceStatus;
 
   /**
-   * Piste du créneau : branche TA / ES, ou temps commun aux deux. Indépendant du lieu
+   * Branche du créneau : branche TA / ES, ou temps commun aux deux. Indépendant du lieu
    * (« location ») : un temps commun peut se tenir dans n'importe quel lieu, et une branche
    * occupe parfois plusieurs lieux.
    */

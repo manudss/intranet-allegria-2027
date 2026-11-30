@@ -75,7 +75,7 @@ function buildSampleChain(): ProgramSequenceData[] {
 }
 
 describe('ProgramRecalcService', () => {
-  it('propage la piste du brouillon à la séquence insérée (défaut : temps commun)', () => {
+  it('propage la branche du brouillon à la séquence insérée (défaut : temps commun)', () => {
     const service = new ProgramRecalcService();
     const chain = buildSampleChain();
     const ta = service.previewInsert(chain, 2, { ...DRAFT, track: ProgramSequenceTrack.TA });

@@ -30,10 +30,10 @@ const place = (
  */
 export const PLACES_DEMO_SEED: readonly DemoPlace[] = [
   place('Grande salle (exemple)', PlaceKind.GATHERING, C, "12 rue de l'Exemple", '42000', SE, 45.4397, 4.3872, ['Salle A', 'Salle B', 'Salle 1', 'Salle 2']),
-  place('Lycée piste TA (exemple)', PlaceKind.SCHOOL, ProgramSequenceTrack.TA, null, null, SE, 45.4521, 4.4011, ['Réfectoire', 'Cour']),
+  place('Lycée branche TA (exemple)', PlaceKind.SCHOOL, ProgramSequenceTrack.TA, null, null, SE, 45.4521, 4.4011, ['Réfectoire', 'Cour']),
   place('Parc (exemple)', PlaceKind.PARK, C, null, null, SE, null, null),
   place('Paroisse (exemple)', PlaceKind.PARISH, C, null, null, null, null, null),
-  place('Lycée piste ES (exemple)', PlaceKind.SCHOOL, ProgramSequenceTrack.ES, '4 allée de la Démo', '42100', SE, 45.4263, 4.4102),
+  place('Lycée branche ES (exemple)', PlaceKind.SCHOOL, ProgramSequenceTrack.ES, '4 allée de la Démo', '42100', SE, 45.4263, 4.4102),
   place('Restaurant scolaire (exemple)', PlaceKind.RESTAURATION, C, '8 rue des Tests', '42000', SE, 45.4418, 4.3955, ['Réfectoire A', 'Réfectoire B', 'Réfectoire C']),
   place('Salle des fêtes (exemple)', PlaceKind.GATHERING, C, '2 place de la Fête', '42000', SE, 45.4372, 4.3901),
   place('Parvis (exemple)', PlaceKind.OTHER, C, null, null, SE, 45.4399, 4.3869),
@@ -55,8 +55,8 @@ export const PLACES_DEMO_SEED: readonly DemoPlace[] = [
 /** Texte de lieu des autres seeds -> lieu (et salle) du référentiel. Sert de table de correspondance pour les seeds uniquement. */
 export const PLACE_REFS: Readonly<Record<string, { place: string; room?: string }>> = {
   'Grande salle': { place: 'Grande salle (exemple)' },
-  'Groupe TA': { place: 'Lycée piste TA (exemple)' },
-  'Groupe ES': { place: 'Lycée piste ES (exemple)' },
+  'Groupe TA': { place: 'Lycée branche TA (exemple)' },
+  'Groupe ES': { place: 'Lycée branche ES (exemple)' },
   'Réfectoire A': { place: 'Restaurant scolaire (exemple)', room: 'Réfectoire A' },
   'Réfectoire B': { place: 'Restaurant scolaire (exemple)', room: 'Réfectoire B' },
   'Réfectoire C': { place: 'Restaurant scolaire (exemple)', room: 'Réfectoire C' },
@@ -65,7 +65,7 @@ export const PLACE_REFS: Readonly<Record<string, { place: string; room?: string 
   'Refectoire C': { place: 'Restaurant scolaire (exemple)', room: 'Réfectoire C' },
   'Salle des fêtes': { place: 'Salle des fêtes (exemple)' },
   Parvis: { place: 'Parvis (exemple)' },
-  Cour: { place: 'Lycée piste TA (exemple)', room: 'Cour' },
+  Cour: { place: 'Lycée branche TA (exemple)', room: 'Cour' },
   'Grand terrain': { place: 'Grand terrain (exemple)' },
   Foret: { place: 'Forêt (exemple)' },
   'Place du village': { place: 'Place du village (exemple)' },

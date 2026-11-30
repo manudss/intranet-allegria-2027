@@ -162,7 +162,7 @@
                   <strong>{{ q.title }}</strong>
                 }
                 <span class="muted agenda-sub">
-                  <img class="track-logo" [src]="trackLogos[q.track]" [alt]="'Piste ' + trackLabels[q.track]" />
+                  <img class="track-logo" [src]="trackLogos[q.track]" [alt]="'Branche ' + trackLabels[q.track]" />
                   {{ trackLabels[q.track] }}@if (q.location) { · <tui-icon icon="@tui.map-pin" /> {{ q.location }} }
                 </span>
               </span>
@@ -196,7 +196,7 @@
                 <span class="agenda-main">
                   <strong>{{ x.title }}</strong>
                   <span class="muted agenda-sub">
-                    <img class="track-logo" [src]="trackLogos[x.track]" [alt]="'Piste ' + trackLabels[x.track]" />
+                    <img class="track-logo" [src]="trackLogos[x.track]" [alt]="'Branche ' + trackLabels[x.track]" />
                     {{ trackLabels[x.track] }}@if (x.location) { · <tui-icon icon="@tui.map-pin" /> {{ x.location }} }
                   </span>
                 </span>
@@ -219,13 +219,13 @@
       } @else {
         <table class="data-table">
           <thead>
-            <tr><th>Équipe</th><th>Piste</th><th>Jeunes</th><th>Animateurs</th><th>Effectif total</th><th></th></tr>
+            <tr><th>Équipe</th><th>Branche</th><th>Jeunes</th><th>Animateurs</th><th>Effectif total</th><th></th></tr>
           </thead>
           <tbody>
             @for (t of f.teams; track t.id) {
               <tr>
                 <td data-label="Équipe">
-                  <img class="track-logo" [src]="trackLogos[t.track]" [alt]="'Piste ' + trackLabels[t.track]" />
+                  <img class="track-logo" [src]="trackLogos[t.track]" [alt]="'Branche ' + trackLabels[t.track]" />
                   <span tuiAvatar size="xs" [round]="false" class="avatar-dark" [style.background]="t.name | tuiAutoColor">{{ initialsOfLabel(t.name) }}</span>
                   @if (canOpenTeams()) {
                     <a [routerLink]="['/equipes']" [queryParams]="{ equipe: t.id }"><strong>{{ t.name }}</strong></a>
@@ -233,7 +233,7 @@
                     <strong>{{ t.name }}</strong>
                   }
                 </td>
-                <td data-label="Piste">{{ trackLabels[t.track] }}</td>
+                <td data-label="Branche"><app-branch-logos [track]="t.track" /> {{ trackLabels[t.track] }}</td>
                 <td data-label="Jeunes">{{ t.jeunes }}</td>
                 <td data-label="Animateurs">{{ t.animateurs }}</td>
                 <td data-label="Effectif total">{{ t.persons }}</td>

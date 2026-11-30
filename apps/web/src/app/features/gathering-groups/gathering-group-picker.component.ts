@@ -1,3 +1,4 @@
+import { BRANCH_LOGOS } from '../../shared/branch-logos.component';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -17,7 +18,7 @@ import {
 type PisteFilter = Track | 'NONE' | 'ALL';
 
 /**
- * Sélecteur évolué de groupe de rassemblement : recherche et filtres (type, piste du créneau lié,
+ * Sélecteur évolué de groupe de rassemblement : recherche et filtres (type, branche du créneau lié,
  * répartition, état), chaque ligne affichant type, lieu, équipes, personnes, capacité et créneau
  * déjà lié. Le choix émet le groupe ; l'appelant décide de l'action.
  */
@@ -34,7 +35,7 @@ type PisteFilter = Track | 'NONE' | 'ALL';
           <input type="text" [ngModel]="query()" (ngModelChange)="query.set($event)" name="picker-query" placeholder="Nom, lieu ou répartition…" />
         </label>
         <app-select-field label="Type" [options]="typeOptions" [value]="type()" (valueChange)="type.set($event ?? 'ALL')" />
-        <app-select-field label="Piste du créneau lié" [options]="pisteOptions" [value]="piste()" (valueChange)="piste.set($event ?? 'ALL')" />
+        <app-select-field label="Branche du créneau lié" [options]="pisteOptions" [value]="piste()" (valueChange)="piste.set($event ?? 'ALL')" />
         <app-select-field label="Répartition" [options]="repartitionOptions()" [value]="repartition()" (valueChange)="repartition.set($event ?? 'ALL')" />
         <app-select-field label="État" [options]="stateOptions" [value]="state()" (valueChange)="state.set($event ?? 'ALL')" />
       </div>
@@ -118,10 +119,10 @@ export class GatheringGroupPickerComponent {
     ...GATHERING_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] })),
   ];
   protected readonly pisteOptions: SelectOption<PisteFilter>[] = [
-    { value: 'ALL', label: 'Toutes les pistes' },
-    { value: 'TA', label: 'TA' },
-    { value: 'ES', label: 'ES' },
-    { value: 'COMMON', label: 'Temps commun' },
+    { value: 'ALL', label: 'Toutes les branches' },
+    { value: 'TA', label: 'TA', logos: BRANCH_LOGOS['TA'] },
+    { value: 'ES', label: 'ES', logos: BRANCH_LOGOS['ES'] },
+    { value: 'COMMON', label: 'Temps commun', logos: BRANCH_LOGOS['COMMON'] },
     { value: 'NONE', label: 'Non lié à un créneau' },
   ];
   protected readonly stateOptions: SelectOption<GroupState | 'ALL'>[] = [

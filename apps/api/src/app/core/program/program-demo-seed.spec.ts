@@ -89,7 +89,7 @@ describe('programme de démonstration', () => {
     expect(saved.some((row) => row['anchorSequenceId'] !== null)).toBe(true);
   });
 
-  it('insertProgramDemoDay marque les pistes : temps commun sur la chaîne, TA / ES sur les branches', async () => {
+  it('insertProgramDemoDay marque les branches : temps commun sur la chaîne, TA / ES sur les branches', async () => {
     const saved: Record<string, unknown>[] = [];
     const repository = {
       create: (value: Record<string, unknown>) => value,

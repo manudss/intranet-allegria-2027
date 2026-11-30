@@ -1,3 +1,4 @@
+import { BranchLogosComponent } from '../../shared/branch-logos.component';
 import { PlaceCardComponent } from '../../shared/place-select/place-card.component';
 import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import {
@@ -39,7 +40,7 @@ type Notice = { kind: 'error' | 'info'; text: string };
 @Component({
   selector: 'app-gathering-fiche',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, SelectFieldComponent, PersonPickerComponent, RouterLink, TuiIcon, TuiAvatar, TuiAutoColorPipe],
+  imports: [BranchLogosComponent, ...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, SelectFieldComponent, PersonPickerComponent, RouterLink, TuiIcon, TuiAvatar, TuiAutoColorPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gathering-fiche.page.html',
   styleUrl: './gathering-fiche.page.scss',
@@ -96,7 +97,7 @@ export class GatheringFichePage implements OnInit, OnDestroy {
       { key: 'o', kind: 'OVERFLOW', label: 'dépassement de capacité', severe: true, text: (a) => a.message },
       { key: 'f', kind: 'FULL', label: 'groupe complet', severe: false, text: (a) => a.message },
       { key: 'a', kind: 'ALMOST_FULL', label: 'groupe presque complet', severe: false, text: (a) => a.message },
-      { key: 't', kind: 'TEAM_WITHOUT_TRACK', label: 'équipe(s) sans piste (TA ou ES)', severe: false, text: (a) => a.teamName },
+      { key: 't', kind: 'TEAM_WITHOUT_TRACK', label: 'équipe(s) sans branche (TA ou ES)', severe: false, text: (a) => a.teamName },
       {
         key: 's',
         kind: 'SEQUENCE_OVERLAP',
@@ -147,7 +148,7 @@ export class GatheringFichePage implements OnInit, OnDestroy {
   );
   protected readonly personLabel = personLabel;
 
-  /** Logos officiels des pistes (TA, ES) et logo MEJ pour la piste commune. */
+  /** Logos officiels des branches (TA, ES) et logo MEJ pour la branche commune. */
   protected readonly trackLogos: Record<string, string> = {
     TA: '/assets/branches/ta.jpg',
     ES: '/assets/branches/es.jpg',

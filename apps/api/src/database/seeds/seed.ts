@@ -1349,7 +1349,7 @@ async function run(): Promise<void> {
           secondaryAnimator: secondary,
           maxSize,
           hostingGroup: hostingGroupFor(globalTeamIndex),
-          // Piste de demonstration : un tiers TA, un tiers ES, un tiers a renseigner.
+          // Branche de demonstration : un tiers TA, un tiers ES, un tiers a renseigner.
           track:
             globalTeamIndex % 3 === 0
               ? ProgramSequenceTrack.TA

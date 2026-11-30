@@ -1,3 +1,4 @@
+import { BranchLogosComponent } from '../../../shared/branch-logos.component';
 import { PlaceCardComponent } from '../../../shared/place-select/place-card.component';
 import { ACRONYM_HINTS } from '../../../shared/help-content';
 import { ShiftChangesComponent } from '../event-mission-links/shift-changes';
@@ -42,8 +43,8 @@ import { ConfirmDialogService } from '../../../shared/confirm-dialog.service';
 import { minutesToTime, timeToMinutes } from '../schedule-time.util';
 
 const TRACK_LABELS: Record<ProgramSequenceTrack, string> = {
-  [ProgramSequenceTrack.TA]: 'Piste TA',
-  [ProgramSequenceTrack.ES]: 'Piste ES',
+  [ProgramSequenceTrack.TA]: 'Branche TA',
+  [ProgramSequenceTrack.ES]: 'Branche ES',
   [ProgramSequenceTrack.COMMON]: 'Temps commun',
 };
 
@@ -108,7 +109,7 @@ interface TaskDraft {
 @Component({
   selector: 'app-fiche-evenement',
   standalone: true,
-  imports: [
+  imports: [BranchLogosComponent, 
     PlaceCardComponent,
     ShiftChangesComponent,
     ...SHARED_IMPORTS,

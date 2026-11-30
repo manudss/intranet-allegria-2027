@@ -30,7 +30,7 @@ export class Place {
   @Column({ type: 'enum', enum: PlaceKind, enumName: 'place_kind_enum', default: PlaceKind.OTHER })
   kind!: PlaceKind;
 
-  /** TA, ES ou commun (réutilise l'énumération des pistes du programme). */
+  /** TA, ES ou commun (réutilise l'énumération des branches du programme). */
   @Column({
     type: 'enum',
     enum: ProgramSequenceTrack,

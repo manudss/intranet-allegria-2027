@@ -5,7 +5,7 @@
   </tui-textfield>
   <div class="pf-row">
     <app-select-field label="Type de lieu" [options]="kindOptions" [value]="kind()" (valueChange)="kind.set($event ?? 'OTHER')" />
-    <app-select-field label="Piste" [options]="trackOptions" [value]="track()" (valueChange)="track.set($event ?? 'COMMON')" />
+    <app-select-field label="Branche" [options]="trackOptions" [value]="track()" (valueChange)="track.set($event ?? 'COMMON')" />
   </div>
 
   <h3 class="pf-title">Adresse et position</h3>

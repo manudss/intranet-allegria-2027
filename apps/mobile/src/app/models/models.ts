@@ -27,7 +27,7 @@ export enum ProgramSequenceStatus {
   FROZEN = 'FROZEN',
 }
 
-/** Piste d'une séquence : branche TA / ES ou temps commun. */
+/** Branche d'une séquence : branche TA / ES ou temps commun. */
 export enum ProgramSequenceTrack {
   TA = 'TA',
   ES = 'ES',

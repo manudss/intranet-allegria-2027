@@ -108,8 +108,8 @@
               name="fiche-titre"
             />
           </label>
-          <div class="track-picker" role="group" aria-label="Piste">
-            <span class="track-picker-label">Piste</span>
+          <div class="track-picker" role="group" aria-label="Branche">
+            <span class="track-picker-label">Branche</span>
             <button
               tuiButton
               type="button"
@@ -327,8 +327,8 @@
           </div>
           }
           <div>
-            <dt>Piste</dt>
-            <dd>{{ TRACK_LABELS[sequence.track] }}</dd>
+            <dt>Branche</dt>
+            <dd><app-branch-logos [track]="sequence.track" /> {{ TRACK_LABELS[sequence.track] }}</dd>
           </div>
           <div>
             <dt>Visibilité</dt>
@@ -627,8 +627,8 @@
             <dd>{{ sequence.endTime }}</dd>
           </div>
           <div>
-            <dt>Piste</dt>
-            <dd>{{ TRACK_LABELS[sequence.track] }}</dd>
+            <dt>Branche</dt>
+            <dd><app-branch-logos [track]="sequence.track" /> {{ TRACK_LABELS[sequence.track] }}</dd>
           </div>
           <div>
             <dt>Visibilité</dt>

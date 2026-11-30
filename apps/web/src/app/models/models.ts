@@ -245,7 +245,7 @@ export interface Team {
   secondaryAnimator: Volunteer | null;
   maxSize: number;
   notes: string | null;
-  /** Piste TA / ES de l'équipe ; COMMON = piste non renseignée. */
+  /** Branche TA / ES de l'équipe ; COMMON = branche non renseignée. */
   track: ProgramSequenceTrack;
 }
 /** Affectation d'un bénévole à une équipe de rassemblement, en tant qu'adulte. */
@@ -569,7 +569,7 @@ export enum ProgramSequenceStatus {
   FROZEN = 'FROZEN',
 }
 
-/** Piste d'une séquence : branche TA / ES ou temps commun. */
+/** Branche d'une séquence : branche TA / ES ou temps commun. */
 export enum ProgramSequenceTrack {
   TA = 'TA',
   ES = 'ES',

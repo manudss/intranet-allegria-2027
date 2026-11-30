@@ -29,7 +29,7 @@
       Programme indisponible. Les jours déjà consultés restent accessibles hors-ligne.
     </div>
   } @else {
-    <div class="filters" role="group" aria-label="Filtrer par piste">
+    <div class="filters" role="group" aria-label="Filtrer par branche">
       @for (option of trackOptions; track option.value) {
         <button
           type="button"
@@ -37,6 +37,13 @@
           [class.active]="trackFilter() === option.value"
           (click)="setTrackFilter(option.value)"
         >
+          @if (option.value !== 'ALL') {
+            <span class="track-logos" aria-hidden="true">
+              @for (logo of trackLogos(option.value); track logo) {
+                <img class="track-logo" [src]="logo" alt="" />
+              }
+            </span>
+          }
           {{ option.label }}
         </button>
       }

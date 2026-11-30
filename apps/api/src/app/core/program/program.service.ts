@@ -1383,11 +1383,11 @@ export class ProgramService {
     return patch;
   }
 
-  /** Valide une piste fournie ; renvoie la valeur par défaut (temps commun) si absente. */
+  /** Valide une branche fournie ; renvoie la valeur par défaut (temps commun) si absente. */
   private assertTrack(track: ProgramSequenceTrack | undefined): ProgramSequenceTrack {
     if (track === undefined || track === null) return ProgramSequenceTrack.COMMON;
     if (!Object.values(ProgramSequenceTrack).includes(track)) {
-      throw new BadRequestException('Piste invalide : TA, ES ou COMMON attendu.');
+      throw new BadRequestException('Branche invalide : TA, ES ou COMMON attendu.');
     }
     return track;
   }

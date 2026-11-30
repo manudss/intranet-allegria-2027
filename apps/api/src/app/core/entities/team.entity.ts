@@ -42,9 +42,9 @@ export class Team {
   maxSize!: number;
 
   /**
-   * Piste de l'équipe : branche TA ou ES. COMMON = piste pas encore renseignée
+   * Branche de l'équipe : branche TA ou ES. COMMON = branche pas encore renseignée
    * (valeur de repli à la création) : une telle équipe n'entre que dans un groupe
-   * de rassemblement mixte, avec une alerte, jusqu'à ce que sa piste soit choisie.
+   * de rassemblement mixte, avec une alerte, jusqu'à ce que sa branche soit choisie.
    */
   @Column({
     type: 'enum',

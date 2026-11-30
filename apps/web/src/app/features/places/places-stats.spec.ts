@@ -21,7 +21,7 @@ describe('lieux : statistiques cliquables, couleurs, logos', () => {
     expect(tabFromQuery('zzz')).toBeNull();
     expect(tabFromQuery(null)).toBeNull();
   });
-  it('chaque type a une couleur propre et chaque piste des logos', () => {
+  it('chaque type a une couleur propre et chaque branche des logos', () => {
     expect(new Set(PLACE_KINDS.map((k) => PLACE_KIND_COLORS[k])).size).toBe(PLACE_KINDS.length);
     expect(PLACE_TRACK_LOGOS.TA).toEqual(['/assets/branches/ta.jpg']);
     expect(PLACE_TRACK_LOGOS.COMMON.length).toBe(2);

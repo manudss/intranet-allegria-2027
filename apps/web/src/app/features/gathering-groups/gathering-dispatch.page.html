@@ -106,7 +106,7 @@
           />
         </tui-textfield>
         <div class="filters">
-          <app-select-field label="Piste" [options]="trackOptions" [value]="trackFilter()" (valueChange)="trackFilter.set($event ?? 'ALL')" />
+          <app-select-field label="Branche" [options]="trackOptions" [value]="trackFilter()" (valueChange)="trackFilter.set($event ?? 'ALL')" />
           <app-select-field label="Autre groupe" [options]="otherGroupOptions()" [value]="otherGroupFilter()" (valueChange)="otherGroupFilter.set($event ?? 'ALL')" />
           <app-select-field label="Appartenances" [options]="membershipOptions" [value]="membershipFilter()" (valueChange)="membershipFilter.set($event ?? 'ALL')" />
           <tui-textfield>
@@ -136,9 +136,9 @@
                 (dragstart)="dragStart($event, team)"
                 (dragend)="dragEnd()"
               >
-                <img class="track-logo" [src]="trackLogos[team.track]" [alt]="team.track === 'COMMON' ? 'Piste à renseigner' : 'Piste ' + team.track" />
+                <img class="track-logo" [src]="trackLogos[team.track]" [alt]="team.track === 'COMMON' ? 'Branche à renseigner' : 'Branche ' + team.track" />
                 <span class="team-name">{{ team.name }}</span>
-                <span class="muted">{{ team.persons }} pers. · {{ team.track === 'COMMON' ? 'piste à renseigner' : team.track }}</span>
+                <span class="muted">{{ team.persons }} pers. · {{ team.track === 'COMMON' ? 'branche à renseigner' : team.track }}</span>
                 @if (team.otherGroups.length) {
                   <span class="other-groups">
                     @for (g of team.otherGroups; track g.groupId) {
@@ -264,7 +264,7 @@
                   @for (t of group.teams ?? []; track t.id) {
                     <li>
                       <span tuiAvatar size="xs" [round]="false" [style.background]="t.name | tuiAutoColor">{{ initials(t.name) }}</span>
-                      <img class="track-logo" [src]="trackLogos[t.track]" [alt]="t.track === 'COMMON' ? 'Piste à renseigner' : 'Piste ' + t.track" />
+                      <img class="track-logo" [src]="trackLogos[t.track]" [alt]="t.track === 'COMMON' ? 'Branche à renseigner' : 'Branche ' + t.track" />
                       <span class="team-name">{{ t.name }}</span>
                       <span class="muted">{{ t.persons }} pers.</span>
                       @for (g of t.otherGroups ?? []; track g.groupId) {

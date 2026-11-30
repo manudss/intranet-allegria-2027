@@ -182,7 +182,7 @@ export class GatheringGroupsController {
     return { deleted: true };
   }
 
-  @ApiOperation({ summary: 'Affecter une équipe entière au groupe (contrôle piste + capacité)' })
+  @ApiOperation({ summary: 'Affecter une équipe entière au groupe (contrôle branche + capacité)' })
   @AccessLevelRequired('EDIT')
   @Put('groups/:id/teams/:teamId')
   assignTeam(

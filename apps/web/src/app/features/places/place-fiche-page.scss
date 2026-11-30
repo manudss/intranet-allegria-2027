@@ -8,7 +8,9 @@
 .tag[data-track='TA'] { background: #dbe8ff; color: #1c3a6e; }
 .tag[data-track='ES'] { background: #d8f0dc; color: #1d5e2b; }
 .tag[data-on='true'] { background: #d8f0dc; color: #1d5e2b; }
-.panel { padding: 1rem 0; display: grid; gap: 0.5rem; }
+.panel { padding: 1rem 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.panel > *, .panel li { min-width: 0; }
+.panel a, .panel p, .panel h3 { overflow-wrap: anywhere; }
 .infos { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
 .infos h3 { margin: 0.6rem 0 0.1rem; font-size: 0.95rem; }
 .infos p { margin: 0; }

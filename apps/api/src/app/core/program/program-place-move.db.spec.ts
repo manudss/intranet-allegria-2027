@@ -28,14 +28,14 @@ function pgliteDriver(db: PGlite) {
     on() { return this; }
     off() { return this; }
     removeListener() { return this; }
-    release() {}
+    release() { return undefined; }
   }
   class Pool {
     on() { return this; }
     connect(cb: (e: Error | null, c?: Client, release?: () => void) => void) { cb(null, new Client(), () => undefined); }
-    async end() {}
+    async end() { return undefined; }
   }
-  return { Pool, Client, defaults: {}, types: { setTypeParser() {}, builtins: {} } };
+  return { Pool, Client, defaults: {}, types: { setTypeParser() { return undefined; }, builtins: {} } };
 }
 
 describe('updateSequence : déplacement de ligne sur SQL réel', () => {

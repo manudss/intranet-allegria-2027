@@ -88,8 +88,9 @@ export class ShiftFormDialogComponent {
     this.model.update((m) => ({ ...m, placeId: sel.placeId, roomId: sel.roomId }));
   }
 
-  save(): void {
-    submit(this.shiftForm, async () => {
+  /** Renvoyé pour les tests : se résout quand la validation + l'envoi sont terminés. */
+  save(): Promise<boolean> {
+    return submit(this.shiftForm, async () => {
       const payload = this.normalizePayload(this.model());
       const { mission, shift } = this.context.data;
       const send = (confirm: boolean) => {

@@ -84,6 +84,12 @@ export class JourJ implements OnInit, OnDestroy {
   readonly selectedDate = signal(
     defaultJourJDate(this.dateProvider.todayIsoDate(), ALLEGRIA_2027_EVENT_DATES),
   );
+  /** Renseigné quand « aujourd'hui » est hors événement et qu'on affiche le 1er jour à la place. */
+  readonly outsideEventToday = signal<string | null>(
+    this.selectedDate() === this.dateProvider.todayIsoDate()
+      ? null
+      : this.dateProvider.todayIsoDate(),
+  );
   readonly selectedTeamId = signal<number | null>(null);
   readonly refreshInterval = signal(0);
   readonly activeTab = signal<Tab>('missions');
@@ -175,6 +181,7 @@ export class JourJ implements OnInit, OnDestroy {
 
   setDate(value: string): void {
     this.selectedDate.set(value);
+    this.outsideEventToday.set(null);
     this.refreshAll();
   }
 

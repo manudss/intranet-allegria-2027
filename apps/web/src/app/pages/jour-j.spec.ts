@@ -110,6 +110,23 @@ describe('JourJ', () => {
     expect(component.global()?.shiftCount).toBe(12);
   });
 
+  it("signale à l'écran le repli sur le 1er jour quand aujourd'hui est hors événement, puis l'efface au choix d'une date", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 30, 12));
+    const { fixture, component } = await setup();
+    vi.useRealTimers();
+    const today = component.outsideEventToday();
+    expect(today).not.toBeNull();
+    expect(component.selectedDate()).toBe(ALLEGRIA_2027_EVENT_DATES.startDate);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="outside-event-notice"]'),
+    ).not.toBeNull();
+    component.setDate('2027-11-01');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="outside-event-notice"]')).toBeNull();
+  });
+
   it("onglet Lieux : 'Voir le lieu' seulement si le groupe est rattaché sans ambiguïté, carte repliée par défaut", async () => {
     const rows = [
       {

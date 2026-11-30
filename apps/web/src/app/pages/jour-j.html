@@ -52,6 +52,12 @@
 
   @if (exportError()) {
   <p class="status-negative">{{ exportError() }}</p>
+  } @if (outsideEventToday(); as today) {
+  <p class="status-warning" data-testid="outside-event-notice">
+    Aujourd'hui ({{ today | date: 'dd/MM/yyyy' }}) est hors des dates de l'événement : ce sont les
+    données du {{ selectedDate() | date: 'dd/MM/yyyy' }} (1er jour du rassemblement) qui sont
+    affichées, pas celles d'aujourd'hui. Choisissez une autre date si besoin.
+  </p>
   }
 
   <!-- ── Filtres ────────────────────────────────────────────────────────── -->
@@ -126,11 +132,12 @@
       <span class="card-label">Provisoires</span>
     </div>
   </div>
-  }
-
-  @if (failedParts().size > 0) {
+  } @if (failedParts().size > 0) {
   <div class="load-error" role="alert">
-    <span>Chargement impossible pour : {{ failedLabels() }}. Les données affichées peuvent être incomplètes.</span>
+    <span
+      >Chargement impossible pour : {{ failedLabels() }}. Les données affichées peuvent être
+      incomplètes.</span
+    >
     <button type="button" class="link-btn" (click)="refreshAll()">Réessayer</button>
   </div>
   }
@@ -379,11 +386,18 @@
         <tbody>
           @for (loc of locations(); track loc.location) {
           <tr [class.row-alert]="loc.alerts.length > 0">
-            <td class="font-medium">{{ loc.location }}@if (loc.placeId) {
-              <button type="button" class="link-btn" [attr.aria-expanded]="openPlaces().has(loc.placeId)" (click)="togglePlace(loc.placeId)">
+            <td class="font-medium">
+              {{ loc.location }}@if (loc.placeId) {
+              <button
+                type="button"
+                class="link-btn"
+                [attr.aria-expanded]="openPlaces().has(loc.placeId)"
+                (click)="togglePlace(loc.placeId)"
+              >
                 {{ openPlaces().has(loc.placeId) ? 'Masquer le lieu' : 'Voir le lieu' }}
               </button>
-            }</td>
+              }
+            </td>
             <td class="text-right">
               <span [ngClass]="loc.shiftsInProgress > 0 ? 'status-in-progress' : ''">
                 {{ loc.shiftsInProgress }}
@@ -401,8 +415,7 @@
           <tr class="place-row">
             <td colspan="5"><app-place-card [placeId]="loc.placeId" /></td>
           </tr>
-          }
-          }
+          } }
         </tbody>
       </table>
     </div>

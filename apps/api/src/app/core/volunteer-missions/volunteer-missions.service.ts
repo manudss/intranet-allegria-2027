@@ -1,3 +1,5 @@
+import { Optional } from '@nestjs/common';
+import { PlacesService } from '../places/places.service';
 import {
   BadRequestException,
   ConflictException,
@@ -101,7 +103,38 @@ export class VolunteerMissionsService {
     private readonly missionStatusLogsRepository: Repository<MissionStatusLog>,
     @InjectRepository(ShiftStatusLog)
     private readonly shiftStatusLogsRepository: Repository<ShiftStatusLog>,
+    @Optional() private readonly places?: PlacesService,
   ) {}
+
+  /** Lieu/salle du référentiel : valide la salle côté serveur et aligne le texte historique. */
+  private async applyPlace(target: { placeId: number | null; roomId: number | null; location: string | null }, dto: { placeId?: number | null; roomId?: number | null; location?: string | null; confirmReplaceLocation?: boolean }, creating: boolean) {
+    const has = (k: string) => Object.prototype.hasOwnProperty.call(dto, k);
+    if (has('placeId') || has('roomId')) {
+      if (!this.places) throw new BadRequestException('Référentiel des lieux indisponible');
+      const placeId = has('placeId') ? dto.placeId ?? null : target.placeId;
+      // Salle : explicite si fournie ; sinon conservée tant que le lieu ne change pas (jamais effacée par un simple rattachement).
+      const roomId = has('roomId') ? dto.roomId ?? null : has('placeId') && placeId !== target.placeId ? null : target.roomId;
+      const r = await this.places.resolveLocation(placeId, roomId);
+      if (!creating && r.text !== null && target.location && target.location !== r.text && dto.confirmReplaceLocation !== true) {
+        // Jamais de remplacement silencieux d'un texte de lieu existant : l'ancien texte est nommé, l'appelant doit confirmer.
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'LOCATION_REPLACE',
+          message: `Le texte de lieu « ${target.location} » sera remplacé par « ${r.text} ». Confirmez pour continuer.`,
+          from: target.location,
+          to: r.text,
+        });
+      }
+      target.placeId = r.placeId;
+      target.roomId = r.roomId;
+      if (r.text !== null) target.location = r.text;
+      else if (has('location')) target.location = dto.location ?? null;
+    } else if (!creating && has('location') && (target.placeId !== null || target.roomId !== null)) {
+      // Texte libre modifié à la main : le lieu du référentiel n'est plus celui affiché.
+      target.placeId = null;
+      target.roomId = null;
+    }
+  }
 
   async create(actingUser: SessionUser, dto: CreateVolunteerMissionDto): Promise<VolunteerMission> {
     const scope = await this.resolveScope(actingUser);
@@ -117,6 +150,7 @@ export class VolunteerMissionsService {
       isOptional: dto.isOptional ?? false,
     });
 
+    await this.applyPlace(mission, dto, true);
     await this.attachMissionReferences(mission);
     this.assertMissionInScope(scope, mission, false);
 
@@ -207,6 +241,7 @@ export class VolunteerMissionsService {
     if (Object.prototype.hasOwnProperty.call(dto, 'location')) {
       mission.location = this.normalizeOptionalText(dto.location, 200);
     }
+    await this.applyPlace(mission, { ...dto, location: mission.location }, false);
 
     if (Object.prototype.hasOwnProperty.call(dto, 'volunteerTeamId')) {
       mission.volunteerTeamId = dto.volunteerTeamId ?? null;
@@ -302,6 +337,7 @@ export class VolunteerMissionsService {
       notes: this.normalizeOptionalText(dto.notes),
     });
 
+    await this.applyPlace(shift, dto, true);
     this.validateShiftPeriod(shift.startAt, shift.endAt);
     const saved = await this.shiftsRepository.save(shift);
     return this.findShift(missionId, saved.id);
@@ -345,6 +381,7 @@ export class VolunteerMissionsService {
     if (Object.prototype.hasOwnProperty.call(dto, 'location')) {
       shift.location = this.normalizeOptionalText(dto.location, 200);
     }
+    await this.applyPlace(shift, { ...dto, location: shift.location }, false);
 
     if (Object.prototype.hasOwnProperty.call(dto, 'capacity')) {
       shift.capacity = this.normalizeCapacity(dto.capacity);

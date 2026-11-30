@@ -1,3 +1,4 @@
+import { PlaceCardComponent } from '../shared/place-select/place-card.component';
 import { DatePipe, NgClass } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { finalize } from 'rxjs';
@@ -17,7 +18,11 @@ import {
   VolunteerMissionsApiService,
   VolunteerTeamsApiService,
 } from '../services/api.services';
-import { ALLEGRIA_2027_EVENT_DATES } from '../shared/event-date-selector/event-date.config';
+import { buildEventDateOptions } from '../shared/event-date-selector/event-date.utils';
+import {
+  ALLEGRIA_2027_EVENT_DATES,
+  EventDateConfig,
+} from '../shared/event-date-selector/event-date.config';
 import {
   EVENT_DATE_VALUE_PROVIDER,
   EventDateSelectorComponent,
@@ -53,10 +58,16 @@ const TEAM_SHIFT_STATUSES: ReadonlyArray<{
   { key: VolunteerShiftStatus.NOT_DONE, label: 'Non réalisé' },
 ];
 
+/** Aujourd'hui s'il tombe dans la fenêtre préparation → rangement, sinon le premier jour du rassemblement. */
+export function defaultJourJDate(today: string, config: EventDateConfig): string {
+  const days = buildEventDateOptions(config).map((o) => o.value);
+  return days.includes(today) ? today : config.startDate;
+}
+
 @Component({
   selector: 'app-jour-j',
   standalone: true,
-  imports: [...SHARED_IMPORTS, DatePipe, NgClass, EventDateSelectorComponent],
+  imports: [...SHARED_IMPORTS, PlaceCardComponent, DatePipe, NgClass, EventDateSelectorComponent],
   templateUrl: './jour-j.html',
   styleUrl: './jour-j.scss',
 })
@@ -70,10 +81,25 @@ export class JourJ implements OnInit, OnDestroy {
 
   // ─── Filtres ──────────────────────────────────────────────────────────────
   readonly eventDateConfig = ALLEGRIA_2027_EVENT_DATES;
-  readonly selectedDate = signal(this.dateProvider.todayIsoDate());
+  readonly selectedDate = signal(
+    defaultJourJDate(this.dateProvider.todayIsoDate(), ALLEGRIA_2027_EVENT_DATES),
+  );
+  /** Renseigné quand « aujourd'hui » est hors événement et qu'on affiche le 1er jour à la place. */
+  readonly outsideEventToday = signal<string | null>(
+    this.selectedDate() === this.dateProvider.todayIsoDate()
+      ? null
+      : this.dateProvider.todayIsoDate(),
+  );
   readonly selectedTeamId = signal<number | null>(null);
   readonly refreshInterval = signal(0);
   readonly activeTab = signal<Tab>('missions');
+  /** Lieux dont la carte est dépliée dans l'onglet Lieux (repliée par défaut : tableau de pilotage compact). */
+  readonly openPlaces = signal<ReadonlySet<number>>(new Set());
+  togglePlace(id: number): void {
+    const next = new Set(this.openPlaces());
+    if (!next.delete(id)) next.add(id);
+    this.openPlaces.set(next);
+  }
 
   // ─── Autorisations ────────────────────────────────────────────────────────
   readonly canWrite = computed(() =>
@@ -155,6 +181,7 @@ export class JourJ implements OnInit, OnDestroy {
 
   setDate(value: string): void {
     this.selectedDate.set(value);
+    this.outsideEventToday.set(null);
     this.refreshAll();
   }
 
@@ -289,7 +316,33 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getGlobalSummary(this.selectedDate(), this.selectedTeamId())
       .pipe(finalize(() => this.loadingGlobal.set(false)))
-      .subscribe({ next: (d) => this.global.set(d), error: () => undefined });
+      .subscribe({
+        next: (d) => {
+          this.global.set(d);
+          this.markLoaded('global');
+        },
+        error: () => this.markFailed('global'),
+      });
+  }
+
+  /** Sections dont le chargement a échoué : affichées (jamais d'onglet vide sans explication). */
+  readonly failedParts = signal<ReadonlySet<string>>(new Set());
+  readonly partLabels: Record<string, string> = {
+    global: 'compteurs',
+    teams: 'équipes',
+    locations: 'lieux',
+    who: 'qui fait quoi',
+    todo: 'missions et créneaux',
+  };
+  failedLabels(): string {
+    return [...this.failedParts()].map((p) => this.partLabels[p] ?? p).join(', ');
+  }
+  private markFailed(part: string): void {
+    this.failedParts.set(new Set(this.failedParts()).add(part));
+  }
+  private markLoaded(part: string): void {
+    const next = new Set(this.failedParts());
+    if (next.delete(part)) this.failedParts.set(next);
   }
 
   private loadTeams(): void {
@@ -297,7 +350,13 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getTeamsSummary(this.selectedDate(), this.selectedTeamId())
       .pipe(finalize(() => this.loadingTeams.set(false)))
-      .subscribe({ next: (d) => this.teamsSummary.set(d), error: () => undefined });
+      .subscribe({
+        next: (d) => {
+          this.teamsSummary.set(d);
+          this.markLoaded('teams');
+        },
+        error: () => this.markFailed('teams'),
+      });
   }
 
   private loadLocations(): void {
@@ -305,7 +364,13 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getLocationsSummary(this.selectedDate(), this.selectedTeamId())
       .pipe(finalize(() => this.loadingLocations.set(false)))
-      .subscribe({ next: (d) => this.locations.set(d), error: () => undefined });
+      .subscribe({
+        next: (d) => {
+          this.locations.set(d);
+          this.markLoaded('locations');
+        },
+        error: () => this.markFailed('locations'),
+      });
   }
 
   private loadWho(): void {
@@ -319,7 +384,13 @@ export class JourJ implements OnInit, OnDestroy {
         limit: 20,
       })
       .pipe(finalize(() => this.loadingWho.set(false)))
-      .subscribe({ next: (d) => this.whoResult.set(d), error: () => undefined });
+      .subscribe({
+        next: (d) => {
+          this.whoResult.set(d);
+          this.markLoaded('who');
+        },
+        error: () => this.markFailed('who'),
+      });
   }
 
   private loadTodo(): void {
@@ -327,7 +398,13 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getTodoList(this.selectedDate(), this.selectedTeamId())
       .pipe(finalize(() => this.loadingTodo.set(false)))
-      .subscribe({ next: (d) => this.todoList.set(d), error: () => undefined });
+      .subscribe({
+        next: (d) => {
+          this.todoList.set(d);
+          this.markLoaded('todo');
+        },
+        error: () => this.markFailed('todo'),
+      });
   }
 
   private downloadBlob(blob: Blob, format: 'xlsx' | 'print' | 'pdf'): void {

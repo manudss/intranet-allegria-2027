@@ -1,3 +1,4 @@
+import { PlacesService } from '../places/places.service';
 import { ProgramMissionTimingService, ShiftTimingDiff } from './program-mission-timing.service';
 import { createHash } from 'node:crypto';
 import {
@@ -46,6 +47,7 @@ import {
   SetSequenceGroupsDto,
   UpdateSequenceDto,
   UpdateTaskDto,
+  SequencePlacePreview,
 } from './program.types';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -88,6 +90,8 @@ function toData(sequence: ProgramSequence): ProgramSequenceData {
 function toView(sequence: ProgramSequence): ProgramSequenceView {
   return {
     ...toData(sequence),
+    placeId: sequence.placeId ?? null,
+    roomId: sequence.roomId ?? null,
     visibility: sequence.visibility ?? ProgramSequenceVisibility.INTERNAL,
     volunteerTeamName: sequence.volunteerTeam?.name ?? null,
     missionIds: sequence.missionIds ?? [],
@@ -131,6 +135,7 @@ export class ProgramService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly recalc: ProgramRecalcService,
     @Optional() private readonly missionTiming?: ProgramMissionTimingService,
+    @Optional() private readonly places?: PlacesService,
   ) {}
 
   private async timingVersion(manager: EntityManager, chain: ProgramSequenceData[]) {
@@ -299,6 +304,16 @@ export class ProgramService {
           frozenAt: null,
         }),
       );
+      // La nouvelle séquence reste dans la même ligne de lieu : elle en reprend le rattachement.
+      const lane = await manager.findOne(ProgramSequence, {
+        where: { eventDate: created.eventDate, location: created.location },
+        order: { id: 'ASC' },
+      });
+      if (lane && lane.id !== created.id && lane.placeId != null) {
+        created.placeId = lane.placeId;
+        created.roomId = lane.roomId;
+        await manager.update(ProgramSequence, created.id, { placeId: lane.placeId, roomId: lane.roomId });
+      }
       if (followingSequenceId !== null) {
         await manager.update(ProgramSequence, followingSequenceId, {
           previousSequenceId: created.id,
@@ -495,7 +510,16 @@ export class ProgramService {
     this.assertDate(dto.eventDate);
     this.assertDuration(dto.durationMinutes);
     this.assertTitle(dto.title);
-    const location = dto.location?.trim();
+    let placeId: number | null = null;
+    let roomId: number | null = null;
+    let location = dto.location?.trim();
+    if (dto.placeId != null || dto.roomId != null) {
+      if (!this.places) throw new BadRequestException('Référentiel des lieux indisponible');
+      const r = await this.places.resolveLocation(dto.placeId, dto.roomId);
+      placeId = r.placeId;
+      roomId = r.roomId;
+      location = r.text ?? undefined;
+    }
     if (!location || location.length > MAX_LOCATION_LENGTH) {
       throw new BadRequestException(`Le lieu est obligatoire (${MAX_LOCATION_LENGTH} car. max).`);
     }
@@ -529,6 +553,8 @@ export class ProgramService {
         manager.create(ProgramSequence, {
           eventDate: dto.eventDate,
           location,
+          placeId,
+          roomId,
           title: dto.title.trim(),
           startTime: dto.startTime,
           durationMinutes: dto.durationMinutes,
@@ -573,14 +599,28 @@ export class ProgramService {
     user: ProgramRequestUser,
     sequenceId: number,
     dto: UpdateSequenceDto,
-  ): Promise<ProgramSequenceView> {
+  ): Promise<ProgramSequenceView | SequencePlacePreview> {
     const patch = this.validateMetadata(dto);
     if (dto.title !== undefined) {
       this.assertTitle(dto.title);
       patch.title = dto.title.trim();
     }
-    if (!Object.keys(patch).length) {
+    const hasPlace = dto.placeId !== undefined;
+    if (!Object.keys(patch).length && !hasPlace) {
       throw new BadRequestException('Aucune modification à appliquer.');
+    }
+    if (dto.dryRun !== undefined && typeof dto.dryRun !== 'boolean') {
+      throw new BadRequestException('dryRun invalide : booléen attendu.');
+    }
+    if (dto.dryRun === true && (!hasPlace || Object.keys(patch).length)) {
+      throw new BadRequestException('dryRun s’utilise seul, avec placeId.');
+    }
+    if (hasPlace) {
+      const isId = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v > 0;
+      if (dto.placeId !== null && !isId(dto.placeId)) throw new BadRequestException('placeId invalide : entier positif ou null attendu.');
+      if (dto.roomId !== undefined && dto.roomId !== null && !isId(dto.roomId)) throw new BadRequestException('roomId invalide : entier positif ou null attendu.');
+      if (dto.placeId === null && dto.roomId != null) throw new BadRequestException('Une salle exige un lieu.');
+      if (dto.placeId !== null && !this.places) throw new BadRequestException('Référentiel des lieux indisponible');
     }
 
     return this.dataSource.transaction(async (manager) => {
@@ -588,6 +628,69 @@ export class ProgramService {
       const sequence = await this.loadSequence(manager, sequenceId);
       if (dto.missionIds)
         await this.missionTiming?.assertMembership(manager, sequenceId, dto.missionIds);
+      const moved: string[] = [];
+      if (hasPlace) {
+        if (dto.placeId === null) {
+          if (dto.dryRun === true) return { dryRun: true, move: false, from: sequence.location, to: sequence.location };
+          patch.placeId = null;
+          patch.roomId = null;
+        } else {
+          const placeId = dto.placeId as number;
+          const roomId =
+            dto.roomId !== undefined ? dto.roomId : sequence.placeId === placeId ? sequence.roomId : null;
+          const r = await this.places!.resolveLocation(placeId, roomId);
+          if (r.placeId == null || !r.text) throw new BadRequestException('Lieu introuvable.');
+          patch.placeId = r.placeId;
+          patch.roomId = r.roomId;
+          // Identité exacte : la ligne est déjà celle du lieu/salle demandés seulement si son libellé est EXACTEMENT celui que le référentiel produit
+          // pour (lieu, salle). Aucun découpage du libellé, aucun préfixe, aucun rapprochement de casse/espaces. Sinon : déplacement (ou refus).
+          const sameLane = sequence.location === r.text;
+          if (sameLane && dto.dryRun === true) {
+            return { dryRun: true, move: false, from: sequence.location, to: r.text };
+          }
+          if (!sameLane) {
+            if (sequence.status === ProgramSequenceStatus.FROZEN) {
+              throw new ConflictException('Une séquence figée ne peut pas changer de ligne : défigez-la.');
+            }
+            if (sequence.anchorSequenceId !== null) {
+              throw new ConflictException('Cette séquence est une branche parallèle ancrée à une autre : son lieu se change depuis l’agenda, pas ici.');
+            }
+            const children = await manager.find(ProgramSequence, { where: { anchorSequenceId: sequenceId } });
+            if (children.length) {
+              throw new ConflictException('Des branches parallèles sont rattachées à cette séquence : retirez-les d’abord.');
+            }
+            if (this.missionTiming) {
+              const bound = await manager.query('SELECT shift_id FROM program_shift_bindings WHERE sequence_id=$1 LIMIT 1', [sequenceId]);
+              if (bound.length) {
+                throw new ConflictException('Des horaires bénévoles sont pilotés par cette séquence : retirez leur pilotage avant de la déplacer.');
+              }
+            }
+            const oldLane = await manager.find(ProgramSequence, { where: { eventDate: sequence.eventDate, location: sequence.location } });
+            const oldNext = oldLane.find((s) => s.previousSequenceId === sequenceId);
+            const targetAll = await manager.find(ProgramSequence, { where: { eventDate: sequence.eventDate, location: r.text } });
+            const chain = targetAll.filter((s) => s.anchorSequenceId === null);
+            const ends = chain.filter((s) => !chain.some((o) => o.previousSequenceId === s.id));
+            if (chain.length && ends.length !== 1) {
+              throw new ConflictException('La chaîne de la ligne « ' + r.text + ' » est incohérente (fin de ligne non unique) : corrigez-la depuis l’agenda.');
+            }
+            const tail = ends[0] ?? null;
+            if (tail && timeToMinutes(sequence.startTime) < timeToMinutes(tail.endTime)) {
+              throw new ConflictException(
+                'La ligne « ' + r.text + ' » se termine à ' + tail.endTime + ' ce jour-là, après le début de cette séquence (' + sequence.startTime + ') : décalez-la ou utilisez « Insérer après ».',
+              );
+            }
+            if (dto.dryRun === true) {
+              return { dryRun: true, move: true, from: sequence.location, to: r.text };
+            }
+            if (oldNext) {
+              await manager.update(ProgramSequence, oldNext.id, { previousSequenceId: sequence.previousSequenceId });
+            }
+            patch.location = r.text;
+            patch.previousSequenceId = tail ? tail.id : null;
+            moved.push('ligne « ' + sequence.location + ' » → « ' + r.text + ' »');
+          }
+        }
+      }
       const before: Record<string, unknown> = {};
       for (const key of Object.keys(patch)) {
         before[key] = (sequence as unknown as Record<string, unknown>)[key];
@@ -601,7 +704,7 @@ export class ProgramService {
         affectedSequenceIds: [sequenceId],
         before,
         after: { ...patch },
-        comment: `Modification de « ${sequence.title} » : ${Object.keys(patch).join(', ')}.`,
+        comment: `Modification de « ${sequence.title} » : ${Object.keys(patch).join(', ')}${moved.length ? ' (' + moved.join(' ; ') + ')' : ''}.`,
       });
 
       const refreshed = await manager.findOneOrFail(ProgramSequence, {
@@ -942,6 +1045,8 @@ export class ProgramService {
         manager.create(ProgramSequence, {
           eventDate: source.eventDate,
           location: source.location,
+          placeId: source.placeId ?? null,
+          roomId: source.roomId ?? null,
           title,
           startTime: source.startTime,
           durationMinutes: source.durationMinutes,
@@ -1278,11 +1383,11 @@ export class ProgramService {
     return patch;
   }
 
-  /** Valide une piste fournie ; renvoie la valeur par défaut (temps commun) si absente. */
+  /** Valide une branche fournie ; renvoie la valeur par défaut (temps commun) si absente. */
   private assertTrack(track: ProgramSequenceTrack | undefined): ProgramSequenceTrack {
     if (track === undefined || track === null) return ProgramSequenceTrack.COMMON;
     if (!Object.values(ProgramSequenceTrack).includes(track)) {
-      throw new BadRequestException('Piste invalide : TA, ES ou COMMON attendu.');
+      throw new BadRequestException('Branche invalide : TA, ES ou COMMON attendu.');
     }
     return track;
   }

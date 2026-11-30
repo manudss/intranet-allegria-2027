@@ -297,7 +297,7 @@ describe('ProgramService', () => {
     await expect(service.updateSequence(USER, 2, {})).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('gère la piste : création TA, temps commun par défaut, édition, rejet des valeurs invalides', async () => {
+  it('gère la branche : création TA, temps commun par défaut, édition, rejet des valeurs invalides', async () => {
     const { service } = createFakeDataSource();
     const ta = await service.createSequence(USER, {
       eventDate: '2027-11-01',

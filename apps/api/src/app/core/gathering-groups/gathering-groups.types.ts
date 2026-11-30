@@ -72,6 +72,21 @@ export class CreateGroupDto {
   @MaxLength(180)
   location?: string | null;
 
+  @ApiPropertyOptional({ example: 4, nullable: true, description: 'Lieu du référentiel.' })
+  @IsOptional()
+  @IsInt()
+  placeId?: number | null;
+
+  @ApiPropertyOptional({ example: 2, nullable: true, description: 'Salle du lieu (facultative).' })
+  @IsOptional()
+  @IsInt()
+  roomId?: number | null;
+
+  @ApiPropertyOptional({ description: "Avec placeId : confirme le remplacement d'un texte de lieu existant différent (sinon 409 LOCATION_REPLACE qui nomme l'ancien texte)." })
+  @IsOptional()
+  @IsBoolean()
+  confirmReplaceLocation?: boolean;
+
   @ApiPropertyOptional({ example: 3, nullable: true, description: "Groupe d'hébergement lié." })
   @IsOptional()
   @IsInt()

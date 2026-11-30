@@ -112,7 +112,7 @@ export class TeamsPage implements OnInit {
     },
     {
       key: 'track',
-      label: 'Piste',
+      label: 'Branche',
       type: 'list',
       value: (x) => TRACK_LABELS[x.track],
       presentation: {
@@ -271,7 +271,7 @@ export class TeamsPage implements OnInit {
     this.api.getParticipants(x.id).subscribe((v) => this.members.set(v));
     this.refreshBenevoles(x.id);
   }
-  /** Ajoute l'équipe ouverte au groupe de rassemblement choisi (contrôles serveur : piste, capacité). */
+  /** Ajoute l'équipe ouverte au groupe de rassemblement choisi (contrôles serveur : branche, capacité). */
   addToGroup() {
     const groupId = this.addGroupId();
     const team = this.selected();

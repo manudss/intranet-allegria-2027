@@ -1,3 +1,5 @@
+import { BranchLogosComponent } from '../../shared/branch-logos.component';
+import { PlaceSelectComponent } from '../../shared/place-select/place-select.component';
 import { GatheringGroupsApiService } from '../gathering-groups/gathering-groups.api';
 import {
   CATEGORY_LABELS,
@@ -115,6 +117,8 @@ const EMPTY_DRAFT = (): ProgramSequenceDraft => ({
 
 interface CreateDraft {
   location: string;
+  placeId: number | null;
+  roomId: number | null;
   title: string;
   startTime: string;
   durationMinutes: number;
@@ -140,7 +144,7 @@ interface BlockView {
   searchState: 'none' | 'hit' | 'dim';
 }
 
-/** Une ligne de la vue « Par piste » : temps commun pleine largeur, ou paire TA / ES côte à côte. */
+/** Une ligne de la vue « Par branche » : temps commun pleine largeur, ou paire TA / ES côte à côte. */
 interface TrackRow {
   key: string;
   common: ProgramSequence | null;
@@ -164,8 +168,9 @@ interface OverviewDay {
 @Component({
   selector: 'app-programme',
   standalone: true,
-  imports: [
+  imports: [BranchLogosComponent, 
     EventQuickEditorComponent,
+    PlaceSelectComponent,
     ShiftChangesComponent,
     ...SHARED_IMPORTS,
     RouterLink,
@@ -220,7 +225,7 @@ export class ProgrammePage {
   /**
    * Lanes de la vue « Par groupe » : une lane par groupe de rassemblement des répartitions liées
    * aux créneaux du jour (un créneau lié à une répartition apparaît dans la lane de chacun de ses
-   * groupes), puis les créneaux sans groupe. Le filtre de piste s'applique comme dans les autres
+   * groupes), puis les créneaux sans groupe. Le filtre de branche s'applique comme dans les autres
    * vues ; la recherche surligne et estompe sans retirer les créneaux.
    */
   readonly groupLanes = computed(() => {
@@ -268,7 +273,7 @@ export class ProgrammePage {
     this.trackFilter.set(value);
   }
 
-  /** Filtre d'affichage par piste (n'altère ni les chaînes ni les données). */
+  /** Filtre d'affichage par branche (n'altère ni les chaînes ni les données). */
   private matchesTrack(sequence: ProgramSequence): boolean {
     const filter = this.trackFilter();
     return filter === 'ALL' || (sequence.track ?? ProgramSequenceTrack.COMMON) === filter;
@@ -661,7 +666,7 @@ export class ProgrammePage {
   readonly dragState = signal<DragState | null>(null);
   readonly resizeDragState = signal<ResizeDragState | null>(null);
 
-  /** Chiffres du jour affiché (tous lieux, filtre piste appliqué), réduits à des pastilles. */
+  /** Chiffres du jour affiché (tous lieux, filtre branche appliqué), réduits à des pastilles. */
   readonly dayStats = computed(() => {
     const sequences = this.daySequences().filter((s) => this.matchesTrack(s));
     const frozenCount = sequences.filter(
@@ -714,7 +719,7 @@ export class ProgrammePage {
   readonly overviewLoading = signal(false);
 
   /**
-   * Lignes de la vue « Par piste » : les temps communs sur toute la largeur, les créneaux TA et ES
+   * Lignes de la vue « Par branche » : les temps communs sur toute la largeur, les créneaux TA et ES
    * en deux colonnes, appariés quand ils partagent exactement le même horaire. Affichage seul.
    */
   readonly trackRows = computed<TrackRow[]>(() => {
@@ -765,7 +770,7 @@ export class ProgrammePage {
     return rows.sort((a, b) => firstTime(a).localeCompare(firstTime(b)));
   });
 
-  /** Vue d'ensemble filtrée par piste : lieux vidés par le filtre masqués. */
+  /** Vue d'ensemble filtrée par branche : lieux vidés par le filtre masqués. */
   readonly filteredOverview = computed<OverviewDay[]>(() =>
     this.overview().map((day) => ({
       ...day,
@@ -793,6 +798,8 @@ export class ProgrammePage {
   readonly closeGap = signal(false);
   readonly createDraft = signal<CreateDraft>({
     location: '',
+    placeId: null,
+    roomId: null,
     title: '',
     startTime: '09:00',
     durationMinutes: 30,
@@ -1093,6 +1100,8 @@ export class ProgrammePage {
     const startTime = this.chain().length ? this.chain()[0].startTime : '09:00';
     this.createDraft.set({
       location: this.chain().length ? '' : this.location(),
+      placeId: null,
+      roomId: null,
       title: '',
       startTime,
       durationMinutes: 30,
@@ -1112,7 +1121,9 @@ export class ProgrammePage {
     this.api
       .createSequence({
         eventDate: this.eventDate(),
-        location: draft.location.trim(),
+        location: draft.placeId ? undefined : draft.location.trim(),
+        placeId: draft.placeId,
+        roomId: draft.roomId,
         title: draft.title,
         startTime: draft.startTime,
         durationMinutes: draft.durationMinutes,

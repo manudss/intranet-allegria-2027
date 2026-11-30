@@ -49,6 +49,28 @@ describe('EventDateSelectorComponent', () => {
     expect(fixture.componentInstance.validate()).toBeNull();
   });
 
+  it('affiche une valeur liée via [value] sans formulaire (pas de faux « obligatoire »)', async () => {
+    await TestBed.configureTestingModule({
+      imports: [EventDateSelectorComponent],
+      providers: [
+        { provide: EVENT_DATE_VALUE_PROVIDER, useValue: { todayIsoDate: () => '2027-10-01' } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(EventDateSelectorComponent);
+    fixture.componentRef.setInput('config', ALLEGRIA_2027_EVENT_DATES);
+    fixture.componentRef.setInput('required', true);
+    fixture.componentRef.setInput('value', '2027-11-01');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
+    expect(select.value).toBe('2027-11-01');
+    expect(fixture.componentInstance.validate()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Ce champ est obligatoire');
+  });
+
   it('repositionne une date sous la borne minimale sur la borne min', async () => {
     await TestBed.configureTestingModule({
       imports: [EventDateSelectorComponent],
@@ -94,7 +116,8 @@ describe('EventDateSelectorComponent', () => {
     const fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
 
-    const selector = fixture.debugElement.children[0].componentInstance as EventDateSelectorComponent;
+    const selector = fixture.debugElement.children[0]
+      .componentInstance as EventDateSelectorComponent;
     selector.writeValue('__other_date__');
     fixture.detectChanges();
     selector.writeValue('2027-11-10');

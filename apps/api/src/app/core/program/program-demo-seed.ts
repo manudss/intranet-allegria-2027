@@ -37,7 +37,7 @@ export const MAIN_LOCATION = 'Grande salle';
 /** Un lieu parallèle : ses séquences suivent les créneaux (`slot`) de la chaîne principale du jour. */
 export interface ProgramSeedBranch {
   location: string;
-  /** Piste portée par les séquences de la branche. */
+  /** Branche portée par les séquences de la branche. */
   track: 'TA' | 'ES';
   items: {
     slot: number;
@@ -204,12 +204,23 @@ export const PROGRAM_SEED_DAYS: ProgramSeedDay[] = [
 export async function insertProgramDemoDay(
   manager: EntityManager,
   day: ProgramSeedDay,
-  options: { teamIds: number[]; coordinatorId: number | null; teamCursor?: { value: number } },
+  options: {
+    teamIds: number[];
+    coordinatorId: number | null;
+    teamCursor?: { value: number };
+    /** Résout un texte de lieu du seed vers le référentiel ; sans lui, seul le texte libre est posé. */
+    resolvePlace?: (ref: string) => { placeId: number; roomId: number | null } | null;
+  },
 ): Promise<number> {
   const repository = manager.getRepository(ProgramSequence);
   const cursor = options.teamCursor ?? { value: 0 };
   const nextTeamId = () =>
     options.teamIds.length ? options.teamIds[cursor.value++ % options.teamIds.length] : null;
+  // Le texte reste la clé de la chaîne du jour (inchangé) ; le lien structuré s'y ajoute quand le lieu existe.
+  const placeLink = (ref: string) => {
+    const hit = options.resolvePlace?.(ref) ?? null;
+    return hit ? { placeId: hit.placeId, roomId: hit.roomId } : {};
+  };
   let count = 0;
 
   const saved: ProgramSequence[] = [];
@@ -223,6 +234,7 @@ export async function insertProgramDemoDay(
         repository.create({
           eventDate: day.eventDate,
           location: MAIN_LOCATION,
+          ...placeLink(MAIN_LOCATION),
           track: ProgramSequenceTrack.COMMON,
           title: item.title,
           startTime: item.startTime,
@@ -251,6 +263,7 @@ export async function insertProgramDemoDay(
         repository.create({
           eventDate: day.eventDate,
           location: branch.location,
+          ...placeLink(branch.location),
           track: branch.track === 'TA' ? ProgramSequenceTrack.TA : ProgramSequenceTrack.ES,
           title: entry.title,
           startTime: slot.startTime,

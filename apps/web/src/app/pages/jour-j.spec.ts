@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../core/auth.service';
 import {
@@ -15,7 +15,8 @@ import {
   VolunteerMissionsApiService,
   VolunteerTeamsApiService,
 } from '../services/api.services';
-import { JourJ } from './jour-j';
+import { JourJ, defaultJourJDate } from './jour-j';
+import { ALLEGRIA_2027_EVENT_DATES } from '../shared/event-date-selector/event-date.config';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -107,6 +108,75 @@ describe('JourJ', () => {
     expect(dashApiMock.getGlobalSummary).toHaveBeenCalled();
     expect(component.global()?.missionCount).toBe(5);
     expect(component.global()?.shiftCount).toBe(12);
+  });
+
+  it("signale à l'écran le repli sur le 1er jour quand aujourd'hui est hors événement, puis l'efface au choix d'une date", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 30, 12));
+    const { fixture, component } = await setup();
+    vi.useRealTimers();
+    const today = component.outsideEventToday();
+    expect(today).not.toBeNull();
+    expect(component.selectedDate()).toBe(ALLEGRIA_2027_EVENT_DATES.startDate);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="outside-event-notice"]'),
+    ).not.toBeNull();
+    component.setDate('2027-11-01');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="outside-event-notice"]')).toBeNull();
+  });
+
+  it("onglet Lieux : 'Voir le lieu' seulement si le groupe est rattaché sans ambiguïté, carte repliée par défaut", async () => {
+    const rows = [
+      {
+        location: 'Gymnase (exemple)',
+        placeId: 7,
+        shiftsInProgress: 0,
+        shiftsUpcoming: 1,
+        assignedVolunteers: 2,
+        alerts: [],
+      },
+      {
+        location: 'Cour (exemple)',
+        placeId: null,
+        shiftsInProgress: 0,
+        shiftsUpcoming: 1,
+        assignedVolunteers: 1,
+        alerts: [],
+      },
+    ];
+    const { fixture, component } = await setup({ getLocationsSummary: vi.fn(() => of(rows)) });
+    component.setTab('locations');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('.link-btn').length).toBe(1);
+    expect(el.querySelector('app-place-card')).toBeNull();
+    component.togglePlace(7);
+    expect(component.openPlaces().has(7)).toBe(true);
+    component.togglePlace(7);
+    expect(component.openPlaces().has(7)).toBe(false);
+  });
+
+  it("échec de chargement (todo/équipes) : message visible + Réessayer, jamais un onglet vide muet ; le succès l'efface", async () => {
+    let fail = true;
+    const { fixture, component, dashApiMock } = await setup({
+      getTodoList: vi.fn(() => (fail ? throwError(() => new Error('500')) : of(emptyTodo))),
+      getTeamsSummary: vi.fn(() => (fail ? throwError(() => new Error('500')) : of([]))),
+    });
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.failedParts().has('todo')).toBe(true);
+    expect(el.querySelector('.load-error')?.textContent).toContain('missions et créneaux');
+    expect(el.querySelector('.load-error')?.textContent).toContain('équipes');
+    fail = false;
+    (el.querySelector('.load-error button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(dashApiMock.getTodoList.mock.calls.length).toBeGreaterThan(1);
+    expect(component.failedParts().size).toBe(0);
+    expect(el.querySelector('.load-error')).toBeNull();
   });
 
   it('affiche le titre de la page', async () => {
@@ -240,5 +310,15 @@ describe('JourJ', () => {
     // déclenchement de loadWho via l'onglet
     component.setTab('who');
     expect(component.whoTotalPages()).toBe(3);
+  });
+});
+
+describe('defaultJourJDate', () => {
+  it("garde aujourd'hui dans la fenêtre préparation → rangement, sinon le 1er jour", () => {
+    expect(defaultJourJDate('2027-11-01', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-11-01');
+    expect(defaultJourJDate('2027-10-29', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-10-29');
+    expect(defaultJourJDate('2027-11-05', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-11-05');
+    expect(defaultJourJDate('2026-11-30', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-10-31');
+    expect(defaultJourJDate('2027-11-06', ALLEGRIA_2027_EVENT_DATES)).toBe('2027-10-31');
   });
 });

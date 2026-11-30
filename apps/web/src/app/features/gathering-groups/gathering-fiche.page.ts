@@ -1,3 +1,6 @@
+import { BranchLogosComponent } from '../../shared/branch-logos.component';
+import { PlaceCardComponent } from '../../shared/place-select/place-card.component';
+import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -37,7 +40,7 @@ type Notice = { kind: 'error' | 'info'; text: string };
 @Component({
   selector: 'app-gathering-fiche',
   standalone: true,
-  imports: [...SHARED_IMPORTS, SelectFieldComponent, PersonPickerComponent, RouterLink, TuiIcon, TuiAvatar, TuiAutoColorPipe],
+  imports: [BranchLogosComponent, ...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, SelectFieldComponent, PersonPickerComponent, RouterLink, TuiIcon, TuiAvatar, TuiAutoColorPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gathering-fiche.page.html',
   styleUrl: './gathering-fiche.page.scss',
@@ -75,6 +78,7 @@ export class GatheringFichePage implements OnInit, OnDestroy {
   protected readonly editCategory = signal<GatheringCategory | null>('MIXTE');
   protected readonly editCapacity = signal('');
   protected readonly editLocation = signal('');
+  protected readonly editPlace = signal<PlaceSelection>({ placeId: null, roomId: null });
   protected readonly editNotes = signal('');
 
   // Équipes bénévoles opérationnelles
@@ -93,7 +97,7 @@ export class GatheringFichePage implements OnInit, OnDestroy {
       { key: 'o', kind: 'OVERFLOW', label: 'dépassement de capacité', severe: true, text: (a) => a.message },
       { key: 'f', kind: 'FULL', label: 'groupe complet', severe: false, text: (a) => a.message },
       { key: 'a', kind: 'ALMOST_FULL', label: 'groupe presque complet', severe: false, text: (a) => a.message },
-      { key: 't', kind: 'TEAM_WITHOUT_TRACK', label: 'équipe(s) sans piste (TA ou ES)', severe: false, text: (a) => a.teamName },
+      { key: 't', kind: 'TEAM_WITHOUT_TRACK', label: 'équipe(s) sans branche (TA ou ES)', severe: false, text: (a) => a.teamName },
       {
         key: 's',
         kind: 'SEQUENCE_OVERLAP',
@@ -144,7 +148,7 @@ export class GatheringFichePage implements OnInit, OnDestroy {
   );
   protected readonly personLabel = personLabel;
 
-  /** Logos officiels des pistes (TA, ES) et logo MEJ pour la piste commune. */
+  /** Logos officiels des branches (TA, ES) et logo MEJ pour la branche commune. */
   protected readonly trackLogos: Record<string, string> = {
     TA: '/assets/branches/ta.jpg',
     ES: '/assets/branches/es.jpg',
@@ -256,6 +260,7 @@ export class GatheringFichePage implements OnInit, OnDestroy {
     this.editCategory.set(f.category);
     this.editCapacity.set(f.capacity == null ? '' : String(f.capacity));
     this.editLocation.set(f.location ?? '');
+    this.editPlace.set({ placeId: f.placeId ?? null, roomId: f.roomId ?? null });
     this.editNotes.set(f.notes ?? '');
     this.editing.set(true);
   }
@@ -269,26 +274,47 @@ export class GatheringFichePage implements OnInit, OnDestroy {
       return;
     }
     this.busy.set(true);
-    this.api
-      .updateGroup(this.groupId(), {
+    const send = (confirm: boolean) =>
+      this.api.updateGroup(this.groupId(), {
         name: this.editName().trim(),
         category: this.editCategory() ?? 'MIXTE',
         capacityPersons: capacity,
         location: this.editLocation().trim() || null,
+        placeId: this.editPlace().placeId,
+        roomId: this.editPlace().roomId,
         notes: this.editNotes().trim() || null,
-      })
-      .subscribe({
-        next: () => {
-          this.busy.set(false);
-          this.editing.set(false);
-          this.showNotice({ kind: 'info', text: 'Fiche mise à jour.' });
-          this.reload();
-        },
-        error: (err) => {
-          this.busy.set(false);
-          this.showNotice({ kind: 'error', text: this.readError(err, 'Enregistrement impossible.') });
-        },
+        ...(confirm ? { confirmReplaceLocation: true } : {}),
       });
+    const done = () => {
+      this.busy.set(false);
+      this.editing.set(false);
+      this.showNotice({ kind: 'info', text: 'Fiche mise à jour.' });
+      this.reload();
+    };
+    send(false).subscribe({
+      next: done,
+      error: (err) => {
+        const body = err?.error as { code?: string; from?: string; to?: string } | undefined;
+        if (err?.status === 409 && body?.code === 'LOCATION_REPLACE') {
+          // Jamais de remplacement silencieux du texte de lieu : on demande, puis on renvoie avec confirmation.
+          this.confirmDialog
+            .ask({ title: 'Remplacer le lieu ?', message: `Le texte actuel « ${body.from ?? ''} » sera remplacé par « ${body.to ?? ''} ».`, yes: 'Remplacer' })
+            .subscribe((ok) => {
+              if (!ok) return this.busy.set(false);
+              send(true).subscribe({
+                next: done,
+                error: (e2) => {
+                  this.busy.set(false);
+                  this.showNotice({ kind: 'error', text: this.readError(e2, 'Enregistrement impossible.') });
+                },
+              });
+            });
+          return;
+        }
+        this.busy.set(false);
+        this.showNotice({ kind: 'error', text: this.readError(err, 'Enregistrement impossible.') });
+      },
+    });
   }
 
   protected attachVolunteerTeam(): void {

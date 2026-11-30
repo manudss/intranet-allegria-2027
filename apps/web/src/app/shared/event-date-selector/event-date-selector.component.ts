@@ -12,6 +12,7 @@ import {
   model,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -180,6 +181,19 @@ export class EventDateSelectorComponent implements ControlValueAccessor, Validat
   private readonly uid = ++EventDateSelectorComponent.nextId;
 
   constructor() {
+    // Une valeur liée via [value] (sans formulaire) doit être affichée : sinon le
+    // sélecteur reste vide et « obligatoire » alors que la page a déjà chargé cette date.
+    effect(() => {
+      const bound = this.value();
+      untracked(() => {
+        const normalized = bound && bound.trim() ? bound : null;
+        if (normalized !== this.internalValue()) {
+          this.internalValue.set(normalized);
+          this.hydrateOnce.set(true);
+        }
+      });
+    });
+
     effect(() => {
       const validation = this.validateValue(this.internalValue());
       if (this.hydrateOnce()) {

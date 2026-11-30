@@ -111,6 +111,9 @@
         <dd>{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</dd>
         <dt>Lieu</dt>
         <dd>{{ selectedMission()?.location || '—' }}</dd>
+        @if (selectedMission()?.placeId) {
+          <dd class="place-full"><app-place-card [placeId]="selectedMission()?.placeId ?? null" /></dd>
+        }
         <dt>Optionnelle</dt>
         <dd>{{ selectedMission()?.isOptional ? 'Oui' : 'Non' }}</dd>
         <dt>Description</dt>
@@ -157,6 +160,7 @@
                   {{ shift.location || selectedMission()?.location || 'Sans lieu' }} · Capacité
                   {{ shift.capacity || '—' }}
                 </p>
+                @if (shift.placeId && shift.placeId !== selectedMission()?.placeId) { <app-place-card [placeId]="shift.placeId" /> }
                 <p>
                   Affectés actifs : {{ shift.activeAssignmentsCount ?? 0 }} · Confirmés :
                   {{ shift.confirmedAssignmentsCount ?? 0 }}
@@ -388,10 +392,13 @@
               [formField]="shiftForm.endAt"
               id="fin-2"
             />
+            <app-place-select [placeId]="shiftModel().placeId ?? null" [roomId]="shiftModel().roomId ?? null" (selectionChange)="setShiftPlace($event)" />
+            @if (!shiftModel().placeId) {
             <tui-textfield iconStart="@tui.map-pin">
-              <label for="lieu-2" tuiLabel>Lieu</label
+              <label for="lieu-2" tuiLabel>Lieu en texte libre (non rattaché)</label
               ><input tuiInput [formField]="$any(shiftForm.location)" id="lieu-2"/>
             </tui-textfield>
+            }
             <tui-textfield iconStart="@tui.users">
               <label for="capacite-2" tuiLabel>Capacité</label
               ><input tuiInput type="number" [formField]="shiftForm.capacity" id="capacite-2"/>
@@ -424,10 +431,13 @@
           <label for="titre-2" tuiLabel>Titre</label
           ><input tuiInput [formField]="missionForm.title" id="titre-2"/>
         </tui-textfield>
+        <app-place-select [placeId]="missionModel().placeId ?? null" [roomId]="missionModel().roomId ?? null" (selectionChange)="setMissionPlace($event)" />
+        @if (!missionModel().placeId) {
         <tui-textfield iconStart="@tui.map-pin">
-          <label for="lieu-3" tuiLabel>Lieu</label
+          <label for="lieu-3" tuiLabel>Lieu en texte libre (non rattaché)</label
           ><input tuiInput [formField]="missionForm.location" id="lieu-3"/>
         </tui-textfield>
+        }
         <tui-textfield iconStart="@tui.users" tuiChevron [stringify]="stringifyTeam">
           <label for="equipe-operationnelle" tuiLabel>Équipe opérationnelle</label
           ><input

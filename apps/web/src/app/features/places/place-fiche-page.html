@@ -1,0 +1,236 @@
+<app-page-layout title="">
+  <a routerLink="/lieux" class="back">‹ Tous les lieux</a>
+  @if (loading()) {
+    <p class="hint">Chargement…</p>
+  } @else if (error()) {
+    <p class="hint" role="alert">{{ error() }}</p>
+  } @else if (fiche(); as f) {
+    <header class="fiche-head">
+      <span class="badge" aria-hidden="true" [style.background]="kindColor[f.kind]">{{ initials(f.name) }}</span>
+      <div class="fiche-title">
+        <h2>{{ f.name }}</h2>
+        <div class="tags">
+          <span class="tag kind" [style.background]="kindColor[f.kind]">{{ kindLabel[f.kind] }}</span>
+          <span class="track-logos" [attr.aria-label]="trackLabel[f.track]" role="img">
+            @for (logo of trackLogos[f.track]; track logo) {
+              <img class="track-logo" [src]="logo" [alt]="''" />
+            }
+          </span>
+          <span class="tag" [attr.data-on]="f.isActive">{{ f.isActive ? 'Actif' : 'Désactivé' }}</span>
+        </div>
+      </div>
+      <button tuiButton type="button" appearance="outline" (click)="editing.set(!editing())">{{ editing() ? 'Fermer' : 'Modifier' }}</button>
+    </header>
+
+    @if (feedback(); as m) {
+      <p class="feedback" [class.err]="m.error" role="status">{{ m.text }}</p>
+    }
+
+    @if (editing()) {
+      <app-place-form [place]="f" [extra]="{ description: f.description, practicalInfo: f.practicalInfo }" (saved)="onSaved()" (cancelled)="editing.set(false)" />
+    } @else {
+      <tui-tabs [activeItemIndex]="tabIndex()" (activeItemIndexChange)="selectTab($event)">
+        @for (t of tabs(); track t.key) {
+          <button tuiTab type="button">{{ t.label }}</button>
+        }
+      </tui-tabs>
+
+      @switch (tab()) {
+        @case ('infos') {
+          <section class="panel infos" aria-label="Infos">
+            <div class="infos-text">
+              <h3>Adresse</h3>
+              @if (fullAddress()) {
+                <p>{{ fullAddress() }}</p>
+              } @else {
+                <p class="muted">Adresse non renseignée. Modifiez le lieu pour la saisir et le situer sur la carte.</p>
+              }
+              @if (f.responsible !== undefined) {
+                <h3>Responsable</h3>
+                <p>{{ f.responsible?.name ?? 'Responsable à nommer' }}</p>
+                @if (changingResp()) {
+                  <app-person-picker label="Choisir un responsable (bénévole)" source="volunteers" [filters]="false" (valueChange)="setResponsible($event); changingResp.set(false)" />
+                } @else {
+                  <button tuiButton size="s" appearance="outline" type="button" (click)="changingResp.set(true)">{{ f.responsible ? 'Changer de responsable' : 'Nommer un responsable' }}</button>
+                }
+              }
+              @if (f.description) {
+                <h3>Description</h3>
+                <p class="pre">{{ f.description }}</p>
+              }
+              <h3>Infos pratiques</h3>
+              <p class="pre">{{ f.practicalInfo || 'Aucune information renseignée.' }}</p>
+              @if (hiddenSome()) {
+                <p class="lock">Certaines relations (événements, créneaux, groupes, équipes) ne sont visibles qu'avec le droit correspondant.</p>
+              }
+            </div>
+            <div class="infos-map">
+              @if (f.latitude !== null) {
+                <app-places-map class="fiche-map" [places]="mapPlaces()" [selectedId]="f.id" />
+                <p class="map-actions">
+                  @if (itinerary(); as url) {
+                    <a [href]="url" target="_blank" rel="noopener">Itinéraire</a>
+                  }
+                  · <button type="button" class="linkish" (click)="copyAddress()">Copier l'adresse</button>
+                </p>
+              } @else {
+                <p class="muted">Pas encore de point sur la carte.</p>
+              }
+            </div>
+          </section>
+        }
+        @case ('events') {
+          <section class="panel" aria-label="Événements">
+            @for (d of eventDays(); track d.date) {
+              <h3 class="agenda-day">{{ at(d.date + 'T12:00:00') | date: 'EEEE d MMMM y' | titlecase }}</h3>
+              <ul class="agenda">
+                @for (e of d.events; track e.id) {
+                  <li class="agenda-row">
+                    <strong class="agenda-time">{{ e.startTime.slice(0, 5) }} – {{ e.endTime.slice(0, 5) }}</strong>
+                    <span class="track-logos" [attr.aria-label]="trackLabel[e.track]" role="img">
+                      @for (logo of trackLogos[e.track]; track logo) { <img class="track-logo" [src]="logo" alt="" /> }
+                    </span>
+                    <a class="rel-link" [routerLink]="['/programme/evenements', e.id]">{{ e.title }}</a>
+                    @if (e.room) { <span class="muted">· {{ e.room }}</span> }
+                    @if (e.status === 'FROZEN') { <span class="tag frozen">Figé</span> }
+                    @if (canEditEvents()) { <button tuiButton type="button" size="s" appearance="outline" (click)="detachEvent(e.id)">Détacher</button> }
+                  </li>
+                }
+              </ul>
+            } @empty { <p class="muted">Aucun événement rattaché à ce lieu.</p> }
+            @if (canEditEvents()) {
+              <div class="row-actions">
+                <button tuiButton type="button" size="m" appearance="secondary" (click)="toggleAddEvent()">{{ addingEvent() ? 'Fermer' : 'Ajouter un événement à ce lieu' }}</button>
+              </div>
+              @if (addingEvent()) {
+                <div class="add-team">
+                  <app-select-field label="Événement de l'agenda" [options]="eventChoices()" [searchable]="true" [value]="eventPick()" (valueChange)="pickEvent($event)" />
+                  @if (eventConsequence(); as c) { <p [class.muted]="!eventRefused()" [attr.role]="eventRefused() ? 'alert' : 'status'">{{ c }}</p> }
+                  <button tuiButton type="button" size="m" [disabled]="eventPick() === null || eventRefused()" (click)="attachEvent()">Confirmer le rattachement</button>
+                </div>
+              }
+            }
+          </section>
+        }
+        @case ('shifts') {
+          <section class="panel" aria-label="Créneaux bénévoles">
+            @if (f.relations.missions.items?.length) {
+              <h3 class="agenda-day">Missions du lieu</h3>
+              <ul class="shift-list">
+                @for (m of f.relations.missions.items; track m.id) {
+                  <li class="shift-card team-card">
+                    <a class="rel-link" [routerLink]="['/missions-benevoles']" [queryParams]="{ mission: m.id }"><b>{{ m.title }}</b></a>
+                    @if (canEditMissions()) { <button tuiButton type="button" size="s" appearance="outline" (click)="detachMission(m.id)">Retirer</button> }
+                  </li>
+                }
+              </ul>
+              <h3 class="agenda-day">Créneaux</h3>
+            }
+            <ul class="shift-list">
+              @for (s of f.relations.shifts.items; track s.id) {
+                <li class="shift-card">
+                  <div class="shift-head">
+                    <strong>{{ at(s.startAt) | date: 'dd/MM HH:mm' }} - {{ at(s.endAt) | date: 'HH:mm' }}</strong>
+                    <span class="tag" [attr.data-status]="s.status">{{ shiftStatusLabel[s.status] ?? s.status }}</span>
+                  </div>
+                  <a class="rel-link" [routerLink]="['/missions-benevoles']" [queryParams]="{ mission: s.missionId }">{{ s.missionTitle }}</a>
+                  <p class="muted">{{ s.room ? f.name + ' · ' + s.room : f.name }} · Capacité {{ s.capacity || '—' }}{{ s.isOptional ? ' · Facultatif' : '' }}</p>
+                  @if (canEditMissions()) { <button tuiButton type="button" size="s" appearance="outline" (click)="detachShift(s.missionId, s.id)">Retirer de ce lieu</button> }
+                </li>
+              } @empty { <li class="muted">Aucun créneau bénévole rattaché à ce lieu.</li> }
+            </ul>
+            @if (canEditMissions()) {
+              <div class="row-actions">
+                <button tuiButton type="button" size="m" appearance="secondary" (click)="toggleAddShift()">{{ addingShift() ? 'Fermer' : 'Ajouter une mission ou un créneau' }}</button>
+              </div>
+              @if (addingShift()) {
+                <div class="add-team">
+                  <app-select-field label="Mission" [options]="missionChoices()" [searchable]="true" [value]="missionPick()" (valueChange)="pickMission($event)" />
+                  <button tuiButton type="button" size="m" [disabled]="missionPick() === null" (click)="attachMission()">Rattacher la mission</button>
+                </div>
+                <div class="add-team">
+                  <app-select-field label="Créneau de la mission" [options]="shiftChoices()" [value]="shiftPick()" (valueChange)="shiftPick.set($event)" />
+                  <button tuiButton type="button" size="m" [disabled]="shiftPick() === null" (click)="attachShift()">Rattacher le créneau</button>
+                </div>
+                @if (pendingReplace(); as p) {
+                  <div class="add-team" role="alert">
+                    <p>{{ p.text }}</p>
+                    <button tuiButton type="button" size="m" (click)="confirmReplace()">Confirmer le remplacement</button>
+                    <button tuiButton type="button" size="m" appearance="outline" (click)="cancelReplace()">Annuler</button>
+                  </div>
+                }
+              }
+            }
+          </section>
+        }
+        @case ('groups') {
+          <section class="panel" aria-label="Groupes">
+            <ul class="shift-list">
+              @for (g of f.relations.groups.items; track g.id) {
+                <li class="shift-card">
+                  <div class="shift-head">
+                    <a class="rel-link" [routerLink]="['/groupes-rassemblement/groupes', g.id]"><b>{{ g.name }}</b></a>
+                    <span class="track-logos" [attr.aria-label]="categoryLabel[g.category]" role="img">
+                      @for (logo of trackLogos[g.category === 'MIXTE' ? 'COMMON' : g.category]; track logo) { <img class="track-logo" [src]="logo" alt="" /> }
+                    </span>
+                  </div>
+                  <p class="muted">{{ g.repartitionName ?? 'Sans répartition' }}{{ g.room ? ' · ' + f.name + ' · ' + g.room : '' }} · Capacité {{ g.capacityPersons ?? '∞' }} pers.</p>
+                  @if (canEditGroups()) {
+                    <button tuiButton type="button" size="s" appearance="outline" (click)="detachGroup(g.id, g.name)">Retirer de ce lieu</button>
+                  }
+                </li>
+              } @empty { <li class="muted">Aucun groupe de rassemblement rattaché à ce lieu.</li> }
+            </ul>
+            @if (canEditGroups()) {
+              <div class="row-actions">
+                <button tuiButton type="button" size="m" appearance="secondary" (click)="toggleAddGroup()">{{ addingGroup() ? 'Fermer le sélecteur' : 'Ajouter un groupe à ce lieu' }}</button>
+              </div>
+              @if (addingGroup()) {
+                <p class="muted">Un groupe n'a qu'un lieu : le rattacher ici remplace son lieu actuel (la salle est à choisir ensuite sur sa fiche).</p>
+                <app-gathering-group-picker [options]="groupOptions()" [linkedIds]="groupIds()" actionLabel="Rattacher à ce lieu" doneLabel="Déjà dans ce lieu" (pick)="attachGroup($event)" />
+              }
+            }
+          </section>
+        }
+        @case ('teams') {
+          <section class="panel" aria-label="Équipes">
+            <ul class="shift-list">
+              @for (t of f.relations.teams.items; track t.id) {
+                <li class="shift-card team-card">
+                  <span><b>{{ t.name }}</b> <span class="muted">{{ t.code }}</span></span>
+                  <button tuiButton type="button" size="s" appearance="outline" (click)="removeTeam(t.id)">Retirer</button>
+                </li>
+              } @empty { <li class="muted">Aucune équipe portée par ce lieu.</li> }
+            </ul>
+            <div class="add-team">
+              <app-select-field label="Ajouter une équipe" [options]="teamChoices()" [searchable]="true" [value]="teamToAdd()" (valueChange)="teamToAdd.set($event)" />
+              <button tuiButton type="button" size="m" [disabled]="teamToAdd() === null" (click)="addTeam(teamToAdd())">Ajouter l'équipe</button>
+            </div>
+          </section>
+        }
+        @case ('rooms') {
+          <section class="panel" aria-label="Salles">
+            <p class="muted">Une salle n'a qu'un nom : l'adresse et le point GPS restent ceux du lieu. Elle s'affiche « {{ f.name }} · Nom de la salle ».</p>
+            @for (r of f.rooms; track r.id) {
+              <div class="room">
+                @if (renaming()?.id === r.id) {
+                  <input class="room-input" [ngModel]="renaming()!.name" (ngModelChange)="renaming.set({ id: r.id, name: $event })" aria-label="Nom de la salle" />
+                  <button tuiButton type="button" size="s" (click)="saveRename()">OK</button>
+                  <button tuiButton type="button" size="s" appearance="outline" (click)="renaming.set(null)">Annuler</button>
+                } @else {
+                  <span class="room-name">{{ r.displayName }}</span>
+                  <button tuiButton type="button" size="s" appearance="outline" (click)="renaming.set({ id: r.id, name: r.name })">Renommer</button>
+                  <button tuiButton type="button" size="s" appearance="outline" (click)="removeRoom(r.id)">Supprimer</button>
+                }
+              </div>
+            } @empty { <p class="muted">Ce lieu n'a pas de salle : on peut l'utiliser seul.</p> }
+            <div class="room add">
+              <input class="room-input" placeholder="Nom de la nouvelle salle" aria-label="Nom de la nouvelle salle" [ngModel]="newRoom()" (ngModelChange)="newRoom.set($event)" (keydown.enter)="addRoom()" />
+              <button tuiButton type="button" size="m" [disabled]="!newRoom().trim()" (click)="addRoom()">Ajouter la salle</button>
+            </div>
+          </section>
+        }
+      }
+    }
+  }
+</app-page-layout>

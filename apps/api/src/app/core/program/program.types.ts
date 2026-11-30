@@ -34,7 +34,7 @@ export class InsertSequenceDto {
 
   @ApiPropertyOptional({
     enum: ProgramSequenceTrack,
-    description: 'Piste visée : TA, ES ou temps commun (défaut : COMMON)',
+    description: 'Branche visée : TA, ES ou temps commun (défaut : COMMON)',
   })
   track?: ProgramSequenceTrack;
 }
@@ -58,8 +58,14 @@ export class CreateSequenceDto extends InsertSequenceDto {
   @ApiProperty({ example: '2027-10-31' })
   eventDate!: string;
 
-  @ApiProperty({ example: 'Grande salle' })
-  location!: string;
+  @ApiPropertyOptional({ example: 'Grande salle', description: 'Texte libre ; ignoré si placeId est fourni.' })
+  location?: string;
+
+  @ApiPropertyOptional({ example: 4, nullable: true, description: 'Lieu du référentiel.' })
+  placeId?: number | null;
+
+  @ApiPropertyOptional({ example: 2, nullable: true, description: 'Salle du lieu (facultative).' })
+  roomId?: number | null;
 
   @ApiProperty({ example: '09:00', description: 'Format HH:mm' })
   startTime!: string;
@@ -105,6 +111,19 @@ export class UpdateSequenceDto {
   track?: ProgramSequenceTrack;
   @ApiPropertyOptional({ enum: ProgramSequenceVisibility })
   visibility?: ProgramSequenceVisibility;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      "Lieu du référentiel. Si son libellé diffère de la ligne d'agenda actuelle, la séquence est déplacée en fin de la ligne du lieu (même règles que la suppression : refus si figée, si des branches parallèles lui sont rattachées ou si elle pilote des horaires bénévoles ; refus si elle chevauche la fin de la ligne cible). null détache le lieu sans changer la ligne ni le libellé.",
+  })
+  placeId?: number | null;
+
+  @ApiPropertyOptional({ description: 'Avec placeId : ne rien écrire, renvoyer {dryRun, move, from, to} après les mêmes contrôles (refus identiques).' })
+  dryRun?: boolean;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Salle du lieu ; omis = conserve la salle si le lieu ne change pas.' })
+  roomId?: number | null;
 }
 
 export class ChangeLogQueryDto {
@@ -192,6 +211,8 @@ export interface ProgramSequenceDayView extends ProgramSequenceView {
 
 export interface ProgramSequenceView {
   id: number;
+  placeId?: number | null;
+  roomId?: number | null;
   eventDate: string;
   location: string;
   title: string;
@@ -229,3 +250,12 @@ export interface ProgramChangeLogView {
 }
 
 export type ProgramRequestUser = { id: number; email: string; roles: string[] };
+
+/** Réponse du PATCH d'une séquence avec `dryRun: true` : simulation sans écriture ni journal. */
+export interface SequencePlacePreview {
+  dryRun: true;
+  /** true : la séquence changerait de ligne d'agenda ; false : seul le lien avec le référentiel serait ajouté. */
+  move: boolean;
+  from: string;
+  to: string;
+}

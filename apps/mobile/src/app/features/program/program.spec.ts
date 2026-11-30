@@ -46,7 +46,7 @@ describe('ProgramComponent', () => {
     expect(el.textContent).toContain('Verrouillé');
     expect(el.textContent).toContain('2 modification(s)');
     expect(el.querySelectorAll('[aria-label="Filtrer par lieu"] .filter-chip').length).toBe(2);
-    expect(el.querySelectorAll('[aria-label="Filtrer par piste"] .filter-chip').length).toBe(4);
+    expect(el.querySelectorAll('[aria-label="Filtrer par branche"] .filter-chip').length).toBe(4);
   });
 
   it('filtre par lieu au clic sur une puce', async () => {
@@ -65,14 +65,14 @@ describe('ProgramComponent', () => {
     expect(el.textContent).not.toContain('Séquence 1');
   });
 
-  it('filtre par piste avec les puces Tous / TA / ES / Communs', async () => {
+  it('filtre par branche avec les puces Tous / TA / ES / Communs', async () => {
     const fixture = await setup([
       seq(1, '12:00', { track: ProgramSequenceTrack.TA }),
       seq(2, '14:30', { track: ProgramSequenceTrack.ES }),
       seq(3, '16:00'),
     ]);
     const el = fixture.nativeElement as HTMLElement;
-    const group = el.querySelector('[aria-label="Filtrer par piste"]')!;
+    const group = el.querySelector('[aria-label="Filtrer par branche"]')!;
     expect(group.querySelectorAll('.filter-chip').length).toBe(4);
 
     const ta = [...group.querySelectorAll<HTMLButtonElement>('.filter-chip')].find(

@@ -32,6 +32,13 @@ export class ProgramSequence {
   @Column({ type: 'varchar', length: 150 })
   location!: string;
 
+  /** Lieu structuré (le texte « location » reste, repris du lieu et de la salle quand ils sont choisis). */
+  @Column({ name: 'place_id', type: 'int', nullable: true })
+  placeId!: number | null;
+
+  @Column({ name: 'room_id', type: 'int', nullable: true })
+  roomId!: number | null;
+
   @Column({ type: 'varchar', length: 200 })
   title!: string;
 
@@ -55,7 +62,7 @@ export class ProgramSequence {
   status!: ProgramSequenceStatus;
 
   /**
-   * Piste du créneau : branche TA / ES, ou temps commun aux deux. Indépendant du lieu
+   * Branche du créneau : branche TA / ES, ou temps commun aux deux. Indépendant du lieu
    * (« location ») : un temps commun peut se tenir dans n'importe quel lieu, et une branche
    * occupe parfois plusieurs lieux.
    */

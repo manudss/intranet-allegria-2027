@@ -171,6 +171,10 @@ export interface VolunteerMission {
   volunteerTeamId: number | null;
   volunteerTeam: VolunteerTeam | null;
   location: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
+  /** Confirme le remplacement d'un texte de lieu existant différent (sinon 409 LOCATION_REPLACE). */
+  confirmReplaceLocation?: boolean;
   responsibleVolunteerId: number | null;
   responsibleVolunteer: Volunteer | null;
   status: VolunteerMissionStatus;
@@ -186,6 +190,9 @@ export interface VolunteerShift {
   startAt: string;
   endAt: string;
   location: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
+  confirmReplaceLocation?: boolean;
   capacity: number | null;
   status: VolunteerShiftStatus;
   isOptional: boolean;
@@ -238,7 +245,7 @@ export interface Team {
   secondaryAnimator: Volunteer | null;
   maxSize: number;
   notes: string | null;
-  /** Piste TA / ES de l'équipe ; COMMON = piste non renseignée. */
+  /** Branche TA / ES de l'équipe ; COMMON = branche non renseignée. */
   track: ProgramSequenceTrack;
 }
 /** Affectation d'un bénévole à une équipe de rassemblement, en tant qu'adulte. */
@@ -347,6 +354,8 @@ export type VolunteerMissionPayload = {
   description: string;
   volunteerTeamId: number | null;
   location: string;
+  placeId?: number | null;
+  roomId?: number | null;
   responsibleVolunteerId: number | null;
   status: VolunteerMissionStatus;
   isOptional: boolean;
@@ -355,6 +364,8 @@ export type VolunteerShiftPayload = {
   startAt: string;
   endAt: string;
   location: string | null;
+  placeId?: number | null;
+  roomId?: number | null;
   capacity: number | null;
   status: VolunteerShiftStatus;
   isOptional: boolean;
@@ -504,6 +515,7 @@ export interface DashboardTeamSummary {
 
 export interface DashboardLocationRow {
   location: string;
+  placeId?: number | null;
   shiftsInProgress: number;
   shiftsUpcoming: number;
   assignedVolunteers: number;
@@ -557,7 +569,7 @@ export enum ProgramSequenceStatus {
   FROZEN = 'FROZEN',
 }
 
-/** Piste d'une séquence : branche TA / ES ou temps commun. */
+/** Branche d'une séquence : branche TA / ES ou temps commun. */
 export enum ProgramSequenceTrack {
   TA = 'TA',
   ES = 'ES',
@@ -571,6 +583,8 @@ export interface ProgramDocumentLink {
 
 export interface ProgramSequence {
   id: number;
+  placeId?: number | null;
+  roomId?: number | null;
   eventDate: string;
   location: string;
   title: string;
@@ -668,7 +682,9 @@ export type ProgramChangeLogAction =
 /** Création de la première séquence d'un jour/lieu (ou tête d'une branche rattachée à un repère). */
 export interface ProgramSequenceCreatePayload {
   eventDate: string;
-  location: string;
+  location?: string;
+  placeId?: number | null;
+  roomId?: number | null;
   title: string;
   startTime: string;
   durationMinutes: number;
@@ -690,6 +706,9 @@ export interface ProgramSequenceUpdatePayload {
   documentLinks?: ProgramDocumentLink[];
   track?: ProgramSequenceTrack;
   visibility?: ProgramSequenceVisibility;
+  /** Lieu du référentiel (null = détacher sans changer la ligne). Un libellé différent déplace la séquence en fin de la ligne du lieu. */
+  placeId?: number | null;
+  roomId?: number | null;
 }
 
 export interface ProgramChangeLogEntry {

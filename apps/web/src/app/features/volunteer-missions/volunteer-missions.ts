@@ -1,8 +1,11 @@
+import { PlaceCardComponent } from '../../shared/place-select/place-card.component';
+import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { form, required, submit } from '@angular/forms/signals';
-import { finalize } from 'rxjs';
+import { finalize, type Observable } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import {
   VolunteerMission,
@@ -95,7 +98,7 @@ const assignmentDraft = (): VolunteerShiftAssignmentPayload => ({
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
@@ -113,6 +116,7 @@ export class VolunteerMissionsPage implements OnInit {
   private readonly assignmentsApi = inject(VolunteerShiftAssignmentsApiService);
   private readonly teamsApi = inject(VolunteerTeamsApiService);
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly columns: readonly DataTableColumn<VolunteerMission>[] = [
     {
@@ -294,6 +298,14 @@ export class VolunteerMissionsPage implements OnInit {
     this.loadMissions();
   }
 
+  setMissionPlace(sel: PlaceSelection): void {
+    this.missionModel.update((m) => ({ ...m, placeId: sel.placeId, roomId: sel.roomId }));
+  }
+
+  setShiftPlace(sel: PlaceSelection): void {
+    this.shiftModel.update((m) => ({ ...m, placeId: sel.placeId, roomId: sel.roomId }));
+  }
+
   setLocationFilter(location: string): void {
     this.filters.update((filters) => ({ ...filters, location }));
     this.loadMissions();
@@ -334,6 +346,8 @@ export class VolunteerMissionsPage implements OnInit {
       description: mission.description || '',
       volunteerTeamId: mission.volunteerTeamId,
       location: mission.location || '',
+      placeId: mission.placeId ?? null,
+      roomId: mission.roomId ?? null,
       responsibleVolunteerId: mission.responsibleVolunteerId,
       status: mission.status,
       isOptional: mission.isOptional,
@@ -344,15 +358,41 @@ export class VolunteerMissionsPage implements OnInit {
   saveMission(): void {
     submit(this.missionForm, async () => {
       const payload = this.missionModel();
-      const request =
-        this.drawerMode() === 'create'
-          ? this.missionsApi.create(payload)
-          : this.missionsApi.update(this.requireMission().id, payload);
-
-      request.subscribe((mission) => {
+      const create = this.drawerMode() === 'create';
+      const send = (confirm: boolean) => {
+        const body = confirm ? { ...payload, confirmReplaceLocation: true } : payload;
+        return create ? this.missionsApi.create(body) : this.missionsApi.update(this.requireMission().id, body);
+      };
+      this.withLocationConfirm<VolunteerMission>(send, (mission) => {
         this.loadMissions();
         this.openMission(mission);
       });
+    });
+  }
+
+  /**
+   * Le serveur refuse (409 LOCATION_REPLACE) de remplacer un texte de lieu existant différent sans
+   * confirmation : on demande à la personne, puis on renvoie avec `confirmReplaceLocation`. Le texte libre
+   * n'est donc jamais perdu en silence, et le lieu reste modifiable depuis cet écran.
+   */
+  private withLocationConfirm<T>(send: (confirm: boolean) => Observable<T>, done: (r: T) => void): void {
+    send(false).subscribe({
+      next: done,
+      error: (error: HttpErrorResponse) => {
+        const body = error?.error as { code?: string; from?: string; to?: string } | undefined;
+        if (error?.status !== 409 || body?.code !== 'LOCATION_REPLACE') {
+          throw error;
+        }
+        this.confirmDialog
+          .ask({
+            title: 'Remplacer le lieu ?',
+            message: `Le texte actuel « ${body.from ?? ''} » sera remplacé par « ${body.to ?? ''} ».`,
+            yes: 'Remplacer',
+          })
+          .subscribe((ok) => {
+            if (ok) send(true).subscribe(done);
+          });
+      },
     });
   }
 
@@ -383,6 +423,8 @@ export class VolunteerMissionsPage implements OnInit {
       startAt: this.toLocalDateTime(shift.startAt),
       endAt: this.toLocalDateTime(shift.endAt),
       location: shift.location || '',
+      placeId: shift.placeId ?? null,
+      roomId: shift.roomId ?? null,
       capacity: shift.capacity,
       status: shift.status,
       isOptional: shift.isOptional,
@@ -394,11 +436,14 @@ export class VolunteerMissionsPage implements OnInit {
     const mission = this.requireMission();
     submit(this.shiftForm, async () => {
       const payload = this.normalizeShiftPayload(this.shiftModel());
-      const request = this.editingShiftId()
-        ? this.missionsApi.updateShift(mission.id, this.editingShiftId() as number, payload)
-        : this.missionsApi.createShift(mission.id, payload);
-
-      request.subscribe(() => {
+      const editing = this.editingShiftId();
+      const send = (confirm: boolean) => {
+        const body = confirm ? { ...payload, confirmReplaceLocation: true } : payload;
+        return editing
+          ? this.missionsApi.updateShift(mission.id, editing, body)
+          : this.missionsApi.createShift(mission.id, body);
+      };
+      this.withLocationConfirm(send, () => {
         this.resetShiftForm();
         this.loadShifts(mission.id);
       });
@@ -582,7 +627,13 @@ export class VolunteerMissionsPage implements OnInit {
         status: filters.status || undefined,
       })
       .pipe(finalize(() => this.loading.set(false)))
-      .subscribe((missions) => this.missions.set(missions));
+      .subscribe((missions) => {
+        this.missions.set(missions);
+        // Lien profond (?mission=ID), par exemple depuis la fiche d'un lieu : ouvre la mission.
+        const wanted = Number(this.route.snapshot.queryParamMap.get('mission'));
+        const found = wanted ? missions.find((m) => m.id === wanted) : undefined;
+        if (found && this.selectedMission()?.id !== found.id) this.openMission(found);
+      });
   }
 
   private loadShifts(missionId: number): void {

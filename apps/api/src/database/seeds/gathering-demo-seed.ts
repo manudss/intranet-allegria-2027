@@ -12,6 +12,7 @@ import {
   User,
   VolunteerTeam,
 } from '../../app/core/entities';
+import { loadPlaceIndex } from './places-demo-seed';
 
 /**
  * Jeu de démonstration des groupes de rassemblement, branché sur le planning (créneaux de
@@ -58,6 +59,7 @@ export async function seedGatheringDemo(
 ): Promise<{ repartitions: number; groups: number; placements: number }> {
   const repartitionRepo = dataSource.getRepository(GatheringRepartition);
   const groupRepo = dataSource.getRepository(GatheringGroup);
+  const placeIndex = await loadPlaceIndex(dataSource);
   const linkRepo = dataSource.getRepository(GatheringGroupTeam);
   const managerRepo = dataSource.getRepository(GatheringGroupManager);
   const sequenceLinkRepo = dataSource.getRepository(GatheringGroupSequence);
@@ -134,7 +136,13 @@ export async function seedGatheringDemo(
           repartitionId: repartition.id,
           name: spec.name,
           category: spec.category,
-          location: spec.location ?? null,
+          // Lieu structuré du référentiel (et salle) quand il existe ; le texte en reprend l'affichage.
+          ...(() => {
+            const hit = spec.location ? placeIndex.resolve(spec.location) : null;
+            return hit
+              ? { location: hit.label, placeId: hit.placeId, roomId: hit.roomId }
+              : { location: spec.location ?? null };
+          })(),
           capacityPersons: spec.fill === null ? null : Math.max(1, Math.round(load * spec.fill) || 20),
         }),
       );

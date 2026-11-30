@@ -1,3 +1,4 @@
+import { PlacesModule } from '../places/places.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
@@ -17,6 +18,7 @@ import { GatheringGroupsService } from './gathering-groups.service';
 
 @Module({
   imports: [
+    PlacesModule,
     AuthModule,
     TypeOrmModule.forFeature([
       GatheringRepartition,

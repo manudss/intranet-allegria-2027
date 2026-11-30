@@ -196,6 +196,26 @@ export const appRoutes: Route[] = [
           import('./features/access-control/access-audit.page').then((m) => m.AccessAuditPage),
       },
       {
+        path: 'lieux',
+        title: 'Lieux',
+        loadComponent: () => import('./features/places/places-page').then((m) => m.PlacesPageComponent),
+      },
+      {
+        path: 'lieux/nouveau',
+        title: 'Nouveau lieu',
+        loadComponent: () => import('./features/places/place-new-page').then((m) => m.PlaceNewPageComponent),
+      },
+      {
+        path: 'lieux/a-rattacher',
+        title: 'Lieux à rattacher',
+        loadComponent: () => import('./features/places/place-unlinked-page').then((m) => m.PlaceUnlinkedPageComponent),
+      },
+      {
+        path: 'lieux/:id',
+        title: 'Fiche lieu',
+        loadComponent: () => import('./features/places/place-fiche-page').then((m) => m.PlaceFichePageComponent),
+      },
+      {
         path: 'hebergement/carte',
         title: 'Hébergement : carte',
         loadComponent: () =>

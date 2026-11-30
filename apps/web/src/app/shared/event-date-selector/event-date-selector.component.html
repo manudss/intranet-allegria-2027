@@ -22,11 +22,13 @@
     (change)="onSelectionChange($any($event.target).value)"
     (blur)="markTouched()"
   >
-    <option value="">Choisir une date</option>
+    <option value="" [selected]="selectionValue() === ''">Choisir une date</option>
     @for (option of priorityOptions(); track option.value) {
-      <option [value]="option.value">{{ option.label }}</option>
+      <option [value]="option.value" [selected]="option.value === selectionValue()">
+        {{ option.label }}
+      </option>
     }
-    <option [value]="otherOptionValue">
+    <option [value]="otherOptionValue" [selected]="selectionValue() === otherOptionValue">
       {{ otherDateLabel() }}
     </option>
   </select>

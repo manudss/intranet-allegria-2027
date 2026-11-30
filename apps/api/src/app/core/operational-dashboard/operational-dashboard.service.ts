@@ -327,6 +327,15 @@ export class OperationalDashboardService {
       )
       .addSelect('COUNT(DISTINCT vsa.volunteer_id)::int', 'assignedVolunteers')
       .addSelect('COALESCE(SUM(DISTINCT s.capacity), 0)::int', 'totalCapacity')
+      // Lien vers un lieu seulement si TOUTES les lignes du groupe pointent le même lieu : deux lieux
+      // de même libellé, ou des textes rattachés mêlés à des non rattachés, donnent NULL (pas de carte trompeuse).
+      .addSelect(
+        `CASE WHEN COUNT(*) = COUNT(CASE WHEN s.location IS NOT NULL THEN s.place_id ELSE m.place_id END)
+              AND MIN(CASE WHEN s.location IS NOT NULL THEN s.place_id ELSE m.place_id END)
+                = MAX(CASE WHEN s.location IS NOT NULL THEN s.place_id ELSE m.place_id END)
+         THEN MIN(CASE WHEN s.location IS NOT NULL THEN s.place_id ELSE m.place_id END) END`,
+        'placeId',
+      )
       .where('DATE(s.startAt) <= :day AND DATE(s.endAt) >= :day', { day })
       .groupBy("COALESCE(s.location, m.location, 'Non spécifié')")
       .orderBy("COALESCE(s.location, m.location, 'Non spécifié')", 'ASC');
@@ -338,6 +347,7 @@ export class OperationalDashboardService {
       shiftsUpcoming: number;
       assignedVolunteers: number;
       totalCapacity: number;
+      placeId: number | null;
     };
     const rows = await qb.getRawMany<LocRow>();
 
@@ -348,6 +358,7 @@ export class OperationalDashboardService {
       }
       return {
         location: row.location,
+        placeId: row.placeId ?? null,
         shiftsInProgress: row.shiftsInProgress ?? 0,
         shiftsUpcoming: row.shiftsUpcoming ?? 0,
         assignedVolunteers: row.assignedVolunteers ?? 0,

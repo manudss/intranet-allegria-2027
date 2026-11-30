@@ -61,7 +61,7 @@ type PisteFilter = Track | 'NONE' | 'ALL';
             <div class="actions">
               <a [routerLink]="['/groupes-rassemblement', 'groupes', g.groupId]" target="_blank">Fiche</a>
               <button type="button" [disabled]="disabled() || isLinked(g)" (click)="pick.emit(g)">
-                {{ isLinked(g) ? 'Déjà lié' : 'Lier ce groupe à ce créneau' }}
+                {{ isLinked(g) ? doneLabel() : actionLabel() }}
               </button>
             </div>
           </li>
@@ -73,7 +73,7 @@ type PisteFilter = Track | 'NONE' | 'ALL';
   `,
   styles: `
     .picker { display: grid; gap: .5rem; }
-    .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem; align-items: end; }
+    .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .5rem; align-items: end; }
     .search { display: grid; gap: .15rem; font-size: .8rem; }
     .search input { padding: .55rem .6rem; border-radius: .6rem; border: 1px solid var(--appearance-border, #ccc); font: inherit; }
     .count { margin: 0; font-size: .8rem; color: var(--appearance-muted, #666); }
@@ -84,9 +84,11 @@ type PisteFilter = Track | 'NONE' | 'ALL';
     .actions { justify-content: flex-end; }
     .muted { color: var(--appearance-muted, #666); }
     .cat { font-weight: 700; font-size: .8rem; }
-    .cat-ta { color: #fe0002; } .cat-es { color: #00b2b2; } .cat-mixte { color: #6b5f52; }
+    .cat-ta { color: #fe0002; } .cat-es { color: #00b2b2; } .cat-mixte { color: var(--appearance-muted, #6b5f52); }
     .state { border-radius: 1rem; padding: .05rem .5rem; background: var(--appearance-surface, #eee); font-size: .75rem; }
     .s-full { color: #c62828; } .s-almost { color: #8a6d1a; }
+    .row button { min-height: 2.25rem; padding: .2rem .8rem; border-radius: .5rem; border: 1px solid var(--appearance-border, #ccc); background: var(--appearance-surface, #fff); color: inherit; font: inherit; cursor: pointer; }
+    .row button:disabled { opacity: .55; cursor: default; }
     .empty { color: var(--appearance-muted, #666); padding: .5rem; }
     button { cursor: pointer; }
   `,
@@ -95,6 +97,10 @@ export class GatheringGroupPickerComponent {
   readonly options = input.required<GatheringGroupOption[]>();
   readonly currentSequenceId = input<number | null>(null);
   readonly disabled = input(false);
+  /** Groupes déjà rattachés à la cible (un lieu, par exemple) ; s'ajoute au lien par créneau. */
+  readonly linkedIds = input<number[]>([]);
+  readonly actionLabel = input('Lier ce groupe à ce créneau');
+  readonly doneLabel = input('Déjà lié');
   readonly pick = output<GatheringGroupOption>();
 
   protected readonly categoryLabels = CATEGORY_LABELS;
@@ -132,7 +138,7 @@ export class GatheringGroupPickerComponent {
   });
 
   protected isLinked(g: GatheringGroupOption): boolean {
-    return g.sequences.some((s) => s.id === this.currentSequenceId());
+    return this.linkedIds().includes(g.groupId) || (this.currentSequenceId() !== null && g.sequences.some((s) => s.id === this.currentSequenceId()));
   }
 
   protected readonly filtered = computed(() => {

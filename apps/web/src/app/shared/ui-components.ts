@@ -10,7 +10,9 @@ import { TuiTitle } from "@taiga-ui/core";
     <main tuiNavigationMain class="page-layout">
       <header tuiSubheader>
         <div tuiTitle>
-          <h1>{{ title() }}</h1>
+          @if (title()) {
+            <h1>{{ title() }}</h1>
+          }
           @if (purpose()) {
             <p tuiSubtitle class="page-purpose">{{ purpose() }}</p>
           }

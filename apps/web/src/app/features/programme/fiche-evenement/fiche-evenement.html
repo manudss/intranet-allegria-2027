@@ -193,7 +193,7 @@
         <dl class="details-list">
           <div>
             <dt>Lieu</dt>
-            <dd>{{ sequence.location }}</dd>
+            <dd>{{ sequence.location }}<app-place-card [placeId]="sequence.placeId ?? null" /></dd>
           </div>
           <div>
             <dt>Horaire</dt>

@@ -1,3 +1,4 @@
+import { PlacesModule } from '../places/places.module';
 import { ProgramMissionTimingService } from './program-mission-timing.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -24,6 +25,7 @@ import { ProgramService } from './program.service';
       EventPreparationTask,
     ]),
     AuthModule,
+    PlacesModule,
   ],
   controllers: [ProgramController, PublicProgramController],
   providers: [ProgramService, ProgramRecalcService, ProgramMissionTimingService],

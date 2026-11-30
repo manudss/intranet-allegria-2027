@@ -1,3 +1,4 @@
+import { PlaceCardComponent } from '../../../shared/place-select/place-card.component';
 import { ACRONYM_HINTS } from '../../../shared/help-content';
 import { ShiftChangesComponent } from '../event-mission-links/shift-changes';
 import { EventMissionLinksComponent } from '../event-mission-links/event-mission-links';
@@ -108,6 +109,7 @@ interface TaskDraft {
   selector: 'app-fiche-evenement',
   standalone: true,
   imports: [
+    PlaceCardComponent,
     ShiftChangesComponent,
     ...SHARED_IMPORTS,
     RouterLink,

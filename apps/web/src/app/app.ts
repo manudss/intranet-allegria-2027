@@ -1,4 +1,4 @@
-import { AppearanceToggleComponent } from './shared/appearance-toggle.component';
+import { AppearanceToggle } from '@mej-allegria/appearance';
 import { AppearanceService } from '@mej-allegria/appearance';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -10,7 +10,7 @@ import { LoadingSkeletonComponent } from './shared/loading-skeleton.component';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, TuiRoot, AppearanceToggleComponent, LoadingSkeletonComponent],
+  imports: [RouterOutlet, TuiRoot, AppearanceToggle, LoadingSkeletonComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

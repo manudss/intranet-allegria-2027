@@ -26,8 +26,8 @@
 .notes-row {
   width: 100%;
   text-align: left;
-  background: #fff;
-  border: 1px solid #e5e7eb;
+  background: var(--appearance-surface);
+  border: 1px solid var(--appearance-border);
   border-radius: 0.75rem;
   padding: 0.6rem 0.9rem;
   cursor: pointer;
@@ -54,24 +54,24 @@
 
 .row-meta {
   font-size: 0.85rem;
-  color: #6b7280;
+  color: var(--appearance-muted);
 }
 
 .row-last {
   font-size: 0.85rem;
-  color: #374151;
+  color: var(--appearance-text);
   font-style: italic;
 }
 
 .chip {
-  background: #eef2f7;
+  background: var(--appearance-raised);
   border-radius: 999px;
   padding: 0.1rem 0.5rem;
   font-size: 0.78rem;
 }
 
 .badge-warn {
-  color: #9a6508;
+  color: var(--appearance-warning);
   font-weight: 600;
 }
 

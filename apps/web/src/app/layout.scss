@@ -301,16 +301,13 @@
 }
 
 :host-context([data-theme='dark']) {
- .allegria-sidebar,.allegria-sidebar header,.allegria-sidebar footer {
-  background:var(--appearance-surface);color:var(--appearance-text);
- }
+ /* Le menu garde le jaune de la marque en thème sombre (demande d'Emmanuel) :
+    les règles claires ci-dessus (fond #f5a623, texte #2b1a00) s'appliquent dans les deux thèmes. */
  /* Le bandeau garde le rouge de la marque en thème sombre, texte et icônes clairs. */
  .allegria-header {
   background:#d52f57;color:#ffffff;
  }
  .allegria-header .page-title,.allegria-header .header-title,.allegria-header .mobile-menu-btn,.allegria-header .header-help,.allegria-header .header-appearance{color:#ffffff;}
- .allegria-sidebar [tuiAsideItem]{color:var(--appearance-text);}
- .allegria-sidebar a[tuiAsideItem].active{background:var(--appearance-selected);color:var(--appearance-action);}
  .header-right button[tuiButton][appearance='primary']{background:var(--appearance-solid);color:#fff;}
 }
 

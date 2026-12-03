@@ -7,6 +7,25 @@
   gap: 0.5rem;
   margin-block: 0.75rem;
 }
+/* Boutons de changement de statut : teintés par la source unique
+   (missionStatusColor), état actif nettement marqué. */
+.status-btn {
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  padding: 0.25rem 0.8rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.status-btn:hover:not(:disabled) { opacity: 1; }
+.status-btn.active {
+  opacity: 1;
+  font-weight: 700;
+  box-shadow: 0 0 0 1.5px currentColor inset;
+  cursor: default;
+}
 .shift-list {
   display: grid;
   gap: 0.75rem;

@@ -93,7 +93,9 @@ export function chipBackground(cssColor: string): string {
 }
 
 export function chipText(cssColor: string): string {
-  return `color-mix(in srgb, ${cssColor} 55%, var(--tui-text-primary, currentColor))`;
+  // --appearance-text (jeton propre à l'app, adapté clair/sombre) plutôt que
+  // --tui-text-primary, que les composants Taiga redéfinissent localement.
+  return `color-mix(in srgb, ${cssColor} 55%, var(--appearance-text, currentColor))`;
 }
 
 /** Couleur de la commission d'une mission (source unique teamTypeColor). */
@@ -423,6 +425,14 @@ export class VolunteerMissionsPage implements OnInit {
 
   shiftChipFg(status: VolunteerShiftStatus): string {
     return chipText(missionStatusColor(shiftStatusGroup(status)));
+  }
+
+  typeChipBg(): string {
+    return chipBackground(this.missionTeamColor().base);
+  }
+
+  typeChipFg(): string {
+    return chipText(this.missionTeamColor().base);
   }
 
   missionForm = form(this.missionModel, (path) => {

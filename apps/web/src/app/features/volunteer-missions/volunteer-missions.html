@@ -190,8 +190,8 @@
           tuiBadge
           appearance="custom"
           class="team-badge"
-          [style.background]="missionTeamColor().soft"
-          [style.color]="missionTeamColor().onSoft"
+          [style.background]="typeChipBg()"
+          [style.color]="typeChipFg()"
         ><span class="team-dot" [style.background]="missionTeamColor().base" aria-hidden="true"></span>{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</span>
         @if (selectedMission()?.isOptional) { <span size="m" tuiBadge appearance="neutral">Optionnelle</span> }
         @if (selectedMission()?.location) { <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.location }}</span> }
@@ -210,10 +210,12 @@
         <div class="status-actions">
           @for (status of missionStatuses; track status) {
             <button
-              tuiButton
-              size="s"
+              class="status-btn"
+              [class.active]="status === selectedMission()?.status"
               type="button"
-              [appearance]="status === selectedMission()?.status ? 'primary' : 'secondary'"
+              [style.background]="statusChipBg(status)"
+              [style.color]="statusChipFg(status)"
+              [style.border-color]="missionStatusColor(status)"
               [disabled]="status === selectedMission()?.status"
               (click)="changeMissionStatus(status)"
             >

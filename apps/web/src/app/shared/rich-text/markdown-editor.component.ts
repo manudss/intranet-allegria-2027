@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { TuiButton, TuiIcon, TuiTextfield } from '@taiga-ui/core';
+import { TuiTextarea } from '@taiga-ui/kit';
 import { RichTextComponent } from './rich-text.component';
 
 /**
@@ -17,7 +18,7 @@ import { RichTextComponent } from './rich-text.component';
  */
 @Component({
   selector: 'app-markdown-editor',
-  imports: [TuiButton, TuiIcon, TuiTextfield, RichTextComponent],
+  imports: [TuiButton, TuiIcon, TuiTextfield, TuiTextarea, RichTextComponent],
   template: `
     <div class="md">
       <div class="md-toolbar" role="toolbar" aria-label="Mise en forme du texte">

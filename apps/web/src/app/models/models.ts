@@ -1012,3 +1012,66 @@ export interface CateringNeeds {
   notice: string;
   items: { allergen: string; range: string }[];
 }
+
+/** Traitement des inscriptions par le staff (liste paginée, historique, assignation). */
+export interface RegistrationStaffRow {
+  familyId: string;
+  youthId: string;
+  revision: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  contactName: string;
+  state: string;
+  dioceseId: string;
+  dioceseLabel: string;
+  mejAgeGroup: string;
+  city: string;
+  submittedAt: string | null;
+  updatedAt: string;
+  signed: number;
+  required: number;
+  simulation: string;
+  correction: string;
+  participantId: number | null;
+  assignee: string | null;
+  openedBy: string | null;
+}
+export interface RegistrationStaffPage {
+  rows: RegistrationStaffRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+  counts: Record<string, number>;
+  mine: number;
+  unassigned: number;
+}
+export interface RegistrationQuery {
+  q?: string;
+  state?: string;
+  assignee?: string;
+  diocese?: string;
+  branch?: string;
+  incomplete?: string;
+  participant?: string;
+  sort?: string;
+  page?: number;
+  pageSize?: number;
+}
+export interface RegistrationAuditEntry {
+  id: number;
+  action: string;
+  actor: string;
+  at: string;
+  fromState: string | null;
+  toState: string | null;
+  detail: string;
+}
+export interface RegistrationDetail {
+  id: string;
+  email: string;
+  contact: import('@mej-allegria/shared').FamilyContact;
+  revision: number;
+  youth: import('@mej-allegria/shared').YouthDossier;
+}

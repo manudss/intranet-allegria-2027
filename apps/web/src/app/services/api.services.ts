@@ -961,4 +961,54 @@ export class FamilyRegistrationsApiService {
   catering() {
     return this.http.get<import('../models/models').CateringNeeds>('/api/catering-needs');
   }
+  private static params(query: import('../models/models').RegistrationQuery) {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '' && v !== null) out[k] = String(v);
+    return out;
+  }
+  page(query: import('../models/models').RegistrationQuery) {
+    return this.http.get<import('../models/models').RegistrationStaffPage>('/api/family-registrations/page', {
+      params: FamilyRegistrationsApiService.params(query),
+    });
+  }
+  detail(family: string, youth: string) {
+    return this.http.get<import('../models/models').RegistrationDetail>(
+      '/api/family-registrations/' + family + '/youths/' + youth,
+    );
+  }
+  history(family: string, youth: string) {
+    return this.http.get<import('../models/models').RegistrationAuditEntry[]>(
+      '/api/family-registrations/' + family + '/youths/' + youth + '/history',
+    );
+  }
+  note(family: string, youth: string, text: string) {
+    return this.http.post<import('../models/models').RegistrationAuditEntry[]>(
+      '/api/family-registrations/' + family + '/youths/' + youth + '/note',
+      { text },
+    );
+  }
+  presence(family: string, youth: string) {
+    return this.http.post<{ ok: boolean }>(
+      '/api/family-registrations/' + family + '/youths/' + youth + '/presence',
+      {},
+    );
+  }
+  staffMembers() {
+    return this.http.get<string[]>('/api/family-registrations/staff-members');
+  }
+  assignMany(items: { family: string; youth: string }[], assignee: string | null) {
+    return this.http.post<{ count: number }>('/api/family-registrations/assign', { items, assignee });
+  }
+  bulkReview(items: { family: string; youth: string }[], state: string, reason: string) {
+    return this.http.post<{ done: number; failed: { family: string; youth: string; message: string }[] }>(
+      '/api/family-registrations/bulk-review',
+      { items, state, reason },
+    );
+  }
+  exportCsv(query: import('../models/models').RegistrationQuery) {
+    return this.http.get('/api/family-registrations/export', {
+      params: FamilyRegistrationsApiService.params(query),
+      responseType: 'blob',
+    });
+  }
 }

@@ -294,7 +294,7 @@ const readView = (): RegistrationView => {
               <textarea id="confirm-reason" rows="3" maxlength="500" [value]="pendingReason()" (input)="pendingReason.set($any($event.target).value)"></textarea>
             }
             <div class="buttons">
-              <button tuiButton type="button" [disabled]="busy() || (needsReason(p.state) && !pendingReason().trim())" (click)="confirm()" autofocus>Confirmer</button>
+              <button tuiButton type="button" [disabled]="busy() || (needsReason(p.state) && !pendingReason().trim())" (click)="confirm()">Confirmer</button>
               <button tuiButton type="button" appearance="secondary" (click)="cancelPending()">Annuler</button>
             </div>
           </div>
@@ -485,7 +485,8 @@ export class FamilyRegistrationsPage implements OnInit {
   }
   protected toggle(r: RegistrationStaffRow, on: boolean) {
     const s = new Set(this.selection());
-    on ? s.add(rowKey(r)) : s.delete(rowKey(r));
+    if (on) s.add(rowKey(r));
+    else s.delete(rowKey(r));
     this.selection.set(s);
   }
   protected clearSelection() {

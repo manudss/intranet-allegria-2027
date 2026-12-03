@@ -333,18 +333,18 @@ const roleLabels: Record<string, string> = {
 };
 
 const operationalTeamCatalog = [
-  { kind: 'Accueil', zone: 'Hall principal', shortCode: 'ACC' },
-  { kind: 'Accueil', zone: 'Accueil familles', shortCode: 'FAM' },
-  { kind: 'Sécurité', zone: "Contrôle d'accès", shortCode: 'SEC' },
-  { kind: 'Sécurité', zone: 'Surveillance entrée', shortCode: 'ENT' },
-  { kind: 'Cuisine', zone: 'Préparation repas', shortCode: 'CUS' },
-  { kind: 'Cuisine', zone: 'Service restauration', shortCode: 'RES' },
-  { kind: 'Animation', zone: 'Atelier jeunesse', shortCode: 'ANI' },
-  { kind: 'Animation', zone: 'Maraude culturelle', shortCode: 'MAR' },
-  { kind: 'Logistique', zone: 'Rangement atelier', shortCode: 'LOG' },
-  { kind: 'Logistique', zone: 'Transport matériel', shortCode: 'MAT' },
-  { kind: 'Santé', zone: 'Poste infirmier', shortCode: 'SAN' },
-  { kind: 'Santé', zone: 'Observation médicale', shortCode: 'OBS' },
+  { kind: 'Accueil', zone: 'Hall principal', shortCode: 'ACC', typeCode: 'ACCUEIL' },
+  { kind: 'Accueil', zone: 'Accueil familles', shortCode: 'FAM', typeCode: 'HEBERGEMENT_FAMILLES' },
+  { kind: 'Sécurité', zone: "Contrôle d'accès", shortCode: 'SEC', typeCode: 'SECURITE' },
+  { kind: 'Sécurité', zone: 'Surveillance entrée', shortCode: 'ENT', typeCode: 'SECURITE' },
+  { kind: 'Cuisine', zone: 'Préparation repas', shortCode: 'CUS', typeCode: 'RESTAURATION' },
+  { kind: 'Cuisine', zone: 'Service restauration', shortCode: 'RES', typeCode: 'RESTAURATION' },
+  { kind: 'Animation', zone: 'Atelier jeunesse', shortCode: 'ANI', typeCode: 'ANIMATION_PROGRAMME' },
+  { kind: 'Animation', zone: 'Maraude culturelle', shortCode: 'MAR', typeCode: 'ANIMATION_PROGRAMME' },
+  { kind: 'Logistique', zone: 'Rangement atelier', shortCode: 'LOG', typeCode: 'LOGISTIQUE_TRANSPORTS' },
+  { kind: 'Logistique', zone: 'Transport matériel', shortCode: 'MAT', typeCode: 'LOGISTIQUE_TRANSPORTS' },
+  { kind: 'Santé', zone: 'Poste infirmier', shortCode: 'SAN', typeCode: 'SANTE_SECOURS' },
+  { kind: 'Santé', zone: 'Observation médicale', shortCode: 'OBS', typeCode: 'SANTE_SECOURS' },
 ] as const;
 
 /** Lieux du référentiel (textes de PLACE_REFS) où se tiennent les missions de chaque type d'équipe, répartis par zone. */
@@ -825,13 +825,18 @@ async function run(): Promise<void> {
         [rule.subjectKind, rule.subjectKey, rule.module, rule.level, rule.scope],
       );
     }
-    // La table des types est vidée avec le reste : on remet la liste de départ (aucun rattachement).
+    // La table des types est vidée avec le reste : on remet la liste de départ.
     for (const [index, [code, label, description]] of PROPOSED_VOLUNTEER_TEAM_TYPES.entries()) {
       await dataSource.query(
         `INSERT INTO "volunteer_team_types" ("code", "label", "description", "sortOrder") VALUES ($1, $2, $3, $4)`,
         [code, label, description, (index + 1) * 10],
       );
     }
+    // Les équipes opérationnelles fictives sont rattachées à leur branche (filtre par branche de la page Missions).
+    const teamTypeRows = (await dataSource.query(
+      `SELECT "id", "code" FROM "volunteer_team_types"`,
+    )) as { id: number; code: string }[];
+    const teamTypeIdByCode = new Map(teamTypeRows.map((row) => [row.code, row.id]));
     const volunteerTeamMembershipRepository = dataSource.getRepository(VolunteerTeamMembership);
     const volunteerSkillRepository = dataSource.getRepository(VolunteerSkill);
     const volunteerTagRepository = dataSource.getRepository(VolunteerTag);
@@ -1123,8 +1128,9 @@ async function run(): Promise<void> {
         const team = volunteerTeamRepository.create({
           name: `${operationalTeam.kind} · ${operationalTeam.zone}`,
           code: teamCode,
-          description: `Equipe opérationnelle pour le périmètre ${operationalTeam.zone.toLowerCase()} sur le site du rassemblement.`,
+          description: `Equipe opérationnelle pour le périmètre ${operationalTeam.zone.toLowerCase()}`,
           isActive: true,
+          typeId: teamTypeIdByCode.get(operationalTeam.typeCode) ?? null,
         });
         volunteerTeamsToCreate.push(team);
         localTeams.push(team);

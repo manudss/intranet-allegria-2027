@@ -22,6 +22,7 @@ import {
   CreateVolunteerShiftDto,
   DayViewQueryDto,
   FindVolunteerMissionsQueryDto,
+  FindVolunteerShiftsQueryDto,
   UpdateVolunteerMissionDto,
   UpdateVolunteerShiftDto,
 } from './volunteer-missions.types';
@@ -68,6 +69,13 @@ export class VolunteerMissionsController {
   @Get('day-view')
   dayView(@Req() req: UserRequest, @Query() query: DayViewQueryDto) {
     return this.volunteerMissionsService.dayView(req.user, query);
+  }
+
+  @ApiOperation({ summary: 'Lister tous les créneaux (planning, kanban) avec filtres équipes/période/statut' })
+  @AccessModule('OPERATIONAL_TEAMS')
+  @Get('shifts')
+  listAllShifts(@Req() req: UserRequest, @Query() query: FindVolunteerShiftsQueryDto) {
+    return this.volunteerMissionsService.listShiftsFiltered(req.user, query);
   }
 
   @ApiOperation({ summary: 'Recuperer une mission benevole' })

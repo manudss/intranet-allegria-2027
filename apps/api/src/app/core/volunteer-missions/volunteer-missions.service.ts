@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, In, Repository } from 'typeorm';
 import {
   Volunteer,
   VolunteerMission,
@@ -23,6 +23,7 @@ import {
 } from '../entities';
 import {
   ChangeVolunteerMissionStatusDto,
+  FindVolunteerShiftsQueryDto,
   ChangeVolunteerShiftStatusDto,
   CreateVolunteerMissionDto,
   CreateVolunteerShiftDto,
@@ -475,6 +476,61 @@ export class VolunteerMissionsService {
       const endDay = shift.endAt.toISOString().slice(0, 10);
       return startDay <= day && endDay >= day && this.canAccessMission(scope, shift.mission);
     });
+  }
+
+  /**
+   * Liste tous les créneaux visibles par l'utilisateur, avec mission et équipe,
+   * pour les vues planning et kanban. Filtres optionnels : équipes (csv d'ids),
+   * période [from, to] (chevauchement) et statut.
+   */
+  async listShiftsFiltered(
+    actingUser: SessionUser,
+    query: FindVolunteerShiftsQueryDto,
+  ): Promise<VolunteerShift[]> {
+    const scope = await this.resolveScope(actingUser);
+
+    const teamIds = (query.volunteerTeamIds ?? '')
+      .split(',')
+      .map((raw) => Number(raw.trim()))
+      .filter((id) => Number.isInteger(id) && id > 0);
+
+    const from = query.from?.trim() ? this.parseDay(query.from, 'from') : null;
+    const to = query.to?.trim() ? this.parseDay(query.to, 'to') : null;
+    if (from && to && from > to) {
+      throw new BadRequestException('from doit etre anterieur ou egal a to');
+    }
+
+    if (query.status && !Object.values(VolunteerShiftStatus).includes(query.status)) {
+      throw new BadRequestException(`status invalide : ${query.status}`);
+    }
+
+    // Filtres équipes et statut appliqués en base (évite de charger tous les
+    // créneaux du festival quand le planning n'en affiche qu'une partie). Le
+    // filtre de période reste en mémoire : il compare les jours ISO (UTC),
+    // ce que le SQL ne reproduit pas sans ambiguïté de fuseau.
+    const where: FindOptionsWhere<VolunteerShift> = {};
+    if (query.status) where.status = query.status;
+    if (teamIds.length) where.mission = { volunteerTeamId: In(teamIds) };
+
+    const shifts = await this.shiftsRepository.find({
+      where,
+      relations: {
+        mission: { volunteerTeam: true, responsibleVolunteer: true },
+        assignments: { volunteer: true, assignedByUser: true },
+      },
+      order: { startAt: 'ASC' },
+    });
+
+    return shifts
+      .filter((shift) => this.canAccessMission(scope, shift.mission))
+      .filter((shift) => {
+        const startDay = shift.startAt.toISOString().slice(0, 10);
+        const endDay = shift.endAt.toISOString().slice(0, 10);
+        if (from && endDay < from) return false;
+        if (to && startDay > to) return false;
+        return true;
+      })
+      .map((shift) => this.withAssignmentCounters(shift));
   }
 
   async getStatusCounters(actingUser: SessionUser): Promise<{

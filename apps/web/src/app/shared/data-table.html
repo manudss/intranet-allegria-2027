@@ -210,14 +210,18 @@
                       size="s"
                       tuiChip
                       [appearance]="
-                        column.presentation?.autoColor ? 'custom' : cellAppearance(column, row)
+                        column.presentation?.color?.(row) || column.presentation?.autoColor
+                          ? 'custom'
+                          : cellAppearance(column, row)
                       "
                       [iconStart]="cellIcon(column, row)"
                       [style.background-color]="
-                        column.presentation?.autoColor
+                        column.presentation?.color?.(row) ??
+                        (column.presentation?.autoColor
                           ? (cellText(column, row) | tuiAutoColor)
-                          : null
+                          : null)
                       "
+                      [style.color]="column.presentation?.textColor?.(row) ?? null"
                       >{{ column.value(row) }}</span
                     >
                   }

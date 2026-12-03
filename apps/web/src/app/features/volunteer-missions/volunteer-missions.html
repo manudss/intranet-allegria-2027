@@ -2,79 +2,169 @@
   title="Missions opérationnelles"
   description="Pilotage des missions bénévoles et des créneaux associés."
 >
-  @if (canWrite()) {
-    <button actions tuiButton (click)="openCreateMission()">Nouvelle mission</button>
-  }
+  <div actions class="header-actions">
+    <div class="view-switch" role="tablist" aria-label="Vue des missions">
+      <button
+        type="button"
+        role="tab"
+        [class.active]="view() === 'liste'"
+        [attr.aria-selected]="view() === 'liste'"
+        (click)="setView('liste')"
+      >
+        Liste
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.active]="view() === 'planning'"
+        [attr.aria-selected]="view() === 'planning'"
+        (click)="setView('planning')"
+      >
+        Planning
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.active]="view() === 'kanban'"
+        [attr.aria-selected]="view() === 'kanban'"
+        (click)="setView('kanban')"
+      >
+        Par statut
+      </button>
+    </div>
+    @if (canWrite()) {
+      <button tuiButton (click)="openCreateMission()">Nouvelle mission</button>
+    }
+  </div>
 
-  <div class="filters">
+  <app-mission-team-selector
+    beforeTitle
+    [teams]="teams()"
+    [myTeamIds]="myTeamIds()"
+    [selectedTeamIds]="selectedTeamIds() ?? null"
+    (selectionChange)="setSelectedTeams($event)"
+  />
 
-      <tui-textfield iconStart="@tui.users" tuiTextfieldSize="m" tuiChevron [stringify]="stringifyTeamFilter">
-        <label tuiLabel for="equipe">
-          Équipe
-        </label>
-        <input
-          placeholder="Toutes"
-          tuiSelect
-          [ngModel]="filters().volunteerTeamId"
-          (ngModelChange)="setTeamFilter($event ?? '')"
-          id="equipe"
-        />
-
-        <tui-data-list-wrapper *tuiDropdown [items]="teamFilterItems()"/>
-      </tui-textfield>
-
-
-      <tui-textfield iconStart="@tui.map-pin" tuiTextfieldSize="m">
-        <label tuiLabel for="lieu">
-          Lieu
-        </label>
+  <div class="allegria-card filters-card">
+    <div class="shared-filters">
+      <tui-textfield iconStart="@tui.search" tuiTextfieldSize="m" class="search-field">
+        <label tuiLabel for="recherche">Recherche</label>
         <input
           tuiInput
-          placeholder="Gymnase, chapelle..."
-          [value]="filters().location"
-          (input)="setLocationFilter($any($event.target).value)"
+          placeholder="Titre, équipe, lieu..."
+          [value]="searchQuery()"
+          (input)="setSearchQuery($any($event.target).value)"
+          id="recherche"
+        />
+      </tui-textfield>
+
+      <tui-textfield multi tuiChevron tuiTextfieldSize="m" class="location-field">
+        <label tuiLabel for="lieu">Lieu</label>
+        <input
+          tuiInputChip
+          tuiSelectLike
           id="lieu"
+          aria-label="Filtrer par lieu"
+          [placeholder]="locationFilter().length ? '' : 'Tous les lieux'"
+          [ngModel]="locationFilter()"
+          [ngModelOptions]="standaloneModel"
+          (ngModelChange)="setLocationFilter($event)"
         />
+        <ng-template tuiItem />
+        <ng-container *tuiDropdown>
+          <tui-data-list tuiMultiSelectGroup>
+            @for (option of locationOptions(); track option) {
+              <button tuiOption type="button" [value]="option">{{ option }}</button>
+            } @empty {
+              <p class="empty-options">Aucun lieu</p>
+            }
+          </tui-data-list>
+        </ng-container>
       </tui-textfield>
 
+      @if (view() === 'liste') {
+        <div class="date-filter">
+          <app-event-date-selector
+            label="Date"
+            [config]="eventDateConfig"
+            [value]="filters().date"
+            (valueChange)="setDateFilter($any($event))"
+          />
+        </div>
+      }
 
-
-      <tui-textfield iconStart="@tui.activity" tuiTextfieldSize="m" tuiChevron [stringify]="stringifyMissionStatusFilter">
-        <label tuiLabel for="status">
-          Statut
-        </label>
-          <input
-          placeholder="Tous"
-          tuiSelect
-          [ngModel]="filters().status"
-          (ngModelChange)="setStatusFilter($event)"
-          id="status"
-        />
-        <tui-data-list-wrapper *tuiDropdown [items]="missionStatusFilterItems"/>
-
-      </tui-textfield>
-
-
-
+      <div class="filter-group" role="group" aria-label="Filtrer par statut">
+        <span class="filter-label">Statut</span>
+        <div class="chips-row">
+          @for (status of missionStatuses; track status) {
+            <app-filter-chip
+              [selected]="!disabledStatuses().has(status)"
+              [color]="missionStatusColor(status)"
+              (toggled)="toggleStatusFilter(status)"
+            >
+              {{ missionStatusLabel(status) }}
+            </app-filter-chip>
+          }
+        </div>
+      </div>
+      @if (branchFilters().length > 1) {
+        <div class="filter-group" role="group" aria-label="Filtrer par commission">
+          <span class="filter-label">Commission</span>
+          <div class="chips-row">
+            @for (branch of branchFilters(); track branch.id) {
+              <app-filter-chip
+                [selected]="!disabledBranchIds().has(branch.id)"
+                [color]="teamTypeColor(branch.id).base"
+                (toggled)="toggleBranchFilter(branch.id)"
+              >
+                {{ branch.label }}
+              </app-filter-chip>
+            }
+          </div>
+        </div>
+      }
+    </div>
   </div>
-  <div class="date-filter">
-    <app-event-date-selector
-      label="Date"
-      hint="Filtrer par date de preparation, de rassemblement ou de rangement."
-      [config]="eventDateConfig"
-      [value]="filters().date"
-      (valueChange)="setDateFilter($any($event))"
-    />
-  </div>
+
+  @if (view() === 'liste') {
 
   @if (loading()) {
     <app-loading-skeleton />
   } @else {
     <app-data-table
-      [rows]="missions()"
+      [rows]="visibleMissions()"
       [columns]="columns"
       (rowSelected)="openMission($event)"
     />
+  }
+  } @else if (view() === 'planning') {
+    @if (allShiftsLoading()) {
+      <app-loading-skeleton />
+    } @else {
+      <app-shifts-planning
+        [shifts]="planningShifts()"
+        [search]="searchQuery()"
+        [teams]="teams()"
+        [selectedTeamIds]="selectedTeamIds() ?? null"
+        [days]="eventDays()"
+        [mode]="planningMode()"
+        [day]="planningDay()"
+        (modeChange)="setPlanningMode($event)"
+        (dayChange)="setPlanningDay($event)"
+        (shiftSelected)="onShiftSelected($event)"
+      />
+    }
+  } @else {
+    @if (allShiftsLoading()) {
+      <app-loading-skeleton />
+    } @else {
+      <app-shifts-kanban
+        [shifts]="kanbanShifts()"
+        [canWrite]="canWrite()"
+        (shiftSelected)="onShiftSelected($event)"
+        (statusChange)="onKanbanStatusChange($event)"
+      />
+    }
   }
 </app-page-layout>
 
@@ -94,15 +184,22 @@
 
     @if (drawerMode() === 'detail') {
       <div class="chips">
-        <span size="m" tuiBadge [appearance]="statusAppearance(selectedMission()?.status || VolunteerMissionStatus.DRAFT)">{{ missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT) }}</span>
-        <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</span>
+        <span size="m" tuiBadge appearance="custom" [style.background]="statusChipBg(selectedMission()?.status)" [style.color]="statusChipFg(selectedMission()?.status)">{{ missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT) }}</span>
+        <span
+          size="m"
+          tuiBadge
+          appearance="custom"
+          class="team-badge"
+          [style.background]="typeChipBg()"
+          [style.color]="typeChipFg()"
+        ><span class="team-dot" [style.background]="missionTeamColor().base" aria-hidden="true"></span>{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</span>
         @if (selectedMission()?.isOptional) { <span size="m" tuiBadge appearance="neutral">Optionnelle</span> }
         @if (selectedMission()?.location) { <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.location }}</span> }
       </div>
       @if (selectedMission()?.placeId) {
         <div class="place-full"><app-place-card [placeId]="selectedMission()?.placeId ?? null" /></div>
       }
-      @if (selectedMission()?.description) { <p class="mission-desc">{{ selectedMission()?.description }}</p> }
+      @if (selectedMission()?.description) { <app-rich-text class="mission-desc" [text]="selectedMission()?.description ?? ''" /> }
       <div class="tiles">
         <div class="tile"><strong>{{ summary().active }}<small> / {{ summary().capacity }}</small></strong><span>places pourvues (cumul des créneaux)</span></div>
         <div class="tile"><strong>{{ summary().confirmed }}</strong><span>affectations confirmées</span></div>
@@ -113,10 +210,12 @@
         <div class="status-actions">
           @for (status of missionStatuses; track status) {
             <button
-              tuiButton
-              size="s"
+              class="status-btn"
+              [class.active]="status === selectedMission()?.status"
               type="button"
-              [appearance]="status === selectedMission()?.status ? 'primary' : 'secondary'"
+              [style.background]="statusChipBg(status)"
+              [style.color]="statusChipFg(status)"
+              [style.border-color]="missionStatusColor(status)"
               [disabled]="status === selectedMission()?.status"
               (click)="changeMissionStatus(status)"
             >
@@ -162,7 +261,7 @@
                     shift.location || selectedMission()?.location || 'Sans lieu'
                   }}</span>
                   <span class="shift-head-side">
-                  <span size="s" tuiBadge [appearance]="statusAppearance(shift.status)">{{
+                  <span size="s" tuiBadge appearance="custom" [style.background]="shiftChipBg(shift.status)" [style.color]="shiftChipFg(shift.status)">{{
                       shiftStatusLabel(shift.status)
                     }}</span>
                   @if (canWrite()) {
@@ -213,7 +312,7 @@
                   {{ shift.activeAssignmentsCount ?? 0 }} · Confirmés :
                   {{ shift.confirmedAssignmentsCount ?? 0 }}
                 </p>
-                @if (shift.notes) { <small class="shift-notes">{{ shift.notes }}</small> }
+                @if (shift.notes) { <app-rich-text class="shift-notes" [text]="shift.notes ?? ''" [clamp]="true" /> }
                 <progress class="gauge" [class.full]="(shift.activeAssignmentsCount ?? 0) >= (shift.capacity ?? 0) && !!shift.capacity" [max]="shift.capacity || 1" [value]="shift.activeAssignmentsCount ?? 0"></progress>
                 <div class="shift-people-row">
                   <tui-avatar-stack class="shift-stack">
@@ -351,18 +450,21 @@
       </section>
     } @else {
       <form class="drawer-form">
-        <tui-textfield iconStart="@tui.briefcase">
+        <tui-textfield iconStart="@tui.briefcase" class="wide">
           <label for="titre-2" tuiLabel>Titre</label
           ><input tuiInput [formField]="missionForm.title" id="titre-2"/>
         </tui-textfield>
-        <app-place-select [placeId]="missionModel().placeId ?? null" [roomId]="missionModel().roomId ?? null" (selectionChange)="setMissionPlace($event)" />
-        @if (!missionModel().placeId) {
-        <tui-textfield iconStart="@tui.map-pin">
-          <label for="lieu-3" tuiLabel>Lieu en texte libre (non rattaché)</label
-          ><input tuiInput [formField]="missionForm.location" id="lieu-3"/>
-        </tui-textfield>
-        }
-        <tui-textfield iconStart="@tui.users" tuiChevron [stringify]="stringifyTeam">
+        <fieldset class="place-box">
+          <legend>Lieu</legend>
+          <app-place-select [compactCard]="true" [placeId]="missionModel().placeId ?? null" [roomId]="missionModel().roomId ?? null" (selectionChange)="setMissionPlace($event)" />
+          @if (!missionModel().placeId) {
+          <tui-textfield iconStart="@tui.map-pin">
+            <label for="lieu-3" tuiLabel>Lieu en texte libre (non rattaché)</label
+            ><input tuiInput [formField]="missionForm.location" id="lieu-3"/>
+          </tui-textfield>
+          }
+        </fieldset>
+        <tui-textfield iconStart="@tui.users" tuiChevron [stringify]="stringifyTeam" class="wide">
           <label for="equipe-operationnelle" tuiLabel>Équipe opérationnelle</label
           ><input
           tuiSelect
@@ -385,14 +487,14 @@
         <label class="check"
         ><input type="checkbox" [formField]="missionForm.isOptional"/> Optionnelle</label
         >
-        <tui-textfield iconStart="@tui.file-text" class="wide">
-          <label for="description-2" tuiLabel>Description</label
-          ><textarea
-          tuiTextarea
-          [formField]="$any(missionForm.description)"
-          id="description-2"
-        ></textarea>
-        </tui-textfield>
+        <app-markdown-editor
+          class="wide"
+          label="Description"
+          inputId="description-2"
+          [rows]="4"
+          [value]="missionModel().description ?? ''"
+          (valueChange)="setMissionDescription($event)"
+        />
       </form>
     }
 

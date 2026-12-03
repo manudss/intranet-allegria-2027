@@ -386,3 +386,130 @@ describe('changeStatus (mission) — journalisation', () => {
     );
   });
 });
+
+// ─── listShiftsFiltered (planning / kanban) ──────────────────────────────────
+
+describe('listShiftsFiltered', () => {
+  const mkShift = (
+    id: number,
+    teamId: number | null,
+    startAt: string,
+    endAt: string,
+    assignments: { status: string }[] = [],
+    responsibleVolunteerId: number | null = null,
+  ) => ({
+    id,
+    missionId: 100 + id,
+    startAt: new Date(startAt),
+    endAt: new Date(endAt),
+    status: VolunteerShiftStatus.TODO,
+    isOptional: false,
+    mission: {
+      id: 100 + id,
+      volunteerTeamId: teamId,
+      volunteerTeam: teamId ? { id: teamId, code: `TEAM${teamId}` } : null,
+      responsibleVolunteerId,
+    },
+    assignments,
+  });
+
+  function makeShiftsService(
+    shifts: unknown[],
+    opts: { volunteer?: unknown; memberships?: unknown[] } = {},
+  ) {
+    const find = vi.fn().mockResolvedValue(shifts);
+    const service = new VolunteerMissionsService(
+      {} as never,
+      { find } as never,
+      { findOneBy: vi.fn() } as never,
+      { findOne: vi.fn().mockResolvedValue(opts.volunteer ?? null) } as never,
+      { find: vi.fn().mockResolvedValue(opts.memberships ?? []) } as never,
+      { save: vi.fn() } as never,
+      { save: vi.fn() } as never,
+    );
+    return Object.assign(service, { shiftsFind: find });
+  }
+
+  it('retourne tous les créneaux avec compteurs pour un ADMIN (annulées exclues du compteur actif)', async () => {
+    const service = makeShiftsService([
+      mkShift(1, 7, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z', [
+        { status: 'CONFIRMED' },
+        { status: 'PROVISIONAL' },
+        { status: 'CANCELLED' },
+      ]),
+      mkShift(2, null, '2027-10-31T08:00:00.000Z', '2027-10-31T10:00:00.000Z'),
+    ]);
+
+    const result = await service.listShiftsFiltered(ADMIN, {});
+
+    expect(result).toHaveLength(2);
+    expect(result[0].activeAssignmentsCount).toBe(2);
+    expect(result[0].confirmedAssignmentsCount).toBe(1);
+  });
+
+  it('filtre par équipes (csv) en base : les autres équipes et transversales ne sont pas chargées', async () => {
+    // La base ne renvoie déjà que l'équipe 7 (le filtre est dans le WHERE).
+    const service = makeShiftsService([
+      mkShift(1, 7, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z'),
+    ]);
+
+    const result = await service.listShiftsFiltered(ADMIN, { volunteerTeamIds: '7' });
+
+    expect(result.map((shift) => shift.id)).toEqual([1]);
+    const where = service.shiftsFind.mock.calls[0][0].where;
+    expect(where.mission.volunteerTeamId._type).toBe('in');
+    expect(where.mission.volunteerTeamId._value).toEqual([7]);
+  });
+
+  it('applique le filtre de statut en base et refuse un statut inconnu', async () => {
+    const service = makeShiftsService([]);
+    await service.listShiftsFiltered(ADMIN, { status: VolunteerShiftStatus.IN_PROGRESS });
+    expect(service.shiftsFind.mock.calls[0][0].where.status).toBe(
+      VolunteerShiftStatus.IN_PROGRESS,
+    );
+
+    await expect(
+      service.listShiftsFiltered(ADMIN, { status: 'PASUNSTATUT' as VolunteerShiftStatus }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('filtre par période en incluant les créneaux qui chevauchent [from, to]', async () => {
+    const service = makeShiftsService([
+      mkShift(1, 7, '2027-10-30T22:00:00.000Z', '2027-10-31T01:00:00.000Z'),
+      mkShift(2, 7, '2027-11-02T06:30:00.000Z', '2027-11-02T09:30:00.000Z'),
+      mkShift(3, 7, '2027-11-05T06:30:00.000Z', '2027-11-05T09:30:00.000Z'),
+    ]);
+
+    const result = await service.listShiftsFiltered(ADMIN, {
+      from: '2027-10-31',
+      to: '2027-11-03',
+    });
+
+    expect(result.map((shift) => shift.id)).toEqual([1, 2]);
+  });
+
+  it('refuse une période from > to', async () => {
+    const service = makeShiftsService([]);
+    await expect(
+      service.listShiftsFiltered(ADMIN, { from: '2027-11-03', to: '2027-10-31' }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('restreint un utilisateur équipe à ses équipes (memberships)', async () => {
+    const service = makeShiftsService(
+      [
+        mkShift(1, 7, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z'),
+        mkShift(2, 8, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z'),
+        mkShift(3, 8, '2027-10-31T08:00:00.000Z', '2027-10-31T10:00:00.000Z', [], 42),
+      ],
+      {
+        volunteer: { id: 42, user: { id: 3 } },
+        memberships: [{ volunteerTeamId: 7 }],
+      },
+    );
+
+    const result = await service.listShiftsFiltered(VOLUNTEER_WRITER, {});
+
+    expect(result.map((shift) => shift.id)).toEqual([1, 3]);
+  });
+});

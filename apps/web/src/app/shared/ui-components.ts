@@ -8,6 +8,7 @@ import { TuiTitle } from "@taiga-ui/core";
   standalone: true,
   template: `
     <main tuiNavigationMain class="page-layout">
+      <ng-content select="[beforeTitle]"/>
       <header tuiSubheader>
         <div tuiTitle>
           @if (title()) {

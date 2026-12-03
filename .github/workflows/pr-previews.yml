@@ -1,5 +1,8 @@
 name: PR Previews
 
+# Alegria previews run on the FIRST Render account only (decision of Emmanuel, 3 Dec 2026).
+# The `/preview2` comment (second account, image) is retired; the second account is for Lyam.
+
 # SECURITY MODEL
 # - pull_request_target: this file and scripts/render-pr-previews.mjs are read from the BASE branch.
 #   issue_comment and workflow_dispatch runs also execute the DEFAULT branch version:
@@ -129,25 +132,6 @@ jobs:
           NEON_DB_URL_DIRECT: ${{ steps.creds.outputs.db_url }}
           NEON_BRANCH_NAME: preview/pr-${{ github.event.issue.number }}
         run: node scripts/render-pr-previews.mjs refresh
-
-  refresh2-comment:
-    name: Preview on the second Render account (/preview2 comment)
-    if: >-
-      github.event_name == 'issue_comment' &&
-      github.event.issue.pull_request &&
-      (github.event.comment.body == '/preview2' || startsWith(github.event.comment.body, format('/preview2{0}', ' ')) || startsWith(github.event.comment.body, format('/preview2{0}', fromJSON('"\n"'))) || startsWith(github.event.comment.body, format('/preview2{0}', fromJSON('"\r"')))) &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
-    runs-on: ubuntu-latest
-    steps:
-      # /preview2 only dispatches the image workflow (built on GitHub, served by the second
-      # Render account, zero Render build minutes). No secret is used here; the dispatched
-      # run reads its code from the default branch.
-      - name: Dispatch the second-account image preview
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.issue.number }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: gh workflow run pr-preview-lyam.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f pr="$PR_NUMBER"
 
   refresh-manual:
     name: Deploy the previews on demand (manual dispatch)

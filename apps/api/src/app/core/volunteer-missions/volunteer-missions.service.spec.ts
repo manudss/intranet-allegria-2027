@@ -417,15 +417,17 @@ describe('listShiftsFiltered', () => {
     shifts: unknown[],
     opts: { volunteer?: unknown; memberships?: unknown[] } = {},
   ) {
-    return new VolunteerMissionsService(
+    const find = vi.fn().mockResolvedValue(shifts);
+    const service = new VolunteerMissionsService(
       {} as never,
-      { find: vi.fn().mockResolvedValue(shifts) } as never,
+      { find } as never,
       { findOneBy: vi.fn() } as never,
       { findOne: vi.fn().mockResolvedValue(opts.volunteer ?? null) } as never,
       { find: vi.fn().mockResolvedValue(opts.memberships ?? []) } as never,
       { save: vi.fn() } as never,
       { save: vi.fn() } as never,
     );
+    return Object.assign(service, { shiftsFind: find });
   }
 
   it('retourne tous les créneaux avec compteurs pour un ADMIN (annulées exclues du compteur actif)', async () => {
@@ -445,16 +447,30 @@ describe('listShiftsFiltered', () => {
     expect(result[0].confirmedAssignmentsCount).toBe(1);
   });
 
-  it('filtre par équipes (csv) et exclut les missions transversales quand un filtre est posé', async () => {
+  it('filtre par équipes (csv) en base : les autres équipes et transversales ne sont pas chargées', async () => {
+    // La base ne renvoie déjà que l'équipe 7 (le filtre est dans le WHERE).
     const service = makeShiftsService([
       mkShift(1, 7, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z'),
-      mkShift(2, 8, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z'),
-      mkShift(3, null, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z'),
     ]);
 
     const result = await service.listShiftsFiltered(ADMIN, { volunteerTeamIds: '7' });
 
     expect(result.map((shift) => shift.id)).toEqual([1]);
+    const where = service.shiftsFind.mock.calls[0][0].where;
+    expect(where.mission.volunteerTeamId._type).toBe('in');
+    expect(where.mission.volunteerTeamId._value).toEqual([7]);
+  });
+
+  it('applique le filtre de statut en base et refuse un statut inconnu', async () => {
+    const service = makeShiftsService([]);
+    await service.listShiftsFiltered(ADMIN, { status: VolunteerShiftStatus.IN_PROGRESS });
+    expect(service.shiftsFind.mock.calls[0][0].where.status).toBe(
+      VolunteerShiftStatus.IN_PROGRESS,
+    );
+
+    await expect(
+      service.listShiftsFiltered(ADMIN, { status: 'PASUNSTATUT' as VolunteerShiftStatus }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('filtre par période en incluant les créneaux qui chevauchent [from, to]', async () => {

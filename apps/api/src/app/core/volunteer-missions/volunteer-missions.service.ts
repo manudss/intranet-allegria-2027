@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, In, Repository } from 'typeorm';
 import {
   Volunteer,
   VolunteerMission,
@@ -500,8 +500,20 @@ export class VolunteerMissionsService {
       throw new BadRequestException('from doit etre anterieur ou egal a to');
     }
 
+    if (query.status && !Object.values(VolunteerShiftStatus).includes(query.status)) {
+      throw new BadRequestException(`status invalide : ${query.status}`);
+    }
+
+    // Filtres équipes et statut appliqués en base (évite de charger tous les
+    // créneaux du festival quand le planning n'en affiche qu'une partie). Le
+    // filtre de période reste en mémoire : il compare les jours ISO (UTC),
+    // ce que le SQL ne reproduit pas sans ambiguïté de fuseau.
+    const where: FindOptionsWhere<VolunteerShift> = {};
+    if (query.status) where.status = query.status;
+    if (teamIds.length) where.mission = { volunteerTeamId: In(teamIds) };
+
     const shifts = await this.shiftsRepository.find({
-      where: query.status ? { status: query.status } : {},
+      where,
       relations: {
         mission: { volunteerTeam: true, responsibleVolunteer: true },
         assignments: { volunteer: true, assignedByUser: true },
@@ -511,9 +523,6 @@ export class VolunteerMissionsService {
 
     return shifts
       .filter((shift) => this.canAccessMission(scope, shift.mission))
-      .filter((shift) =>
-        teamIds.length ? teamIds.includes(shift.mission?.volunteerTeamId ?? -1) : true,
-      )
       .filter((shift) => {
         const startDay = shift.startAt.toISOString().slice(0, 10);
         const endDay = shift.endAt.toISOString().slice(0, 10);

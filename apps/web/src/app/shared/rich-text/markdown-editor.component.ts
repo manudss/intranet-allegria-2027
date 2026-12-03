@@ -39,7 +39,7 @@ import { RichTextComponent } from './rich-text.component';
       @if (preview()) {
         <div class="md-preview" data-testid="md-preview"><app-rich-text [text]="value()" /></div>
       } @else {
-        <tui-textfield>
+        <tui-textfield [style.min-height.rem]="rows() * 1.3 + 2">
           <label [for]="inputId()" tuiLabel>{{ label() }}</label
           ><textarea
             #area
@@ -60,6 +60,8 @@ import { RichTextComponent } from './rich-text.component';
     :host { display: block; min-width: 0; }
     .md { display: grid; gap: 0.35rem; }
     .md tui-textfield { inline-size: 100%; }
+    /* Le bouton « effacer » de Taiga chevauche le début du texte : masqué dans cet éditeur. */
+    .md tui-textfield ::ng-deep .t-content { display: none; }
     .md-toolbar { display: flex; gap: 0.15rem; align-items: center; }
     .md-toolbar button { min-width: 2rem; }
     .md-spacer { flex: 1; }

@@ -63,6 +63,8 @@ export interface DataTableCellPresentation<T> {
   readonly autoColor?: boolean;
   /** Couleur de fond explicite du chip (prioritaire sur autoColor). */
   readonly color?: (row: T) => string | null;
+  /** Couleur de texte explicite du chip (associée à color pour les puces teintées). */
+  readonly textColor?: (row: T) => string | null;
   /** For 'chips' type: returns an array of string values to display as chips. */
   readonly values?: (row: T) => readonly string[];
 }

@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { VolunteerShift, VolunteerShiftStatus } from '../../models/models';
 import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
-import { teamColor } from './team-colors';
+import { teamTypeColor } from './team-colors';
 
 export type KanbanColumnKey = 'apourvoir' | 'afaire' | 'encours' | 'complet';
 
@@ -180,7 +180,7 @@ export class ShiftsKanbanComponent {
   readonly statusChange = output<{ shift: VolunteerShift; status: VolunteerShiftStatus }>();
 
   readonly columns = KANBAN_COLUMNS;
-  readonly colorOf = (shift: VolunteerShift) => teamColor(shift.mission?.volunteerTeamId ?? null);
+  readonly colorOf = (shift: VolunteerShift) => teamTypeColor(shift.mission?.volunteerTeam?.typeId ?? null);
 
   readonly byColumn = computed(() => {
     const groups: Record<KanbanColumnKey, VolunteerShift[]> = {

@@ -221,6 +221,7 @@
                           ? (cellText(column, row) | tuiAutoColor)
                           : null)
                       "
+                      [style.color]="column.presentation?.textColor?.(row) ?? null"
                       >{{ column.value(row) }}</span
                     >
                   }

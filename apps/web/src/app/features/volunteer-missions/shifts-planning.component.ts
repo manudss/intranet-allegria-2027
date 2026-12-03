@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { VolunteerShift, VolunteerTeam } from '../../models/models';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
-import { teamColor } from './team-colors';
+import { teamTypeColor } from './team-colors';
 import {
   DayGridLayout,
   DayGridOverflow,
@@ -559,7 +559,7 @@ export class ShiftsPlanningComponent {
   }
 
   cardColor(shift: VolunteerShift) {
-    return teamColor(shift.mission?.volunteerTeamId ?? null);
+    return teamTypeColor(shift.mission?.volunteerTeam?.typeId ?? null);
   }
 
   teamName(shift: VolunteerShift): string {

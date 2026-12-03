@@ -43,7 +43,7 @@ import { MissionTeamSelectorComponent } from './team-selector.component';
 import { PlanningMode, ShiftsPlanningComponent } from './shifts-planning.component';
 import { ShiftsKanbanComponent } from './shifts-kanban.component';
 import { textMatchesSearch,  daysBetween } from './shifts-planning.utils';
-import { teamColor, teamTypeColor } from './team-colors';
+import { TeamColor, teamTypeColor } from './team-colors';
 import { ShiftFormDialogComponent } from './shift-form-dialog.component';
 
 const MISSION_STATUSES = Object.values(VolunteerMissionStatus);
@@ -70,7 +70,6 @@ export const MISSION_STATUS_TONE: Record<VolunteerMissionStatus, string> = {
   [VolunteerMissionStatus.NOT_DONE]: 'danger',
 };
 
-const MISSION_STATUS_APPEARANCE: Record<VolunteerMissionStatus, string> = MISSION_STATUS_TONE;
 
 /** Couleur réelle associée à chaque ton, tirée des variables de thème :
  * identique aux badges Taiga, en clair comme en sombre. */
@@ -85,6 +84,25 @@ const STATUS_TONE_COLOR: Record<string, string> = {
 /** Couleur d'un statut de mission, cohérente avec son badge partout dans la page. */
 export function missionStatusColor(status: VolunteerMissionStatus): string {
   return STATUS_TONE_COLOR[MISSION_STATUS_TONE[status]];
+}
+
+/** Traitement « puce » identique aux puces de filtres : fond doux + texte teinté,
+ * tiré des jetons de thème (clair et sombre). */
+export function chipBackground(cssColor: string): string {
+  return `color-mix(in srgb, ${cssColor} 15%, var(--tui-background-base, #fff))`;
+}
+
+export function chipText(cssColor: string): string {
+  return `color-mix(in srgb, ${cssColor} 55%, var(--tui-text-primary, currentColor))`;
+}
+
+/** Couleur de la commission d'une mission (source unique teamTypeColor). */
+export function missionTypeColor(
+  mission: Pick<VolunteerMission, 'volunteerTeam'> | null | undefined,
+): TeamColor {
+  return teamTypeColor(
+    mission?.volunteerTeam?.typeId ?? mission?.volunteerTeam?.type?.id ?? null,
+  );
 }
 
 /** Groupe de statut d'un créneau, aligné sur les statuts de mission : un créneau
@@ -162,7 +180,8 @@ export class VolunteerMissionsPage implements OnInit {
       presentation: {
         type: 'chip',
         icon: () => '@tui.users',
-        color: (mission) => teamColor(mission.volunteerTeamId).soft,
+        color: (mission) => chipBackground(missionTypeColor(mission).base),
+        textColor: (mission) => chipText(missionTypeColor(mission).base),
       },
     },
     {
@@ -173,7 +192,8 @@ export class VolunteerMissionsPage implements OnInit {
       filterValue: (mission) => mission.status,
       presentation: {
         type: 'chip',
-        appearance: (mission) => MISSION_STATUS_APPEARANCE[mission.status],
+        color: (mission) => chipBackground(missionStatusColor(mission.status)),
+        textColor: (mission) => chipText(missionStatusColor(mission.status)),
       },
     },
     {
@@ -385,8 +405,25 @@ export class VolunteerMissionsPage implements OnInit {
   );
 
   readonly missionTeamColor = computed(() =>
-    teamColor(this.selectedMission()?.volunteerTeamId ?? null),
+    missionTypeColor(this.selectedMission()),
   );
+
+  /** Traitement « puce » du badge de statut (fiche) : même source que les filtres. */
+  statusChipBg(status: VolunteerMissionStatus | undefined): string {
+    return chipBackground(missionStatusColor(status ?? VolunteerMissionStatus.DRAFT));
+  }
+
+  statusChipFg(status: VolunteerMissionStatus | undefined): string {
+    return chipText(missionStatusColor(status ?? VolunteerMissionStatus.DRAFT));
+  }
+
+  shiftChipBg(status: VolunteerShiftStatus): string {
+    return chipBackground(missionStatusColor(shiftStatusGroup(status)));
+  }
+
+  shiftChipFg(status: VolunteerShiftStatus): string {
+    return chipText(missionStatusColor(shiftStatusGroup(status)));
+  }
 
   missionForm = form(this.missionModel, (path) => {
     required(path.title);

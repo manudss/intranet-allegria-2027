@@ -184,7 +184,7 @@
 
     @if (drawerMode() === 'detail') {
       <div class="chips">
-        <span size="m" tuiBadge [appearance]="statusAppearance(selectedMission()?.status || VolunteerMissionStatus.DRAFT)">{{ missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT) }}</span>
+        <span size="m" tuiBadge appearance="custom" [style.background]="statusChipBg(selectedMission()?.status)" [style.color]="statusChipFg(selectedMission()?.status)">{{ missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT) }}</span>
         <span
           size="m"
           tuiBadge
@@ -259,7 +259,7 @@
                     shift.location || selectedMission()?.location || 'Sans lieu'
                   }}</span>
                   <span class="shift-head-side">
-                  <span size="s" tuiBadge [appearance]="statusAppearance(shift.status)">{{
+                  <span size="s" tuiBadge appearance="custom" [style.background]="shiftChipBg(shift.status)" [style.color]="shiftChipFg(shift.status)">{{
                       shiftStatusLabel(shift.status)
                     }}</span>
                   @if (canWrite()) {

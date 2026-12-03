@@ -16,7 +16,7 @@ describe('Traitement staff des inscriptions', () => {
     await new FamilyRegistration1790600000000().up(exec);
     await new RegistrationStaffWorkflow1791600000000().up(exec);
     await pg.exec(
-      "CREATE TABLE test_participants(id serial PRIMARY KEY,data jsonb NOT NULL); CREATE TABLE groups(id serial PRIMARY KEY, name varchar NOT NULL, diocese varchar); INSERT INTO groups(name, diocese) VALUES('Délégation fictive','Lyon')",
+      "CREATE TABLE users(id serial PRIMARY KEY,email varchar NOT NULL,\"isActive\" boolean NOT NULL DEFAULT true); INSERT INTO users(email,\"isActive\") VALUES('marie@example.test',true),('paul@example.test',true),('parti@example.test',false); CREATE TABLE test_participants(id serial PRIMARY KEY,data jsonb NOT NULL); CREATE TABLE groups(id serial PRIMARY KEY, name varchar NOT NULL, diocese varchar); INSERT INTO groups(name, diocese) VALUES('Délégation fictive','Lyon')",
     );
     const query = async (sql: string, params: unknown[] = []) => (await pg.query(sql, params)).rows;
     const repo = {
@@ -91,5 +91,49 @@ describe('Traitement staff des inscriptions', () => {
     await staff.note(a.familyId, a.youthId, 'Note A', 'paul@example.test');
     expect((await staff.history(b.familyId, b.youthId)).some((e) => e.detail === 'Note A')).toBe(false);
     await expect(staff.history(a.familyId, b.youthId)).rejects.toThrow();
+  });
+
+  it('assigne, réassigne et libère un dossier, avec une ligne de journal par changement', async () => {
+    const d = await submitted('Camille');
+    await staff.assign(d.familyId, d.youthId, 'marie@example.test', 'paul@example.test');
+    await staff.assign(d.familyId, d.youthId, 'marie@example.test', 'paul@example.test');
+    expect((await staff.assignments()).get(d.familyId + '/' + d.youthId)).toBe('marie@example.test');
+    await staff.assign(d.familyId, d.youthId, 'paul@example.test', 'marie@example.test');
+    await staff.assign(d.familyId, d.youthId, null, 'marie@example.test');
+    expect((await staff.assignments()).size).toBe(0);
+    const log = (await staff.history(d.familyId, d.youthId)).filter((e) => e.action === 'STAFF_ASSIGN').map((e) => e.detail).reverse();
+    expect(log).toEqual(['non assigné → marie@example.test', 'marie@example.test → paul@example.test', 'paul@example.test → non assigné']);
+  });
+
+  it('refuse un assigné sans compte actif ou une adresse invalide', async () => {
+    const d = await submitted('Camille');
+    await expect(staff.assign(d.familyId, d.youthId, 'parti@example.test', 'marie@example.test')).rejects.toThrow('compte actif');
+    await expect(staff.assign(d.familyId, d.youthId, 'inconnu@example.test', 'marie@example.test')).rejects.toThrow();
+    await expect(staff.assign(d.familyId, d.youthId, 'pas-un-mail', 'marie@example.test')).rejects.toThrow();
+    expect((await staff.assignments()).size).toBe(0);
+  });
+
+  it('assigne en masse (max 100) avec une ligne de journal par dossier', async () => {
+    const a = await submitted('Camille'), b = await submitted('Alexis');
+    await staff.assignMany([{ family: a.familyId, youth: a.youthId }, { family: b.familyId, youth: b.youthId }], 'paul@example.test', 'marie@example.test');
+    expect((await staff.assignments()).size).toBe(2);
+    expect((await staff.history(b.familyId, b.youthId))[0].action).toBe('STAFF_ASSIGN');
+    await expect(staff.assignMany([], 'paul@example.test', 'marie@example.test')).rejects.toThrow();
+    await expect(staff.assignMany(Array(101).fill({ family: a.familyId, youth: a.youthId }), 'paul@example.test', 'marie@example.test')).rejects.toThrow();
+  });
+
+  it('signale « ouvert par » aux autres, jamais à soi-même, et ne journalise l’ouverture qu’une fois par 30 minutes', async () => {
+    const d = await submitted('Camille');
+    await staff.touch(d.familyId, d.youthId, 'marie@example.test');
+    await staff.touch(d.familyId, d.youthId, 'marie@example.test');
+    expect((await staff.openedBy('paul@example.test')).get(d.familyId + '/' + d.youthId)).toBe('marie@example.test');
+    expect((await staff.openedBy('marie@example.test')).size).toBe(0);
+    expect((await staff.history(d.familyId, d.youthId)).filter((e) => e.action === 'STAFF_OPEN')).toHaveLength(1);
+    await pg.query("UPDATE registration_presence SET \"seenAt\"=now()-interval '5 minutes'");
+    expect((await staff.openedBy('paul@example.test')).size).toBe(0);
+  });
+
+  it('liste les comptes actifs assignables', async () => {
+    expect(await staff.staffMembers()).toEqual(['marie@example.test', 'paul@example.test']);
   });
 });

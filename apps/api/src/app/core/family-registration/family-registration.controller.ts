@@ -394,6 +394,38 @@ export class FamilyRegistrationStaffController {
     await this.assertYouth(scope, family, youth);
     return this.staff.note(family, youth, plainObject(raw).text, r.user.email);
   }
+  @Get('staff-members') staffMembers() {
+    return this.staff.staffMembers();
+  }
+  @Post(':family/youths/:youth/assign') async assign(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Body() raw: unknown,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.staff.assign(family, youth, plainObject(raw).assignee, r.user.email);
+  }
+  @Post('assign') async assignMany(
+    @Body() raw: unknown,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    const p = plainObject(raw);
+    const items = Array.isArray(p.items) ? (p.items as { family: string; youth: string }[]) : [];
+    for (const it of items) await this.assertYouth(scope, String(it?.family), String(it?.youth));
+    return this.staff.assignMany(items, p.assignee, r.user.email);
+  }
+  @Post(':family/youths/:youth/presence') async presence(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.staff.touch(family, youth, r.user.email);
+  }
   @Get(':family/youths/:youth/documents') async documentsList(
     @Param('family') family: string,
     @Param('youth') youth: string,

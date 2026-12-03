@@ -2,6 +2,7 @@ import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { DatePipe } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { VolunteerShift, VolunteerShiftStatus } from '../../models/models';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 import { teamColor } from './team-colors';
 
 export type KanbanColumnKey = 'apourvoir' | 'afaire' | 'encours' | 'complet';
@@ -56,7 +57,7 @@ export function kanbanStatusFor(column: KanbanColumnKey): VolunteerShiftStatus {
 @Component({
   selector: 'app-shifts-kanban',
   standalone: true,
-  imports: [DragDropModule, DatePipe],
+  imports: [DragDropModule, DatePipe, RichTextComponent],
   template: `
     <section class="kanban" cdkDropListGroup>
       @for (column of columns; track column.key) {
@@ -92,6 +93,9 @@ export function kanbanStatusFor(column: KanbanColumnKey): VolunteerShiftStatus {
                   {{ shift.startAt | date: 'EEE d MMM HH:mm' }}–{{ shift.endAt | date: 'HH:mm' }}
                 </span>
                 <span class="kb-title">{{ shift.mission?.title ?? 'Mission' }}</span>
+                @if (shift.mission?.description) {
+                  <app-rich-text class="kb-desc" [text]="shift.mission!.description!" [clamp]="true" />
+                }
                 <span class="kb-team">
                   <span class="kb-dot" [style.background]="colorOf(shift).base"></span>
                   {{ shift.mission?.volunteerTeam?.name ?? 'Transversale' }}
@@ -109,6 +113,7 @@ export function kanbanStatusFor(column: KanbanColumnKey): VolunteerShiftStatus {
     </section>
   `,
   styles: [`
+    .kb-desc { font-size: 0.78rem; color: var(--tui-text-tertiary, #9a8fa0); }
     .kanban {
       display: grid;
       grid-template-columns: repeat(4, minmax(210px, 1fr));

@@ -13,6 +13,7 @@ import { VolunteerMissionsApiService } from '../../services/api.services';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { EventDateSelectorComponent } from '../../shared/event-date-selector/event-date-selector.component';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
 import { withLocationConfirm } from '../../shared/location-confirm';
 import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
@@ -50,7 +51,7 @@ function toLocalDateTime(isoDate: string): string {
 @Component({
   selector: 'app-shift-form-dialog',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, EventDateSelectorComponent],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, EventDateSelectorComponent, MarkdownEditorComponent],
   templateUrl: './shift-form-dialog.html',
   styleUrls: ['../../shared/crud.scss'],
 })
@@ -78,6 +79,10 @@ export class ShiftFormDialogComponent {
         }
       : shiftDraft(),
   );
+
+  protected setNotes(value: string): void {
+    this.model.update((m) => ({ ...m, notes: value }));
+  }
 
   protected readonly shiftForm = form(this.model, (path) => {
     required(path.startAt);

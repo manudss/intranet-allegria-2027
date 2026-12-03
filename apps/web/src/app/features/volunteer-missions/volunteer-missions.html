@@ -160,7 +160,7 @@
       @if (selectedMission()?.placeId) {
         <div class="place-full"><app-place-card [placeId]="selectedMission()?.placeId ?? null" /></div>
       }
-      @if (selectedMission()?.description) { <p class="mission-desc">{{ selectedMission()?.description }}</p> }
+      @if (selectedMission()?.description) { <app-rich-text class="mission-desc" [text]="selectedMission()?.description ?? ''" /> }
       <div class="tiles">
         <div class="tile"><strong>{{ summary().active }}<small> / {{ summary().capacity }}</small></strong><span>places pourvues (cumul des créneaux)</span></div>
         <div class="tile"><strong>{{ summary().confirmed }}</strong><span>affectations confirmées</span></div>
@@ -271,7 +271,7 @@
                   {{ shift.activeAssignmentsCount ?? 0 }} · Confirmés :
                   {{ shift.confirmedAssignmentsCount ?? 0 }}
                 </p>
-                @if (shift.notes) { <small class="shift-notes">{{ shift.notes }}</small> }
+                @if (shift.notes) { <app-rich-text class="shift-notes" [text]="shift.notes ?? ''" [clamp]="true" /> }
                 <progress class="gauge" [class.full]="(shift.activeAssignmentsCount ?? 0) >= (shift.capacity ?? 0) && !!shift.capacity" [max]="shift.capacity || 1" [value]="shift.activeAssignmentsCount ?? 0"></progress>
                 <div class="shift-people-row">
                   <tui-avatar-stack class="shift-stack">
@@ -446,15 +446,14 @@
         <label class="check"
         ><input type="checkbox" [formField]="missionForm.isOptional"/> Optionnelle</label
         >
-        <tui-textfield iconStart="@tui.file-text" class="wide">
-          <label for="description-2" tuiLabel>Description</label
-          ><textarea
-          tuiTextarea
-          rows="4"
-          [formField]="$any(missionForm.description)"
-          id="description-2"
-        ></textarea>
-        </tui-textfield>
+        <app-markdown-editor
+          class="wide"
+          label="Description"
+          inputId="description-2"
+          [rows]="4"
+          [value]="missionModel().description ?? ''"
+          (valueChange)="setMissionDescription($event)"
+        />
       </form>
     }
 

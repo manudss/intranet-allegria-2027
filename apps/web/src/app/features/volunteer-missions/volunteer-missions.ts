@@ -1,5 +1,7 @@
 import { PlaceCardComponent } from '../../shared/place-select/place-card.component';
 import { PlaceSelectComponent, PlaceSelection } from '../../shared/place-select/place-select.component';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { withLocationConfirm } from '../../shared/location-confirm';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -95,7 +97,7 @@ type MissionsView = 'liste' | 'planning' | 'kanban';
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, MarkdownEditorComponent, RichTextComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
@@ -445,6 +447,10 @@ export class VolunteerMissionsPage implements OnInit {
         finalize(() => this.allShiftsLoading.set(false)),
       )
       .subscribe((shifts) => this.allShifts.set(shifts));
+  }
+
+  setMissionDescription(value: string): void {
+    this.missionModel.update((m) => ({ ...m, description: value }));
   }
 
   setMissionPlace(sel: PlaceSelection): void {

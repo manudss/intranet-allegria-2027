@@ -1,0 +1,20 @@
+# Trois adresses pour les trois applications, toutes servies par la meme API (voir Dockerfile.preview).
+# Les noms viennent du workflow (INTRANET_HOST, SITE_HOST, MOBILE_HOST). alegria.dss.name reste la prod (Render).
+{$INTRANET_HOST} {
+	encode zstd gzip
+	reverse_proxy api:3000
+}
+
+{$SITE_HOST} {
+	encode zstd gzip
+	@app not path /site/* /api/* /health
+	rewrite @app /site{uri}
+	reverse_proxy api:3000
+}
+
+{$MOBILE_HOST} {
+	encode zstd gzip
+	@app not path /m/* /api/* /health
+	rewrite @app /m{uri}
+	reverse_proxy api:3000
+}

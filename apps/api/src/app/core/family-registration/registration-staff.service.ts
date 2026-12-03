@@ -35,6 +35,8 @@ export interface StaffQuery {
   diocese?: string;
   branch?: string;
   incomplete?: string;
+  /** Numéro de participant, pour le lien depuis la fiche Participant. */
+  participant?: string;
   sort?: string;
   page?: number;
   pageSize?: number;
@@ -230,6 +232,7 @@ export class RegistrationStaffService {
       if (query.diocese && r.dioceseId !== query.diocese) return false;
       if (query.branch && r.mejAgeGroup !== query.branch) return false;
       if (query.incomplete === '1' && r.signed >= r.required) return false;
+      if (query.participant && String(r.participantId) !== String(query.participant)) return false;
       return true;
     });
     return { byOthers, filtered: wanted.length ? byOthers.filter((r) => wanted.includes(r.state)) : byOthers };
@@ -294,6 +297,12 @@ export class RegistrationStaffService {
       await this.log(r.familyId, r.youthId, 'STAFF_EXPORT', actor);
     }
     return '\ufeff' + lines.join('\r\n') + '\r\n';
+  }
+
+  /** Dossier d'un jeune pour la fiche : foyer (contact, e-mail, révision) et dossier administratif. */
+  async detail(familyId: string, youthId: string) {
+    const f = await this.family.get(familyId);
+    return { id: f.id, email: f.email, contact: f.contact, revision: f.revision, youth: this.family.youth(f, youthId) };
   }
 
   async log(

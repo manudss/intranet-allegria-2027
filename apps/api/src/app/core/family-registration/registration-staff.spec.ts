@@ -172,6 +172,17 @@ describe('Traitement staff des inscriptions', () => {
       expect((await staff.page(all, { assignee: 'none' }, 'marie@example.test')).total).toBe(2);
       expect((await staff.page(all, { assignee: 'paul@example.test' }, 'marie@example.test')).total).toBe(0);
     });
+    it('retrouve un dossier par numéro de participant et renvoie la fiche détaillée', async () => {
+      const { a, all } = await seed();
+      const pid = (await staff.rows(all, 'x@example.test')).find((r) => r.youthId === a.youthId)!.participantId;
+      expect(pid).not.toBeNull();
+      const r = await staff.page(all, { participant: String(pid) }, 'x@example.test');
+      expect(r.rows.map((x) => x.youthId)).toEqual([a.youthId]);
+      const d = await staff.detail(a.familyId, a.youthId);
+      expect(d.youth.identity.firstName).toBe('Camille');
+      expect(d.revision).toBeGreaterThan(0);
+      await expect(staff.detail(a.familyId, randomUUID())).rejects.toThrow();
+    });
     it('ne renvoie aucune donnée de santé ni champ interne de la famille dans les lignes', async () => {
       const { all } = await seed();
       const json = JSON.stringify((await staff.page(all, {}, 'marie@example.test')).rows);

@@ -409,6 +409,14 @@ export class FamilyRegistrationStaffController {
     for (const it of items) await this.assertYouth(scope, String(it?.family), String(it?.youth));
     return this.staff.bulkReview(items, p.state, p.reason, r.user.email);
   }
+  @Get(':family/youths/:youth') async detail(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.staff.detail(family, youth);
+  }
   /** Historique complet d'un dossier : qui a fait quoi, quand, statut avant et après, motif. */
   @Get(':family/youths/:youth/history') async history(
     @Param('family') family: string,

@@ -113,3 +113,102 @@ export const NAV_GROUPS: MenuGroup[] = [
     ],
   },
 ];
+
+/**
+ * Le menu tel qu'il est rendu : soit un groupe dépliable, soit un lien direct
+ * (groupe dont une seule page reste visible après filtrage par rôles).
+ */
+export type MenuEntry =
+  | { kind: 'group'; label: string; icon: string; items: MenuItem[] }
+  | { kind: 'link'; label: string; icon: string; path: string };
+
+export type PageEntry = {
+  label: string;
+  path: string;
+  roles: string[];
+};
+
+type RouteLike = {
+  path?: string;
+  title?: unknown;
+  redirectTo?: unknown;
+  data?: unknown;
+  children?: RouteLike[];
+};
+
+function shellChildren(routes: RouteLike[]): RouteLike[] {
+  return routes.find((route) => route.path === '' && route.children)?.children ?? [];
+}
+
+function rolesOf(route: RouteLike): string[] {
+  return (route.data as { roles?: string[] } | undefined)?.roles ?? [];
+}
+
+/** Rôles requis par chemin, lus dans la config des routes : même source que roleGuard. */
+export function routeRolesByPath(routes: RouteLike[]): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const route of shellChildren(routes)) {
+    if (route.path === undefined || route.path.includes(':') || route.redirectTo) continue;
+    map.set(`/${route.path}`, rolesOf(route));
+  }
+  return map;
+}
+
+function canSee(roles: string[] | undefined, hasAnyRole: (roles: string[]) => boolean): boolean {
+  return !roles || roles.length === 0 || hasAnyRole(roles);
+}
+
+/**
+ * Filtre le menu selon les rôles de l'utilisateur (règle du roleGuard, sans liste dupliquée) :
+ * un groupe sans page autorisée disparaît ; un groupe réduit à une seule page autorisée
+ * devient un lien direct. Les groupes définis avec une seule page restent des groupes.
+ */
+export function filterMenu(
+  groups: MenuGroup[],
+  rolesByPath: Map<string, string[]>,
+  hasAnyRole: (roles: string[]) => boolean,
+): MenuEntry[] {
+  const entries: MenuEntry[] = [];
+  for (const group of groups) {
+    const items = group.items.filter((item) => canSee(rolesByPath.get(item.path), hasAnyRole));
+    if (items.length === 0) continue;
+    if (items.length === 1 && group.items.length > 1) {
+      entries.push({ kind: 'link', label: items[0].label, icon: items[0].icon, path: items[0].path });
+    } else {
+      entries.push({ kind: 'group', label: group.label, icon: group.icon, items });
+    }
+  }
+  return entries;
+}
+
+/**
+ * Pages cherchables via « Aller à… » : toutes les pages titrées des routes, y compris
+ * celles hors menu (Glossaire, rapports d'accès…), avec leurs rôles (même source que roleGuard).
+ */
+export function searchablePages(routes: RouteLike[]): PageEntry[] {
+  const pages: PageEntry[] = [];
+  for (const route of shellChildren(routes)) {
+    if (!route.path || route.path.includes(':') || route.redirectTo || !route.title) continue;
+    pages.push({ label: String(route.title), path: `/${route.path}`, roles: rolesOf(route) });
+  }
+  return pages;
+}
+
+function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/** Pages autorisées dont le libellé correspond à la recherche (accents et casse ignorés). */
+export function filterPages(
+  pages: PageEntry[],
+  query: string,
+  hasAnyRole: (roles: string[]) => boolean,
+): PageEntry[] {
+  const needle = normalize(query.trim());
+  return pages.filter(
+    (page) => canSee(page.roles, hasAnyRole) && (!needle || normalize(page.label).includes(needle)),
+  );
+}

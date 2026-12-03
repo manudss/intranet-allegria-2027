@@ -1,4 +1,4 @@
-import { Component, ElementRef, TemplateRef, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, TemplateRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import {
@@ -14,7 +14,15 @@ import {
 } from '@angular/router';
 import { TuiButton, TuiDialogService, TuiIcon } from '@taiga-ui/core';
 import { GLOSSARY, tourFor } from './shared/help-content';
-import { NAV_GROUPS } from './layout-menu';
+import {
+  MenuEntry,
+  NAV_GROUPS,
+  PageEntry,
+  filterMenu,
+  filterPages,
+  routeRolesByPath,
+  searchablePages,
+} from './layout-menu';
 import { filter, finalize, map, startWith } from 'rxjs';
 import { AuthService } from './core/auth.service';
 import { AppearanceToggle } from '@mej-allegria/appearance';
@@ -43,6 +51,10 @@ import { TuiAvatar, TuiChevron, TuiFade } from "@taiga-ui/kit";
   ],
   templateUrl: './layout.html',
   styleUrl: './layout.scss',
+  host: {
+    '(document:keydown.control.k)': 'onGotoShortcut($event)',
+    '(document:keydown.meta.k)': 'onGotoShortcut($event)',
+  },
 })
 export class Layout {
   protected readonly auth = inject(AuthService);
@@ -112,6 +124,67 @@ export class Layout {
   }
 
   protected readonly navGroups = NAV_GROUPS;
+
+  /** Rôles requis par chemin, lus dans la config des routes : même règle que roleGuard. */
+  private readonly rolesByPath = routeRolesByPath(this.router.config);
+
+  /** Menu filtré par rôles : groupe sans page autorisée masqué, groupe réduit à une page en lien direct. */
+  protected readonly menuEntries = computed<MenuEntry[]>(() =>
+    filterMenu(NAV_GROUPS, this.rolesByPath, (roles) => this.auth.hasAnyRole(roles)),
+  );
+
+  /** Recherche « Aller à… » sur les pages autorisées, y compris hors menu (Glossaire…). */
+  protected readonly gotoQuery = signal('');
+  protected readonly gotoIndex = signal(0);
+  protected readonly gotoResults = computed<PageEntry[]>(() =>
+    filterPages(searchablePages(this.router.config), this.gotoQuery(), (roles) =>
+      this.auth.hasAnyRole(roles),
+    ),
+  );
+
+  private readonly gotoTemplate = viewChild<TemplateRef<unknown>>('gotoDialog');
+
+  /** Ctrl+K / Cmd+K ouvre la recherche « Aller à… ». */
+  protected onGotoShortcut(event: Event): void {
+    event.preventDefault();
+    this.openGoto();
+  }
+
+  /** Ouvre « Aller à… » : recherche clavier d'une page autorisée, au menu ou non. */
+  protected openGoto(): void {
+    const template = this.gotoTemplate();
+    if (!template) return;
+    this.gotoQuery.set('');
+    this.gotoIndex.set(0);
+    const shell = this.host.nativeElement.querySelector<HTMLElement>('.allegria-shell');
+    shell?.setAttribute('inert', '');
+    this.dialogs
+      .open(template, { label: 'Aller à…', size: 's' })
+      .pipe(finalize(() => shell?.removeAttribute('inert')))
+      .subscribe();
+    setTimeout(() => document.querySelector<HTMLInputElement>('.goto-input')?.focus());
+  }
+
+  protected onGotoKeydown(event: KeyboardEvent, observer: { complete: () => void }): void {
+    const results = this.gotoResults();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.gotoIndex.set(Math.min(this.gotoIndex() + 1, results.length - 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.gotoIndex.set(Math.max(this.gotoIndex() - 1, 0));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const page = results[this.gotoIndex()];
+      if (page) this.chooseGoto(page, observer);
+    }
+  }
+
+  protected chooseGoto(page: PageEntry, observer: { complete: () => void }): void {
+    observer.complete();
+    this.closeMobileMenu();
+    void this.router.navigateByUrl(page.path);
+  }
 
 
   protected logout(): void {

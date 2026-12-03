@@ -377,3 +377,62 @@
   min-height: 2.5rem;
   text-align: left;
 }
+
+/* Recherche « Aller à… » (Ctrl+K) */
+.goto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: min(22rem, 80vw);
+}
+
+.goto-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--appearance-border, #d7d0d7);
+  border-radius: 0.5rem;
+  background: var(--appearance-surface, #ffffff);
+  color: var(--appearance-text, #241d24);
+  font: inherit;
+}
+
+.goto-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.goto-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--appearance-text, #241d24);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.goto-item.active,
+.goto-item:hover {
+  background: var(--appearance-selected, #f0e4ea);
+}
+
+.goto-path {
+  color: var(--appearance-muted, #6f666f);
+  font-size: 0.8125rem;
+}
+
+.goto-empty {
+  padding: 0.75rem;
+  color: var(--appearance-muted, #6f666f);
+}

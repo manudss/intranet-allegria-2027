@@ -27,6 +27,17 @@
         type="button"
         appearance="flat"
         size="s"
+        class="header-goto"
+        iconStart="@tui.search"
+        title="Aller à… (Ctrl+K)"
+        aria-label="Aller à une page (Ctrl+K)"
+        (click)="openGoto()"
+      ></button>
+      <button
+        tuiIconButton
+        type="button"
+        appearance="flat"
+        size="s"
         class="header-help"
         iconStart="@tui.circle-help"
         aria-label="Aide : visite guidée et glossaire"
@@ -69,18 +80,19 @@
         </button>
       </header>
 
-          @for (group of navGroups; track group.label) {
+          @for (entry of menuEntries(); track entry.label) {
+            @if (entry.kind === 'group') {
       <tui-aside-group>
         <button
           tuiAsideItem
           tuiChevron
           type="button"
-          [iconStart]="group.icon"
+          [iconStart]="entry.icon"
         >
-          {{ group.label }}
+          {{ entry.label }}
 
           <ng-template>
-            @for (item of group.items; track item.path) {
+            @for (item of entry.items; track item.path) {
             <a
               tuiAsideItem
               [iconStart]="item.icon"
@@ -95,6 +107,20 @@
           </ng-template>
         </button>
       </tui-aside-group>
+            } @else {
+      <tui-aside-group>
+        <a
+          tuiAsideItem
+          [iconStart]="entry.icon"
+          [routerLink]="entry.path"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: true }"
+          (click)="onMenuItemSelect()"
+        >
+          {{ entry.label }}
+        </a>
+      </tui-aside-group>
+            }
           }
 
       <hr />
@@ -155,5 +181,39 @@
       }
     </dl>
     <p class="help-note">Cette aide se rouvre à tout moment avec le bouton « ? » en haut de l'écran.</p>
+  </section>
+</ng-template>
+
+<ng-template #gotoDialog let-observer>
+  <section class="goto" aria-label="Aller à une page">
+    <input
+      type="text"
+      class="goto-input"
+      placeholder="Aller à…"
+      aria-label="Rechercher une page"
+      autocomplete="off"
+      [value]="gotoQuery()"
+      (input)="gotoQuery.set($any($event.target).value); gotoIndex.set(0)"
+      (keydown)="onGotoKeydown($event, observer)"
+    />
+    <ul class="goto-list" role="listbox" aria-label="Pages autorisées">
+      @for (page of gotoResults(); track page.path; let i = $index) {
+      <li>
+        <button
+          type="button"
+          class="goto-item"
+          role="option"
+          [attr.aria-selected]="i === gotoIndex()"
+          [class.active]="i === gotoIndex()"
+          (click)="chooseGoto(page, observer)"
+        >
+          <span class="goto-label">{{ page.label }}</span>
+          <span class="goto-path">{{ page.path }}</span>
+        </button>
+      </li>
+      } @empty {
+      <li class="goto-empty">Aucune page ne correspond.</li>
+      }
+    </ul>
   </section>
 </ng-template>

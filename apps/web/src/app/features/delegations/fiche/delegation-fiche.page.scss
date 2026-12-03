@@ -15,7 +15,7 @@
 }
 
 .panel {
-  background: #fff;
+  background: var(--appearance-surface);
   border-radius: 1rem;
   padding: 1rem 1.25rem;
   box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
@@ -34,7 +34,7 @@
       font-size: 0.8rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      color: #9aa0a6;
+      color: var(--appearance-muted);
       margin-top: 0.75rem;
     }
 
@@ -51,7 +51,7 @@
 }
 
 .person-chip {
-  background: #eef2f7;
+  background: var(--appearance-raised);
   border-radius: 999px;
   padding: 0.2rem 0.65rem;
   font-size: 0.85rem;
@@ -69,7 +69,7 @@
 }
 
 .bar-track {
-  background: #eef2f7;
+  background: var(--appearance-raised);
   border-radius: 999px;
   height: 0.6rem;
   overflow: hidden;
@@ -89,7 +89,7 @@
 }
 
 .muted {
-  color: #6b7280;
+  color: var(--appearance-muted);
   font-size: 0.88rem;
 }
 
@@ -97,17 +97,17 @@
   border-radius: 999px;
   padding: 0.1rem 0.5rem;
   font-size: 0.78rem;
-  background: #eef2f7;
+  background: var(--appearance-raised);
 }
 
 .chip-exception {
   background: #f5a62333;
-  color: #9a6508;
+  color: var(--appearance-warning);
 }
 
 .mode-chip {
   background: #f5a62333;
-  color: #9a6508;
+  color: var(--appearance-warning);
   border-radius: 999px;
   padding: 0.15rem 0.6rem;
   font-size: 0.78rem;
@@ -115,7 +115,7 @@
 }
 
 .transport-card {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--appearance-border);
   border-radius: 0.75rem;
   padding: 0.75rem 1rem;
   margin-bottom: 0.75rem;
@@ -139,7 +139,7 @@
 .persons-table {
   width: 100%;
   border-collapse: collapse;
-  background: #fff;
+  background: var(--appearance-surface);
   border-radius: 1rem;
   overflow: hidden;
   box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
@@ -148,12 +148,12 @@
   td {
     text-align: left;
     padding: 0.6rem 1rem;
-    border-bottom: 1px solid #eef0f3;
+    border-bottom: 1px solid var(--appearance-border);
     font-size: 0.92rem;
   }
 
   th {
-    color: #9aa0a6;
+    color: var(--appearance-muted);
     font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;

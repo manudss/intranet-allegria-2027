@@ -49,9 +49,10 @@ input[type='text'],
 input[type='date'] {
   font: inherit;
   padding: 0.4rem 0.5rem;
-  border: 1px solid #b9c0ca;
+  border: 1px solid var(--appearance-border);
   border-radius: 6px;
-  background: #fff;
+  background: var(--appearance-surface);
+  color: var(--appearance-text);
   min-width: 10rem;
 }
 .actions {
@@ -71,7 +72,7 @@ button.primary {
   color: #fff;
 }
 button.secondary {
-  background: #fff;
+  background: var(--appearance-surface);
   color: #2557d6;
 }
 button:disabled {

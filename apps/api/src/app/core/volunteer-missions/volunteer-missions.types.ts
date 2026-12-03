@@ -20,6 +20,21 @@ export class DayViewQueryDto {
   date?: string;
 }
 
+
+export class FindVolunteerShiftsQueryDto {
+  @ApiPropertyOptional({ example: '3,7,12', description: 'Ids d équipes, séparés par des virgules.' })
+  volunteerTeamIds?: string;
+
+  @ApiPropertyOptional({ example: '2027-10-31', description: 'Début de période (inclus).' })
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2027-11-03', description: 'Fin de période (incluse).' })
+  to?: string;
+
+  @ApiPropertyOptional({ enum: VolunteerShiftStatus })
+  status?: VolunteerShiftStatus;
+}
+
 export class CreateVolunteerMissionDto {
   @ApiProperty({ example: 'Accueil des groupes - Porte Ouest' })
   title!: string;

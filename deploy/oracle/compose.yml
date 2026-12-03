@@ -32,7 +32,7 @@ services:
       PORT: '3000'
       DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
       DB_SSL: 'false'
-      CORS_ORIGIN: https://${DEMO_HOST}
+      CORS_ORIGIN: https://${INTRANET_HOST},https://${SITE_HOST},https://${MOBILE_HOST}
       FAMILY_MAIL_PROVIDER: ${FAMILY_MAIL_PROVIDER:-resend}
       FAMILY_RESEND_API_KEY: ${FAMILY_RESEND_API_KEY:-}
       FAMILY_MAIL_FROM: ${FAMILY_MAIL_FROM:-}
@@ -52,7 +52,9 @@ services:
       - '80:80'
       - '443:443'
     environment:
-      DEMO_HOST: ${DEMO_HOST}
+      INTRANET_HOST: ${INTRANET_HOST}
+      SITE_HOST: ${SITE_HOST}
+      MOBILE_HOST: ${MOBILE_HOST}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

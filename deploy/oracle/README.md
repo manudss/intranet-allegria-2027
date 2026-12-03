@@ -8,6 +8,6 @@ derriere Caddy (HTTPS automatique). Chaque push sur `main` la met a jour (`.gith
 - Les donnees sont gardees entre les deploiements ; les migrations sont jouees automatiquement.
 - Reseed volontaire : Actions > "Oracle demo deploy" > Run workflow > `reseed` coche.
 - Secrets GitHub : `ORACLE_DEMO_SSH_KEY`, `ORACLE_DEMO_SSH_HOST`, `ORACLE_DEMO_ENV`.
-- `ORACLE_DEMO_ENV` contient : `DEMO_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `FAMILY_MAIL_PROVIDER`, `FAMILY_RESEND_API_KEY`, `FAMILY_MAIL_FROM`.
-- Adresses : `DEMO_HOST` (intranet), `site.DEMO_HOST` (site public), `m.DEMO_HOST` (mobile). Trois enregistrements DNS A vers la VM (Caddy gere les certificats).
+- `ORACLE_DEMO_ENV` contient : `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `FAMILY_MAIL_PROVIDER`, `FAMILY_RESEND_API_KEY`, `FAMILY_MAIL_FROM`.
+- Adresses (definies dans le workflow) : `INTRANET_HOST`, `SITE_HOST`, `MOBILE_HOST` (intranet.alegria.dss.name, site.alegria.dss.name, m.alegria.dss.name). Un enregistrement DNS A par nom vers la VM. alegria.dss.name reste la prod (Render).
 - L'essai Oracle se termine le 18 decembre 2026 : les ressources payees par les credits sont supprimees a ce moment.

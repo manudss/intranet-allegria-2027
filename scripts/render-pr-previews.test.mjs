@@ -278,17 +278,11 @@ test('cleanup deletes the existing services, mobile included, and comments', asy
   assert.match(comments[0].body.body, /supprimes/);
 });
 
-test('/preview (account 1) and /preview2 (account 2) are strictly distinct commands', () => {
+test('/preview is the only comment command (account 1); /preview2 is retired', () => {
   const wf = readFileSync(new URL('../.github/workflows/pr-previews.yml', import.meta.url), 'utf8');
-  const cond = (job) => wf.split(`  ${job}:`)[1].split('runs-on:')[0];
-  const one = cond('refresh-comment');
-  const two = cond('refresh2-comment');
+  const one = wf.split('  refresh-comment:')[1].split('runs-on:')[0];
   assert.ok(one.includes("body == '/preview'") && one.includes("'/preview{0}', ' '"));
-  assert.ok(two.includes("body == '/preview2'") && two.includes("'/preview2{0}', ' '"));
-  for (const c of [one, two]) assert.ok(c.includes(String.raw`fromJSON('"\n"')`) && c.includes(String.raw`fromJSON('"\r"')`), 'multiline comments are handled');
-  // /preview2 never matches the /preview condition (no bare prefix match), and the reverse.
-  assert.ok(!/startsWith\(github\.event\.comment\.body, '\/preview2?'\)/.test(wf), 'no bare prefix match');
-  assert.ok(!one.includes('/preview2') && !two.replace(/\/preview2/g, '').includes('/preview'));
-  assert.ok(two.includes('pr-preview-lyam.yml') || wf.split('  refresh2-comment:')[1].split('  refresh-manual:')[0].includes('pr-preview-lyam.yml'));
-  assert.ok(wf.split('  refresh-comment:')[1].split('  refresh2-comment:')[0].includes('render-pr-previews.mjs refresh'));
+  assert.ok(one.includes(String.raw`fromJSON('"\n"')`) && one.includes(String.raw`fromJSON('"\r"')`), 'multiline comments are handled');
+  assert.ok(!wf.includes('refresh2-comment') && !/body == '\/preview2'|body == '\/preview2'/.test(wf) && !wf.includes("body == '/preview2'"));
+  assert.ok(wf.split('  refresh-comment:')[1].split('  refresh-manual:')[0].includes('render-pr-previews.mjs refresh'));
 });

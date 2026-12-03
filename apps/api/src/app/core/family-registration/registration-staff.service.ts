@@ -1,6 +1,55 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { FamilyRegistrationService, emailValue } from './family-registration.service';
+import { DIOCESES } from '@mej-allegria/shared';
+import type { FamilySpace, YouthDossier } from '@mej-allegria/shared';
+
+export interface StaffRow {
+  familyId: string;
+  youthId: string;
+  /** Révision du foyer, nécessaire pour décider. */
+  revision: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  contactName: string;
+  state: string;
+  dioceseId: string;
+  dioceseLabel: string;
+  mejAgeGroup: string;
+  city: string;
+  submittedAt: string | null;
+  updatedAt: string;
+  signed: number;
+  required: number;
+  simulation: string;
+  correction: string;
+  participantId: number | null;
+  assignee: string | null;
+  openedBy: string | null;
+}
+export interface StaffQuery {
+  q?: string;
+  state?: string;
+  assignee?: string;
+  diocese?: string;
+  branch?: string;
+  incomplete?: string;
+  sort?: string;
+  page?: number;
+  pageSize?: number;
+}
+export type StaffFamily = Pick<FamilySpace, 'id' | 'email' | 'contact' | 'youths' | 'revision'> & { updatedAt?: string };
+const STATES = ['DRAFT', 'SUBMITTED', 'CORRECTION', 'VALIDATED', 'CONFIRMED', 'REFUSED', 'CANCELLED'];
+const PRIORITY: Record<string, number> = { SUBMITTED: 0, CORRECTION: 1, VALIDATED: 2, DRAFT: 3, CONFIRMED: 4, REFUSED: 5, CANCELLED: 5 };
+const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const dioceseLabel = (id: string, other: string) =>
+  id === 'UNKNOWN' ? 'Je ne sais pas encore' : id === 'OTHER' ? 'Autre' + (other ? ' : ' + other : '') : (DIOCESES.find((d) => d.id === id)?.name ?? id);
+const csvCell = (v: unknown) => {
+  let t = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+  return '"' + t.replace(/"/g, '""') + '"';
+};
 
 export interface AuditEntry {
   id: number;
@@ -137,6 +186,114 @@ export class RegistrationStaffService {
   async assignments(): Promise<Map<string, string>> {
     const rows = await this.db.query('SELECT family_id, "youthId", assignee FROM registration_assignments');
     return new Map(rows.map((r: { family_id: string; youthId: string; assignee: string }) => [r.family_id + '/' + r.youthId, r.assignee]));
+  }
+
+  /** Aplatit les foyers en lignes « un jeune = une ligne », sans aucune donnée de santé. */
+  async rows(families: StaffFamily[], me: string): Promise<StaffRow[]> {
+    const [assigned, opened, rules] = await Promise.all([this.assignments(), this.openedBy(me), this.family.rules()]);
+    const required = rules.templates.filter((t) => t.enabled && t.required).length;
+    return families.flatMap((f) =>
+      f.youths.map((y: YouthDossier) => ({
+        familyId: f.id,
+        youthId: y.id,
+        revision: f.revision,
+        firstName: y.identity.firstName,
+        lastName: y.identity.lastName,
+        email: f.email,
+        contactName: (y.contactAtSubmission || f.contact).name,
+        state: y.state,
+        dioceseId: y.identity.dioceseId,
+        dioceseLabel: dioceseLabel(y.identity.dioceseId, y.identity.otherDiocese),
+        mejAgeGroup: y.identity.mejAgeGroup,
+        city: y.identity.city,
+        submittedAt: y.submittedAt,
+        updatedAt: f.updatedAt ?? '',
+        signed: y.signatures.filter((a) => !a.withdrawnAt).length,
+        required,
+        simulation: y.simulation,
+        correction: y.correction,
+        participantId: y.participantId,
+        assignee: assigned.get(f.id + '/' + y.id) ?? null,
+        openedBy: opened.get(f.id + '/' + y.id) ?? null,
+      })),
+    );
+  }
+
+  private apply(all: StaffRow[], query: StaffQuery, me: string) {
+    const q = fold(String(query.q ?? '').trim());
+    const wanted = String(query.state ?? '').split(',').filter((v) => STATES.includes(v));
+    const byOthers = all.filter((r) => {
+      if (q && !fold([r.firstName, r.lastName, r.email, r.contactName, r.city, r.dioceseLabel].join(' ')).includes(q)) return false;
+      if (query.assignee === 'me' && r.assignee?.toLowerCase() !== me.toLowerCase()) return false;
+      if (query.assignee === 'none' && r.assignee) return false;
+      if (query.assignee && !['me', 'none', 'any'].includes(query.assignee) && r.assignee?.toLowerCase() !== query.assignee.toLowerCase()) return false;
+      if (query.diocese && r.dioceseId !== query.diocese) return false;
+      if (query.branch && r.mejAgeGroup !== query.branch) return false;
+      if (query.incomplete === '1' && r.signed >= r.required) return false;
+      return true;
+    });
+    return { byOthers, filtered: wanted.length ? byOthers.filter((r) => wanted.includes(r.state)) : byOthers };
+  }
+
+  /** Liste filtrée, triée et paginée côté serveur, avec les compteurs de statut. */
+  async page(families: StaffFamily[], query: StaffQuery, me: string) {
+    const { byOthers, filtered } = this.apply(await this.rows(families, me), query, me);
+    const counts: Record<string, number> = { ALL: byOthers.length };
+    for (const r of byOthers) counts[r.state] = (counts[r.state] ?? 0) + 1;
+    const sort = query.sort ?? 'priority';
+    const byDate = (a: StaffRow, b: StaffRow) => String(a.submittedAt ?? a.updatedAt).localeCompare(String(b.submittedAt ?? b.updatedAt));
+    filtered.sort(
+      sort === 'name'
+        ? (a, b) => a.lastName.localeCompare(b.lastName, 'fr') || a.firstName.localeCompare(b.firstName, 'fr')
+        : sort === 'recent'
+          ? (a, b) => -byDate(a, b)
+          : (a, b) => (PRIORITY[a.state] ?? 9) - (PRIORITY[b.state] ?? 9) || byDate(a, b),
+    );
+    const pageSize = Math.min(Math.max(Math.trunc(Number(query.pageSize) || 25), 5), 100);
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const page = Math.min(Math.max(Math.trunc(Number(query.page) || 1), 1), pages);
+    return {
+      rows: filtered.slice((page - 1) * pageSize, page * pageSize),
+      total: filtered.length,
+      page,
+      pageSize,
+      pages,
+      counts,
+      mine: byOthers.filter((r) => r.assignee?.toLowerCase() === me.toLowerCase()).length,
+      unassigned: byOthers.filter((r) => !r.assignee).length,
+    };
+  }
+
+  /** Décision groupée : chaque dossier est traité et journalisé séparément, les échecs sont listés. */
+  async bulkReview(items: { family: string; youth: string }[], state: unknown, reason: unknown, actor: string) {
+    if (!Array.isArray(items) || !items.length || items.length > 100) throw new BadRequestException('Entre 1 et 100 dossiers.');
+    if (!['VALIDATED', 'CONFIRMED', 'CORRECTION', 'REFUSED'].includes(String(state))) throw new BadRequestException('Décision invalide.');
+    const failed: { family: string; youth: string; message: string }[] = [];
+    let done = 0;
+    for (const it of items) {
+      try {
+        const current = await this.family.get(it.family);
+        await this.family.review(it.family, it.youth, current.revision, state, reason, actor);
+        done++;
+      } catch (e) {
+        failed.push({ family: it.family, youth: it.youth, message: e instanceof Error ? e.message : 'Échec' });
+      }
+    }
+    return { done, failed };
+  }
+
+  /** Export CSV des dossiers filtrés (sans donnée de santé), une ligne de journal par dossier exporté. */
+  async exportCsv(families: StaffFamily[], query: StaffQuery, actor: string) {
+    const wanted = this.apply(await this.rows(families, actor), query, actor).filtered;
+    wanted.sort((x, y) => x.lastName.localeCompare(y.lastName, 'fr') || x.firstName.localeCompare(y.firstName, 'fr'));
+    if (wanted.length > 5000) throw new BadRequestException('Export limité à 5000 dossiers : affinez les filtres.');
+    const head = ['Prénom', 'Nom', 'Statut', 'Diocèse', 'Branche', 'Ville', 'Contact famille', 'E-mail', 'Assigné à', 'Attestations', 'Envoyé le'];
+    const lines = [head.map(csvCell).join(',')];
+    for (const r of wanted) {
+      lines.push([r.firstName, r.lastName, r.state, r.dioceseLabel, r.mejAgeGroup, r.city, r.contactName, r.email, r.assignee ?? '', `${r.signed}/${r.required}`, r.submittedAt ?? ''].map(csvCell).join(','));
+      await this.log(r.familyId, r.youthId, 'STAFF_EXPORT', actor);
+    }
+    return '\ufeff' + lines.join('\r\n') + '\r\n';
   }
 
   async log(

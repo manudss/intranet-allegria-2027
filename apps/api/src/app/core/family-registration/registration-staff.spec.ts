@@ -136,4 +136,68 @@ describe('Traitement staff des inscriptions', () => {
   it('liste les comptes actifs assignables', async () => {
     expect(await staff.staffMembers()).toEqual(['marie@example.test', 'paul@example.test']);
   });
+
+  describe('liste paginée, filtres, décisions groupées et export', () => {
+    async function seed() {
+      const a = await submitted('Camille', { city: 'Lyon' });
+      const b = await submitted('Alexis', { mejAgeGroup: 'ES', city: 'Grenoble' });
+      const c = await submitted('Éloïse', { city: 'Annecy' });
+      await family.review(c.familyId, c.youthId, c.revision, 'VALIDATED', '', 'marie@example.test');
+      return { a, b, c, all: await family.list() };
+    }
+    it('filtre sans tenir compte des accents ni de la casse, et compte par statut', async () => {
+      const { all } = await seed();
+      const r = await staff.page(all, { q: 'eloise' }, 'marie@example.test');
+      expect(r.rows.map((x) => x.firstName)).toEqual(['Éloïse']);
+      const s = await staff.page(all, {}, 'marie@example.test');
+      expect(s.counts).toMatchObject({ ALL: 3, SUBMITTED: 2, VALIDATED: 1 });
+      expect((await staff.page(all, { state: 'SUBMITTED' }, 'marie@example.test')).total).toBe(2);
+      expect((await staff.page(all, { state: 'SUBMITTED' }, 'marie@example.test')).counts.VALIDATED).toBe(1);
+      expect((await staff.page(all, { branch: 'ES' }, 'marie@example.test')).rows[0].firstName).toBe('Alexis');
+    });
+    it('pagine côté serveur, borne la taille de page et met à traiter avant validé par défaut', async () => {
+      const { all } = await seed();
+      const p1 = await staff.page(all, { pageSize: 5, page: 1 }, 'marie@example.test');
+      expect(p1).toMatchObject({ pageSize: 5, pages: 1, total: 3 });
+      expect(p1.rows.map((x) => x.state)).toEqual(['SUBMITTED', 'SUBMITTED', 'VALIDATED']);
+      expect((await staff.page(all, { pageSize: 1000 }, 'marie@example.test')).pageSize).toBe(100);
+      expect((await staff.page(all, { page: 99 }, 'marie@example.test')).page).toBe(1);
+    });
+    it('filtre par assignation : moi, non assignés, une personne', async () => {
+      const { a, all } = await seed();
+      await staff.assign(a.familyId, a.youthId, 'marie@example.test', 'paul@example.test');
+      const me = await staff.page(all, { assignee: 'me' }, 'Marie@example.test');
+      expect(me.rows.map((x) => x.firstName)).toEqual(['Camille']);
+      expect(me.mine).toBe(1);
+      expect((await staff.page(all, { assignee: 'none' }, 'marie@example.test')).total).toBe(2);
+      expect((await staff.page(all, { assignee: 'paul@example.test' }, 'marie@example.test')).total).toBe(0);
+    });
+    it('ne renvoie aucune donnée de santé ni champ interne de la famille dans les lignes', async () => {
+      const { all } = await seed();
+      const json = JSON.stringify((await staff.page(all, {}, 'marie@example.test')).rows);
+      expect(json).not.toMatch(/health|sanitaire|envelope|allerg/i);
+    });
+    it('décide en masse, journalise chaque dossier et liste les échecs sans bloquer les autres', async () => {
+      const { a, b } = await seed();
+      const draft = randomUUID();
+      const r = await staff.bulkReview([{ family: a.familyId, youth: a.youthId }, { family: b.familyId, youth: b.youthId }, { family: a.familyId, youth: draft }], 'VALIDATED', '', 'marie@example.test');
+      expect(r.done).toBe(2);
+      expect(r.failed).toHaveLength(1);
+      expect((await staff.history(b.familyId, b.youthId))[0]).toMatchObject({ action: 'STAFF_VALIDATED', toState: 'VALIDATED', fromState: 'SUBMITTED' });
+      await expect(staff.bulkReview([], 'VALIDATED', '', 'x@example.test')).rejects.toThrow();
+      await expect(staff.bulkReview([{ family: a.familyId, youth: a.youthId }], 'DRAFT', '', 'x@example.test')).rejects.toThrow();
+      const bad = await staff.bulkReview([{ family: a.familyId, youth: a.youthId }], 'CORRECTION', '  ', 'x@example.test');
+      expect(bad.failed).toHaveLength(1);
+    });
+    it('exporte en CSV protégé contre les formules, sans santé, avec une ligne de journal par dossier', async () => {
+      const x = await submitted('Camille', { city: '=HYPERLINK("http://example.test")' });
+      void x;
+      const all = await family.list();
+      const csv = await staff.exportCsv(all, { state: 'SUBMITTED' }, 'marie@example.test');
+      expect(csv.startsWith('\ufeff"Prénom"')).toBe(true);
+      expect(csv).toContain('"\'=HYPERLINK(""http://example.test"")"');
+      expect(csv.trim().split('\r\n')).toHaveLength(2);
+      expect((await staff.history(x.familyId, x.youthId))[0].action).toBe('STAFF_EXPORT');
+    });
+  });
 });

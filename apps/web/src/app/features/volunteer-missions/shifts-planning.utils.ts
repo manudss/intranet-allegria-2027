@@ -221,3 +221,22 @@ export function layoutDayGrid(
   }
   return { cards, overflows };
 }
+
+/** Normalise un texte pour la recherche en direct : casse et accents ignorés. */
+export function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/** Correspondance de la recherche en direct : requête vide = tout correspond. */
+export function textMatchesSearch(
+  query: string,
+  ...fields: readonly (string | null | undefined)[]
+): boolean {
+  const needle = normalizeSearchText(query.trim());
+  if (!needle) return true;
+  const haystack = normalizeSearchText(fields.filter(Boolean).join(' '));
+  return haystack.includes(needle);
+}

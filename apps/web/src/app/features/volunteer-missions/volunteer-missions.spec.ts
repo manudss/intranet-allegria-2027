@@ -365,4 +365,23 @@ describe('VolunteerMissionsPage (filtres partagés : statut et branche)', () => 
     expect(page.planningShifts().map((s) => s.id)).toEqual([11, 13]);
     expect(page.kanbanShifts().map((s) => s.id)).toEqual([11, 13]);
   });
+
+  it('la recherche en direct masque dans la liste et « Par statut », pas dans le planning', async () => {
+    const fixture = await makePage([teamAccueil, teamBar]);
+    const page = fixture.componentInstance;
+    const mBar = { ...mission, id: 2, title: 'Bar du village', volunteerTeamId: 2, volunteerTeam: teamBar };
+    page.missions.set([mission, mBar]);
+    const shiftBar = { ...shift, id: 12, mission: mBar };
+    page.allShifts.set([{ ...shift, id: 11, mission }, shiftBar]);
+
+    page.setSearchQuery('bar');
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([2]);
+    expect(page.kanbanShifts().map((s) => s.id)).toEqual([12]);
+    // Le planning reçoit tout : la recherche y estompe au lieu de masquer.
+    expect(page.planningShifts().map((s) => s.id)).toEqual([11, 12]);
+
+    page.setSearchQuery('');
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1, 2]);
+    expect(page.kanbanShifts().map((s) => s.id)).toEqual([11, 12]);
+  });
 });

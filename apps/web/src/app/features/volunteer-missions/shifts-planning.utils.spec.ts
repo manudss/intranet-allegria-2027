@@ -8,6 +8,7 @@ import {
   dayKeyOf,
   layoutDayGrid,
   shiftOverlapsDay,
+  textMatchesSearch,
 } from './shifts-planning.utils';
 
 const mkShift = (id: number, startAt: string, endAt: string): VolunteerShift => ({
@@ -155,5 +156,15 @@ describe('layoutDayGrid', () => {
     );
     expect(layout.cards).toHaveLength(0);
     expect(layout.overflows).toHaveLength(0);
+  });
+});
+
+describe('textMatchesSearch', () => {
+  it('ignore casse et accents ; requête vide = tout correspond', () => {
+    expect(textMatchesSearch('', 'n importe quoi')).toBe(true);
+    expect(textMatchesSearch('   ', null, undefined)).toBe(true);
+    expect(textMatchesSearch('bâr', 'Bar du village')).toBe(true);
+    expect(textMatchesSearch('CHAPELLE', 'Sonorisation', null, 'chapelle nord')).toBe(true);
+    expect(textMatchesSearch('cuisine', 'Accueil bus', 'Accueil')).toBe(false);
   });
 });

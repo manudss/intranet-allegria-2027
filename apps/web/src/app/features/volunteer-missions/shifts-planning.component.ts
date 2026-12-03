@@ -5,8 +5,10 @@ import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/even
 import { teamColor } from './team-colors';
 import {
   DayGridLayout,
+  DayGridOverflow,
   layoutDayGrid,
   shiftOverlapsDay,
+  textMatchesSearch,
 } from './shifts-planning.utils';
 
 export type PlanningMode = 'multi' | 'day';
@@ -121,7 +123,7 @@ const MAX_VISIBLE_DAY = 6;
                   @for (card of layout.cards; track card.shift.id) {
                     <div
                       class="pl-card"
-                      [class.dimmed]="isDimmed(card.shift)"
+                      [class.dimmed]="isDimmed(card.shift) || isSearchDimmed(card.shift)"
                       [style.top.px]="(card.startHour - bounds().start) * pxPerHour + 1"
                       [style.height.px]="cardHeight(card)"
                       [style.left.%]="(card.lane * 100) / card.lanes"
@@ -154,6 +156,7 @@ const MAX_VISIBLE_DAY = 6;
                     type="button"
                     class="pl-more"
                     [class.open]="overflowOpen() === overflowKey(d, $index)"
+                    [class.dimmed]="overflowSearchDimmed(ov)"
                     (click)="toggleOverflow(d, $index)"
                   >
                     +{{ ov.count }} autre{{ ov.count > 1 ? 's' : '' }} · {{ fmtHour(ov.fromHour) }}–{{ fmtHour(ov.toHour) }}
@@ -296,6 +299,7 @@ const MAX_VISIBLE_DAY = 6;
     }
     .pl-card:hover { filter: brightness(0.97); }
     .pl-card.dimmed { opacity: 0.45; }
+    .pl-more.dimmed { opacity: 0.45; }
     .pl-time { font-weight: 700; white-space: nowrap; }
     .pl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pl-team { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; white-space: nowrap; overflow: hidden; }
@@ -369,6 +373,8 @@ export class ShiftsPlanningComponent {
   readonly mode = input.required<PlanningMode>();
   /** Jour affiché en mode « Jour » (YYYY-MM-DD). */
   readonly day = input.required<string>();
+  /** Recherche en direct : les créneaux qui ne correspondent pas sont estompés, pas masqués. */
+  readonly search = input<string>('');
 
   readonly modeChange = output<PlanningMode>();
   readonly dayChange = output<string>();
@@ -496,6 +502,25 @@ export class ShiftsPlanningComponent {
       default:
         return 'Rassemblement';
     }
+  }
+
+  /** Correspondance recherche d'un créneau : titre de mission, équipe, lieu. */
+  private matchesSearch(shift: VolunteerShift): boolean {
+    return textMatchesSearch(
+      this.search(),
+      shift.mission?.title,
+      shift.mission?.volunteerTeam?.name,
+      shift.location ?? shift.mission?.location,
+    );
+  }
+
+  isSearchDimmed(shift: VolunteerShift): boolean {
+    return !this.matchesSearch(shift);
+  }
+
+  /** Pastille « +N autres » estompée quand aucun de ses créneaux ne correspond à la recherche. */
+  overflowSearchDimmed(overflow: DayGridOverflow): boolean {
+    return this.search().trim().length > 0 && !overflow.shifts.some((shift) => this.matchesSearch(shift));
   }
 
   isDimmed(shift: VolunteerShift): boolean {

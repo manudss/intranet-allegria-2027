@@ -210,4 +210,20 @@ describe('ShiftsPlanningComponent', () => {
     card.click();
     expect(spy).toHaveBeenCalled();
   });
+
+  it('recherche en direct : les créneaux non correspondants sont estompés, pas masqués', async () => {
+    const fixture = await makeComponent({});
+    const component = fixture.componentInstance;
+    fixture.componentRef.setInput('search', 'bar');
+    fixture.detectChanges();
+    // Rien n'est masqué…
+    expect(component.shiftsForDay('2027-10-31').map((shift) => shift.id)).toEqual([1, 2, 4]);
+    // …mais seul le créneau de l'équipe Bar n'est pas estompé.
+    expect(component.isSearchDimmed(shifts[0])).toBe(true); // Accueil
+    expect(component.isSearchDimmed(shifts[1])).toBe(false); // Bar
+    expect(component.isSearchDimmed(shifts[3])).toBe(true); // transversal
+    fixture.componentRef.setInput('search', '');
+    fixture.detectChanges();
+    expect(component.isSearchDimmed(shifts[0])).toBe(false);
+  });
 });

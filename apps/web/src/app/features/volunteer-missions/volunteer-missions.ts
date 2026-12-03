@@ -41,7 +41,7 @@ import { AssignVolunteersDialogComponent } from './assign-volunteers-dialog.comp
 import { MissionTeamSelectorComponent } from './team-selector.component';
 import { PlanningMode, ShiftsPlanningComponent } from './shifts-planning.component';
 import { ShiftsKanbanComponent } from './shifts-kanban.component';
-import { daysBetween } from './shifts-planning.utils';
+import { textMatchesSearch,  daysBetween } from './shifts-planning.utils';
 import { teamColor } from './team-colors';
 import { ShiftFormDialogComponent } from './shift-form-dialog.component';
 
@@ -239,6 +239,8 @@ export class VolunteerMissionsPage implements OnInit {
   readonly disabledStatuses = signal<ReadonlySet<VolunteerMissionStatus>>(new Set());
   /** Branches (types d'équipe) masquées (vide = toutes affichées). */
   readonly disabledBranchIds = signal<ReadonlySet<number>>(new Set());
+  /** Recherche en direct (côté client) : masque en Liste et « Par statut », estompe en Planning. */
+  readonly searchQuery = signal('');
 
   /** Branches présentes parmi les équipes, triées par libellé. */
   readonly branchFilters = computed(() => {
@@ -304,7 +306,13 @@ export class VolunteerMissionsPage implements OnInit {
           mission.volunteerTeamId === null ||
           selected.includes(mission.volunteerTeamId)) &&
         this.matchesSharedStatus(mission.status) &&
-        this.matchesSharedBranch(mission.volunteerTeamId),
+        this.matchesSharedBranch(mission.volunteerTeamId) &&
+        textMatchesSearch(
+          this.searchQuery(),
+          mission.title,
+          mission.volunteerTeam?.name,
+          mission.location,
+        ),
     );
   });
 
@@ -314,7 +322,15 @@ export class VolunteerMissionsPage implements OnInit {
     return this.allShifts().filter((shift) => {
       const teamId = shift.mission?.volunteerTeamId ?? null;
       if (selected && teamId !== null && !selected.includes(teamId)) return false;
-      return this.matchesSharedShift(shift);
+      return (
+        this.matchesSharedShift(shift) &&
+        textMatchesSearch(
+          this.searchQuery(),
+          shift.mission?.title,
+          shift.mission?.volunteerTeam?.name,
+          shift.location ?? shift.mission?.location,
+        )
+      );
     });
   });
 
@@ -509,6 +525,10 @@ export class VolunteerMissionsPage implements OnInit {
   setDateFilter(date: string): void {
     this.filters.update((filters) => ({ ...filters, date }));
     this.loadMissions();
+  }
+
+  setSearchQuery(value: string): void {
+    this.searchQuery.set(value);
   }
 
   toggleStatusFilter(status: VolunteerMissionStatus): void {

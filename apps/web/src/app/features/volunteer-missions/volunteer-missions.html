@@ -46,6 +46,16 @@
   />
 
   <div class="shared-filters">
+    <tui-textfield iconStart="@tui.search" tuiTextfieldSize="m" class="search-field">
+      <label tuiLabel for="recherche">Recherche</label>
+      <input
+        tuiInput
+        placeholder="Titre, équipe, lieu..."
+        [value]="searchQuery()"
+        (input)="setSearchQuery($any($event.target).value)"
+        id="recherche"
+      />
+    </tui-textfield>
     <div class="filter-group" role="group" aria-label="Filtrer par statut">
       <span class="filter-label">Statut</span>
       @for (status of missionStatuses; track status) {
@@ -121,6 +131,7 @@
     } @else {
       <app-shifts-planning
         [shifts]="planningShifts()"
+        [search]="searchQuery()"
         [teams]="teams()"
         [selectedTeamIds]="selectedTeamIds() ?? null"
         [days]="eventDays()"

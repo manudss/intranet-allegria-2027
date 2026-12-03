@@ -7,6 +7,6 @@ derriere Caddy (HTTPS automatique). Chaque push sur `main` la met a jour (`.gith
 - Sauvegarde PostgreSQL avant chaque deploiement (14 gardees) : `/opt/alegria/backups`.
 - Les donnees sont gardees entre les deploiements ; les migrations sont jouees automatiquement.
 - Reseed volontaire : Actions > "Oracle demo deploy" > Run workflow > `reseed` coche.
-- Secrets GitHub : `ORACLE_DEMO_SSH_KEY`, `ORACLE_DEMO_SSH_HOST`, `ORACLE_DEMO_KNOWN_HOSTS`, `ORACLE_DEMO_ENV`.
+- Secrets GitHub : `ORACLE_DEMO_SSH_KEY`, `ORACLE_DEMO_SSH_HOST`, `ORACLE_DEMO_ENV`.
 - `ORACLE_DEMO_ENV` contient : `DEMO_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `FAMILY_MAIL_PROVIDER`, `FAMILY_RESEND_API_KEY`, `FAMILY_MAIL_FROM`.
 - L'essai Oracle se termine le 18 decembre 2026 : les ressources payees par les credits sont supprimees a ce moment.

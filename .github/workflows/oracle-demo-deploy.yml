@@ -8,7 +8,7 @@ name: Oracle demo deploy
 # Secrets du depot (jamais dans le code) :
 #   ORACLE_DEMO_SSH_KEY     cle privee SSH de l'utilisateur `deploy` de la VM
 #   ORACLE_DEMO_SSH_HOST    adresse IP de la VM
-#   ORACLE_DEMO_KNOWN_HOSTS empreinte SSH de la VM (sortie de ssh-keyscan)
+#   ORACLE_DEMO_KNOWN_HOSTS (optionnel) empreinte SSH de la VM ; sinon ssh-keyscan au deploiement
 #   ORACLE_DEMO_ENV         fichier .env de la VM (DEMO_HOST, DB_*, FAMILY_* ...), voir deploy/oracle/README.md
 # Reseed volontaire : lancer le workflow a la main avec reseed=true (efface et recree les donnees fictives).
 on:
@@ -84,7 +84,7 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/demo_key
           chmod 600 ~/.ssh/demo_key
-          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          if [ -n "$KNOWN" ]; then printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts; else ssh-keyscan -T 15 -H "$SSH_HOST" > ~/.ssh/known_hosts; fi
           cat > ~/.ssh/config <<CFG
           Host demo
             HostName $SSH_HOST

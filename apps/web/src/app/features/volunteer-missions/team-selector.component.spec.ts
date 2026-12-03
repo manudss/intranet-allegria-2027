@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TuiDialogService } from '@taiga-ui/core';
+import { TuiItemsWithMoreDirective } from '@taiga-ui/kit/components/items-with-more';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { VolunteerTeam } from '../../models/models';
@@ -54,13 +56,22 @@ describe('MissionTeamSelectorComponent', () => {
     expect(text).toContain('Aucune équipe');
   });
 
-  it('au-delà de 3 équipes : 3 chips puis compteur « +N autres » (une seule ligne)', async () => {
+  it('toutes les équipes sélectionnées vont au composant ItemsWithMore (le « +N » est géré par Taiga, une ligne)', async () => {
     const { fixture } = await makeComponent({ selectedTeamIds: [1, 2, 3, 4, 5] });
     const component = fixture.componentInstance;
-    expect(component.summaryTeams().map((team) => team.id)).toEqual([1, 2, 3]);
-    expect(component.extraCount()).toBe(2);
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('+2 autres');
+    expect(component.selectedTeams().map((team) => team.id)).toEqual([1, 2, 3, 4, 5]);
+    const el = fixture.nativeElement as HTMLElement;
+    const iwm = el.querySelector('tui-items-with-more');
+    expect(iwm).not.toBeNull();
+    // 5 chips passées en items, sur une seule ligne (linesLimit = 1)
+    expect(el.querySelectorAll('.ts-chip').length).toBe(5);
+  });
+
+  it('ItemsWithMore est limité à une ligne et son gabarit « +N autres » est câblé', async () => {
+    const { fixture } = await makeComponent({ selectedTeamIds: [1, 2, 3, 4, 5] });
+    const directive = fixture.debugElement.query(By.directive(TuiItemsWithMoreDirective));
+    expect(directive).not.toBeNull();
+    expect(directive.injector.get(TuiItemsWithMoreDirective).linesLimit()).toBe(1);
   });
 
   it('la croix d\'une chip retire l\'équipe de la sélection', async () => {

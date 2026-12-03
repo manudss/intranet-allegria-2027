@@ -1,23 +1,23 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { TuiDialogService } from '@taiga-ui/core';
+import { TuiItemsWithMore } from '@taiga-ui/kit';
 import { PolymorpheusComponent } from '@taiga-ui/polymorpheus';
 import { VolunteerTeam } from '../../models/models';
 import { teamColor } from './team-colors';
 import { TeamSelectionDialogComponent } from './team-selection-dialog.component';
 
-/** Nombre de chips affichées en résumé avant le compteur « +N autres ». */
-const MAX_SUMMARY_CHIPS = 3;
-
 /**
  * Sélecteur d'équipes : carte d'UNE ligne en haut de la page Missions bénévoles.
- * Résumé des équipes choisies (chips, ou compteur « +N autres » au-delà de 3),
- * raccourci « ★ Mes équipes », « Tout effacer » (tout décocher), et la pop-up
- * « + Modifier » (recherche, tout cocher/décocher) pour la liste complète.
+ * Résumé des équipes choisies : toutes les chips sont passées au composant Taiga
+ * ItemsWithMore, qui garde ce qui tient sur la ligne et replie le reste derrière
+ * « +N autres ». Raccourci « ★ Mes équipes », « Tout effacer » (tout décocher),
+ * et la pop-up « + Modifier » (recherche, tout cocher/décocher) pour la liste complète.
  * Choix persisté par personne (géré par la page).
  */
 @Component({
   selector: 'app-mission-team-selector',
   standalone: true,
+  imports: [TuiItemsWithMore],
   template: `
     <section class="team-selector" aria-label="Choisir les équipes affichées">
       <span class="ts-label">Équipes</span>
@@ -39,26 +39,30 @@ const MAX_SUMMARY_CHIPS = 3;
         } @else if (selectedTeamIds()!.length === 0) {
           <span class="ts-none">Aucune équipe</span>
         } @else {
-          @for (team of summaryTeams(); track team.id) {
-            <span
-              class="ts-chip"
-              [style.--team-color]="colorOf(team.id).base"
-              [style.--team-color-soft]="colorOf(team.id).soft"
-              [style.--team-color-on-soft]="colorOf(team.id).onSoft"
-            >
-              <span class="ts-dot" aria-hidden="true"></span>
-              <span class="ts-name">{{ team.name }}</span>
-              <button
-                type="button"
-                class="ts-remove"
-                (click)="remove(team.id)"
-                [attr.aria-label]="'Retirer ' + team.name"
-              >×</button>
-            </span>
-          }
-          @if (extraCount() > 0) {
-            <span class="ts-more">+{{ extraCount() }} autre{{ extraCount() > 1 ? 's' : '' }}</span>
-          }
+          <tui-items-with-more class="ts-iwm" [linesLimit]="1">
+            @for (team of selectedTeams(); track team.id) {
+              <ng-container *tuiItem>
+                <span
+                  class="ts-chip"
+                  [style.--team-color]="colorOf(team.id).base"
+                  [style.--team-color-soft]="colorOf(team.id).soft"
+                  [style.--team-color-on-soft]="colorOf(team.id).onSoft"
+                >
+                  <span class="ts-dot" aria-hidden="true"></span>
+                  <span class="ts-name">{{ team.name }}</span>
+                  <button
+                    type="button"
+                    class="ts-remove"
+                    (click)="remove(team.id)"
+                    [attr.aria-label]="'Retirer ' + team.name"
+                  >×</button>
+                </span>
+              </ng-container>
+            }
+            <ng-template tuiMore let-n>
+              <span class="ts-more">+{{ n }} autre{{ n > 1 ? 's' : '' }}</span>
+            </ng-template>
+          </tui-items-with-more>
         }
       </div>
 
@@ -114,6 +118,8 @@ const MAX_SUMMARY_CHIPS = 3;
       overflow: hidden;
       flex: 1 1 auto;
     }
+    .ts-iwm { display: block; width: 100%; min-width: 0; }
+    .ts-iwm::part(content) { gap: 0.4rem; }
     .ts-all { font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
     .ts-none { font-size: 0.85rem; color: var(--tui-text-tertiary, rgba(0,0,0,0.45)); font-style: italic; white-space: nowrap; }
     .ts-chip {
@@ -213,21 +219,14 @@ export class MissionTeamSelectorComponent {
     );
   });
 
-  /** Équipes sélectionnées affichées en chips (bornées à MAX_SUMMARY_CHIPS). */
-  readonly summaryTeams = computed(() => {
+  /** Toutes les équipes sélectionnées ; ItemsWithMore replie le surplus en « +N autres ». */
+  readonly selectedTeams = computed(() => {
     const selected = this.selectedTeamIds();
     if (!selected?.length) return [];
     const byId = new Map(this.teams().map((team) => [team.id, team]));
     return selected
       .map((id) => byId.get(id))
-      .filter((team): team is VolunteerTeam => !!team)
-      .slice(0, MAX_SUMMARY_CHIPS);
-  });
-
-  readonly extraCount = computed(() => {
-    const selected = this.selectedTeamIds();
-    if (!selected || selected.length <= MAX_SUMMARY_CHIPS) return 0;
-    return selected.length - MAX_SUMMARY_CHIPS;
+      .filter((team): team is VolunteerTeam => !!team);
   });
 
   remove(teamId: number): void {

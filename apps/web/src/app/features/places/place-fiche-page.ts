@@ -20,6 +20,7 @@ import { PLACE_KIND_COLORS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PLACE_TRACK_L
 import { PlaceFormComponent } from './place-form.component';
 import { tabFromQuery } from './places-stats';
 import { PlacesMapComponent } from './places-map.component';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 
 type TeamOption = { id: number; name: string };
 type Tab = 'infos' | 'events' | 'shifts' | 'groups' | 'teams' | 'rooms';
@@ -28,7 +29,7 @@ type Tab = 'infos' | 'events' | 'shifts' | 'groups' | 'teams' | 'rooms';
 @Component({
   selector: 'app-place-fiche-page',
   standalone: true,
-  imports: [RouterLink, DatePipe, TitleCasePipe, SelectFieldComponent, GatheringGroupPickerComponent, FormsModule, PageLayoutComponent, PlaceFormComponent, PlacesMapComponent, PersonPickerComponent, TuiButton, TuiTabs, TuiLabel, ...TuiInput],
+  imports: [RichTextComponent, RouterLink, DatePipe, TitleCasePipe, SelectFieldComponent, GatheringGroupPickerComponent, FormsModule, PageLayoutComponent, PlaceFormComponent, PlacesMapComponent, PersonPickerComponent, TuiButton, TuiTabs, TuiLabel, ...TuiInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './place-fiche-page.html',
   styleUrls: ['./place-fiche-page.scss'],

@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth.service';
 import { DocumentCategory, DocumentLink } from '../../models/models';
 import { DocumentCategoriesApiService, DocumentLinksApiService } from '../../services/api.services';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 
 function normalizeSearch(value: string): string {
   return value
@@ -18,7 +19,7 @@ function normalizeSearch(value: string): string {
 @Component({
   selector: 'app-consignes-docs-catalog',
   standalone: true,
-  imports: [...SHARED_IMPORTS, RouterLink],
+  imports: [RichTextComponent, ...SHARED_IMPORTS, RouterLink],
   templateUrl: './consignes-docs-catalog.html',
   styleUrls: ['./consignes-docs-catalog.scss'],
 })

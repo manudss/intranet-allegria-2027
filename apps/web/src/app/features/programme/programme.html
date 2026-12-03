@@ -660,13 +660,7 @@
           </button>
           }
         </div>
-        <label>
-          Notes
-          <textarea
-            [ngModel]="insertDraft().notes"
-            (ngModelChange)="updateInsertDraft({ notes: $event })"
-          ></textarea>
-        </label>
+        <app-markdown-editor label="Notes" inputId="insert-notes" [rows]="3" [value]="insertDraft().notes ?? ''" (valueChange)="updateInsertDraft({ notes: $event })" />
         <label>
           Visibilité
           <select

@@ -8,12 +8,13 @@ import { SelectFieldComponent, SelectOption } from '../../shared/select-field.co
 import { AddressCandidate, EMPTY_POSITION, MapPosition, MapPositionFieldComponent } from '../../shared/map-position/map-position-field.component';
 import { PLACE_KINDS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceKind, PlaceListItem, PlacePayload, PlaceTrack } from './places.models';
 import { PlacesApiService } from './places.api';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
 
 /** Formulaire d'un lieu : identité, type, branche, infos, adresse précise et point exact (composant de position). */
 @Component({
   selector: 'app-place-form',
   standalone: true,
-  imports: [FormsModule, TuiButton, TuiLabel, TuiTextarea, ...TuiInput, SelectFieldComponent, MapPositionFieldComponent],
+  imports: [MarkdownEditorComponent, FormsModule, TuiButton, TuiLabel, TuiTextarea, ...TuiInput, SelectFieldComponent, MapPositionFieldComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './place-form.component.html',
   styleUrls: ['./place-form.component.scss'],

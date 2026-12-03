@@ -151,7 +151,7 @@
                 @if (isCardOpen(t.id)) {
                   <dl class="meta">
                     <dt>Arrivée</dt><dd>{{ fmt(t.arrivalDatetime) }}</dd>
-                    <dt>Infos pratiques pour les parents</dt><dd>{{ t.practicalInfo || '—' }}</dd>
+                    <dt>Infos pratiques pour les parents</dt><dd>@if (t.practicalInfo) { <app-rich-text [text]="t.practicalInfo" /> } @else { — }</dd>
                   </dl>
                   <div class="card-actions">
                     <button tuiButton size="s" appearance="secondary" type="button" (click)="editTransport(t.id)">Modifier</button>
@@ -250,10 +250,7 @@
         ><input tuiInput id="t-cap" type="number" min="1" [ngModel]="transportForm().capacity" (ngModelChange)="transportForm.update((f) => ({ ...f, capacity: $event === '' || $event === null ? null : +$event }))" name="tcap" />
       </tui-textfield>
       <div class="field-block">
-        <label class="field-label" for="t-info">Infos pratiques pour les parents</label>
-        <tui-textfield>
-          <textarea tuiTextarea id="t-info" [ngModel]="transportForm().practicalInfo" (ngModelChange)="transportForm.update((f) => ({ ...f, practicalInfo: $event }))" name="tinfo"></textarea>
-        </tui-textfield>
+        <app-markdown-editor label="Infos pratiques pour les parents" inputId="t-info" [rows]="3" [value]="transportForm().practicalInfo ?? ''" (valueChange)="transportForm.update((f) => ({ ...f, practicalInfo: $event }))" />
       </div>
     </form>
     <footer>

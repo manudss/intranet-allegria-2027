@@ -11,6 +11,8 @@ import {
 import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { DataTableColumn } from '../../shared/data-table';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 
 function formatDateTime(datetimeStr: string | undefined): string {
   if (!datetimeStr) return '—';
@@ -40,7 +42,7 @@ const NO_TYPE = 0;
 @Component({
   selector: 'app-volunteer-teams',
   standalone: true,
-  imports: [...SHARED_IMPORTS, SelectFieldComponent],
+  imports: [RichTextComponent, MarkdownEditorComponent, ...SHARED_IMPORTS, SelectFieldComponent],
   templateUrl: './volunteer-teams.html',
   styleUrls: ['../../shared/crud.scss'],
 })
@@ -153,6 +155,9 @@ export class VolunteerTeamsPage implements OnInit {
   mode = signal<'detail' | 'create' | 'edit'>('detail');
   selected = signal<VolunteerTeam | null>(null);
   model = signal<VolunteerTeamPayload>(blank());
+  setDescription(value: string): void {
+    this.model.update((m) => ({ ...m, description: value }));
+  }
   teamForm = form(this.model, (p) => {
     required(p.name);
     required(p.code);

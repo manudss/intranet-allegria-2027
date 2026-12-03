@@ -41,6 +41,8 @@ import {
 import { GatheringGroupPickerComponent } from '../../gathering-groups/gathering-group-picker.component';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog.service';
 import { minutesToTime, timeToMinutes } from '../schedule-time.util';
+import { MarkdownEditorComponent } from '../../../shared/rich-text/markdown-editor.component';
+import { RichTextComponent } from '../../../shared/rich-text/rich-text.component';
 
 const TRACK_LABELS: Record<ProgramSequenceTrack, string> = {
   [ProgramSequenceTrack.TA]: 'Branche TA',
@@ -109,7 +111,7 @@ interface TaskDraft {
 @Component({
   selector: 'app-fiche-evenement',
   standalone: true,
-  imports: [BranchLogosComponent, 
+  imports: [RichTextComponent, MarkdownEditorComponent, BranchLogosComponent, 
     PlaceCardComponent,
     ShiftChangesComponent,
     ...SHARED_IMPORTS,

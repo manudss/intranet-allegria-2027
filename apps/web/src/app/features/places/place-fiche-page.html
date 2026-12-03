@@ -56,10 +56,10 @@
               }
               @if (f.description) {
                 <h3>Description</h3>
-                <p class="pre">{{ f.description }}</p>
+                <app-rich-text [text]="f.description" />
               }
               <h3>Infos pratiques</h3>
-              <p class="pre">{{ f.practicalInfo || 'Aucune information renseignée.' }}</p>
+              @if (f.practicalInfo) { <app-rich-text [text]="f.practicalInfo" /> } @else { <p>Aucune information renseignée.</p> }
               @if (hiddenSome()) {
                 <p class="lock">Certaines relations (événements, créneaux, groupes, équipes) ne sont visibles qu'avec le droit correspondant.</p>
               }

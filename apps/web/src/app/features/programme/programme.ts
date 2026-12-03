@@ -37,6 +37,7 @@ import {
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { buildChain, PROGRAM_EVENT_DAYS } from './schedule-chain.util';
 import { minutesToTime, timeToMinutes } from './schedule-time.util';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
 
 const MAIN_LOCATION = 'Grande salle';
 
@@ -168,7 +169,7 @@ interface OverviewDay {
 @Component({
   selector: 'app-programme',
   standalone: true,
-  imports: [BranchLogosComponent, 
+  imports: [MarkdownEditorComponent, BranchLogosComponent, 
     EventQuickEditorComponent,
     PlaceSelectComponent,
     ShiftChangesComponent,

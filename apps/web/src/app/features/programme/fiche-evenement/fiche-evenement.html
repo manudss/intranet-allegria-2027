@@ -171,15 +171,7 @@
               }
             </select>
           </label>
-          <label>
-            Notes
-            <textarea
-              rows="4"
-              [ngModel]="draft.notes"
-              (ngModelChange)="updateEditDraft({ notes: $event })"
-              name="fiche-notes"
-            ></textarea>
-          </label>
+          <app-markdown-editor label="Notes" inputId="fiche-notes" [rows]="4" [value]="draft.notes ?? ''" (valueChange)="updateEditDraft({ notes: $event })" />
           <footer class="form-actions">
             <button tuiButton appearance="primary" type="submit" [disabled]="busy()">
               Enregistrer
@@ -355,7 +347,7 @@
           } @if (sequence.notes) {
           <div>
             <dt>Notes</dt>
-            <dd class="notes">{{ sequence.notes }}</dd>
+            <dd class="notes"><app-rich-text [text]="sequence.notes ?? ''" /></dd>
           </div>
           }
         </dl>

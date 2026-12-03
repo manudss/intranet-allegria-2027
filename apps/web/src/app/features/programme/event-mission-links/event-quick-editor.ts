@@ -31,9 +31,10 @@ import {
   VolunteerTeam,
 } from '../../../models/models';
 import { timeToMinutes } from '../schedule-time.util';
+import { MarkdownEditorComponent } from '../../../shared/rich-text/markdown-editor.component';
 @Component({
   selector: 'app-event-quick-editor',
-  imports: [
+  imports: [MarkdownEditorComponent, 
     ...SHARED_IMPORTS,
     TuiInputTime,
     EventMissionLinksComponent,

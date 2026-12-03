@@ -13,7 +13,7 @@ name: Oracle demo deploy
 # Reseed volontaire : lancer le workflow a la main avec reseed=true (efface et recree les donnees fictives).
 on:
   push:
-    branches: [main, feat/oracle-demo-server] # TEMP: retirer la branche feat/ avant merge
+    branches: [main]
   workflow_dispatch:
     inputs:
       reseed:

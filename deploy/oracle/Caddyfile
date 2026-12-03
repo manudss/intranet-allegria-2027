@@ -1,4 +1,22 @@
+# Trois adresses pour les trois applications, toutes servies par la meme API (voir Dockerfile.preview) :
+#   {$DEMO_HOST}        intranet (racine)
+#   site.{$DEMO_HOST}   site public (monte sous /site/ dans l'API)
+#   m.{$DEMO_HOST}      application mobile (montee sous /m/ dans l'API)
 {$DEMO_HOST} {
 	encode zstd gzip
+	reverse_proxy api:3000
+}
+
+site.{$DEMO_HOST} {
+	encode zstd gzip
+	@app not path /site/* /api/* /health
+	rewrite @app /site{uri}
+	reverse_proxy api:3000
+}
+
+m.{$DEMO_HOST} {
+	encode zstd gzip
+	@app not path /m/* /api/* /health
+	rewrite @app /m{uri}
 	reverse_proxy api:3000
 }

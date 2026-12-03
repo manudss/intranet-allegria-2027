@@ -13,7 +13,7 @@ name: Oracle demo deploy
 # Reseed volontaire : lancer le workflow a la main avec reseed=true (efface et recree les donnees fictives).
 on:
   push:
-    branches: [main]
+    branches: [main, feat/oracle-demo-server] # TEMP: retirer la branche feat/ avant merge
   workflow_dispatch:
     inputs:
       reseed:
@@ -124,9 +124,11 @@ jobs:
           ssh -f -N -L 15432:127.0.0.1:5432 demo
           sleep 2
           npm run migration:run
-          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.reseed }}" = "true" ]; then
-            echo "Reseed requested: fictitious demo data are recreated."
+          FIRST=no; ssh demo 'test -f /opt/alegria/.seeded' || FIRST=yes
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.reseed }}" = "true" ] || [ "$FIRST" = "yes" ]; then
+            echo "Seeding fictitious demo data (reseed requested or first deploy)."
             npx tsx apps/api/src/database/seeds/seed.ts --profile=medium
+            ssh demo 'touch /opt/alegria/.seeded'
           fi
 
       - name: Start the new image

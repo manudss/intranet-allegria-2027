@@ -1,6 +1,7 @@
 import { DEFAULT_ACCESS_RULES } from '../../app/core/access-rights/access-defaults';
 import { PROPOSED_VOLUNTEER_TEAM_TYPES } from '../volunteer-team-types.data';
 import { buildFamilyDemo } from './family-demo-seed';
+import { seedFamilyScenarios } from './family-scenarios-seed';
 import { registrationPdf } from '../../app/core/family-registration/registration-pdf';
 import { digest } from '../../app/core/family-registration/family-registration.service';
 import 'dotenv/config';
@@ -883,6 +884,8 @@ async function run(): Promise<void> {
         ],
       );
     }
+
+    await seedFamilyScenarios(dataSource);
 
     const roleByCode = new Map(roles.map((role) => [role.code, role]));
 

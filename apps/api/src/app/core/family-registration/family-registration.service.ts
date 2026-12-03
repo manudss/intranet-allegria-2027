@@ -43,6 +43,12 @@ import {
   ParticipantSex,
   MejAgeGroup,
 } from '../entities';
+/** Complément de journal : statut avant et après, motif ou note. Jamais de donnée de santé. */
+export interface AuditInfo {
+  from?: string;
+  to?: string;
+  detail?: string;
+}
 export const digest = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
 export function plainObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -218,6 +224,7 @@ export class FamilyRegistrationService {
     work: (space: FamilySpace, m: EntityManager) => Promise<void>,
     youthId?: string,
     actor?: string,
+    audit?: AuditInfo,
   ) {
     return this.db.transaction(async (m) => {
       const [row] = await m.query(
@@ -237,10 +244,16 @@ export class FamilyRegistrationService {
         s,
         id,
       ]);
-      await m.query(
-        'INSERT INTO registration_audit(family_id,"youthId",action,actor) VALUES($1,$2,$3,$4)',
-        [id, youthId || null, action, actor || s.email],
-      );
+      if (audit)
+        await m.query(
+          'INSERT INTO registration_audit(family_id,"youthId",action,actor,"fromState","toState",detail) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          [id, youthId || null, action, actor || s.email, audit.from || null, audit.to || null, (audit.detail || '').slice(0, 500)],
+        );
+      else
+        await m.query(
+          'INSERT INTO registration_audit(family_id,"youthId",action,actor) VALUES($1,$2,$3,$4)',
+          [id, youthId || null, action, actor || s.email],
+        );
       return s;
     });
   }
@@ -614,6 +627,7 @@ export class FamilyRegistrationService {
       throw new BadRequestException();
     if (state === 'CORRECTION' && (typeof reason !== 'string' || !reason.trim()))
       throw new BadRequestException('Motif de correction requis, sans information médicale.');
+    const audit: AuditInfo = { to: String(state), detail: typeof reason === 'string' ? reason : '' };
     return this.mutate(
       id,
       revision,
@@ -621,6 +635,7 @@ export class FamilyRegistrationService {
       async (s, m) => {
         const y = this.youth(s, youthId);
         if (y.state === 'DRAFT') throw new BadRequestException('Dossier non envoyé');
+        audit.from = y.state;
         y.state = state as YouthDossier['state'];
         y.correction = typeof reason === 'string' ? reason.slice(0, 500) : '';
         if (y.participantId)
@@ -633,6 +648,7 @@ export class FamilyRegistrationService {
       },
       youthId,
       actor,
+      audit,
     );
   }
   async configure(raw: unknown) {

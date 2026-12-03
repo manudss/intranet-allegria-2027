@@ -75,4 +75,23 @@ describe('Complete administrative view', () => {
       expect(text).toContain(value);
     expect(text).not.toContain('foodAllergy');
   });
+
+  it('met en forme : résumé, liens téléphone et e-mail, champs vides en retrait, empreinte raccourcie', async () => {
+    await TestBed.configureTestingModule({ imports: [FamilyAdministrativeDetail] }).compileComponents();
+    const f = TestBed.createComponent(FamilyAdministrativeDetail);
+    const y = newYouth('fiction');
+    y.identity = { ...y.identity, dateOfBirth: '2012-05-01', mejAgeGroup: 'TA' };
+    y.signatures = [{ templateId: 'Autorisation', version: 'v1', digest: 'a'.repeat(64), signerName: 'Parent', capacity: 'LEGAL', signedAt: '2026-11-20T12:00:00Z' }];
+    f.componentRef.setInput('youth', y);
+    f.componentRef.setInput('contact', { ...EMPTY_CONTACT, phone: '0600000000' });
+    f.componentRef.setInput('email', 'fiction@example.test');
+    f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    expect(el.querySelector('.summary')?.textContent).toContain('01/05/2012');
+    expect(el.querySelector('a[href="tel:0600000000"]')).toBeTruthy();
+    expect(el.querySelector('a[href="mailto:fiction@example.test"]')).toBeTruthy();
+    expect(el.querySelectorAll('.row.empty').length).toBeGreaterThan(0);
+    expect(el.querySelector('.digest')?.textContent?.trim()).toBe('a'.repeat(16) + '…');
+    expect(el.querySelectorAll('section.card').length).toBe(4);
+  });
 });

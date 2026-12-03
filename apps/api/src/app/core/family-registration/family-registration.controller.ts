@@ -16,6 +16,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -32,6 +33,7 @@ import {
 import { AccessRightsService } from '../access-rights/access-rights.service';
 import { RoleGuard } from '../auth/role.guard';
 import { FamilyRegistrationService, plainObject } from './family-registration.service';
+import { RegistrationStaffService, cleanItems } from './registration-staff.service';
 import type { Request, Response } from 'express';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 const token = (r: Request) =>
@@ -349,6 +351,7 @@ export class FamilyRegistrationStaffController {
     private readonly service: FamilyRegistrationService,
     private readonly documents: RegistrationDocumentsService,
     private readonly accessRights: AccessRightsService,
+    private readonly staff: RegistrationStaffService,
   ) {}
   /** Un dossier jeune sans participant rattaché n'appartient à aucun groupe : hors portée limitée. */
   private async assertYouth(scope: AccessScopeInfo, family: string, youth: string) {
@@ -357,7 +360,7 @@ export class FamilyRegistrationStaffController {
     const ok = await this.accessRights.participantIdsInScope(scope, [y.participantId]);
     if (!ok.size) throw new NotFoundException('Dossier introuvable');
   }
-  @Get() async list(@AccessScope() scope: AccessScopeInfo) {
+  private async scoped(scope: AccessScopeInfo) {
     const families = await this.service.list();
     if (scope.all) return families;
     const ok = await this.accessRights.participantIdsInScope(
@@ -372,6 +375,98 @@ export class FamilyRegistrationStaffController {
         youths: f.youths.filter((y) => y.participantId != null && ok.has(y.participantId)),
       }))
       .filter((f: { youths: unknown[] }) => f.youths.length > 0);
+  }
+  @Get() async list(@AccessScope() scope: AccessScopeInfo) {
+    return this.scoped(scope);
+  }
+  /** Liste paginée, filtrée et triée côté serveur, avec compteurs par statut. */
+  @Get('page') async page(
+    @Query() query: Record<string, string>,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    return this.staff.page(await this.scoped(scope), query, r.user.email);
+  }
+  @Get('export') async exportCsv(
+    @Query() query: Record<string, string>,
+    @Req() r: Request & { user: { email: string } },
+    @Res() res: Response,
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    const csv = await this.staff.exportCsv(await this.scoped(scope), query, r.user.email);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="inscriptions-familles.csv"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(csv);
+  }
+  @Post('bulk-review') async bulkReview(
+    @Body() raw: unknown,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    const p = plainObject(raw);
+    const items = cleanItems(p.items);
+    for (const it of items) await this.assertYouth(scope, String(it?.family), String(it?.youth));
+    return this.staff.bulkReview(items, p.state, p.reason, r.user.email);
+  }
+  @Get(':family/youths/:youth') async detail(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.staff.detail(family, youth);
+  }
+  /** Historique complet d'un dossier : qui a fait quoi, quand, statut avant et après, motif. */
+  @Get(':family/youths/:youth/history') async history(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.staff.history(family, youth, 200, scope.all);
+  }
+  @Post(':family/youths/:youth/note') async note(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Body() raw: unknown,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.staff.note(family, youth, plainObject(raw).text, r.user.email, scope.all);
+  }
+  @Get('staff-members') staffMembers() {
+    return this.staff.staffMembers();
+  }
+  @Post(':family/youths/:youth/assign') async assign(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Body() raw: unknown,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.staff.assign(family, youth, plainObject(raw).assignee, r.user.email);
+  }
+  @Post('assign') async assignMany(
+    @Body() raw: unknown,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    const p = plainObject(raw);
+    const items = cleanItems(p.items);
+    for (const it of items) await this.assertYouth(scope, String(it?.family), String(it?.youth));
+    return this.staff.assignMany(items, p.assignee, r.user.email);
+  }
+  @Post(':family/youths/:youth/presence') async presence(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.staff.touch(family, youth, r.user.email);
   }
   @Get(':family/youths/:youth/documents') async documentsList(
     @Param('family') family: string,

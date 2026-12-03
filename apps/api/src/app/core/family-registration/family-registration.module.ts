@@ -1,4 +1,5 @@
 import { RegistrationDocumentsService } from './registration-documents.service';
+import { RegistrationStaffService } from './registration-staff.service';
 import { RegistrationHealthService } from './registration-health.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -25,6 +26,11 @@ import {
     CateringNeedsController,
     FamilyHealthStaffController,
   ],
-  providers: [FamilyRegistrationService, RegistrationHealthService, RegistrationDocumentsService],
+  providers: [
+    FamilyRegistrationService,
+    RegistrationHealthService,
+    RegistrationDocumentsService,
+    RegistrationStaffService,
+  ],
 })
 export class FamilyRegistrationModule {}

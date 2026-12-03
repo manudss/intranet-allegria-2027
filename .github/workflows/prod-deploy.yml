@@ -9,8 +9,8 @@ name: Prod deploy (Render)
 #
 # Ordre : migrations de base (job separe, SECRET dedie) -> API (image GHCR) ->
 # fronts (branche `deploy`) -> checks de sante.
-# Fronts : auto-deploy de deploy sur le second compte, puis controle de revision.
-# API, base et cle Render du premier compte restent inchangees.
+# Fronts : auto-deploy de deploy sur le premier compte, puis controle de revision.
+# API, base et fronts : premier compte Render (Alegria uniquement).
 on:
   workflow_run:
     workflows: ['Prod image (GHCR)']
@@ -98,7 +98,7 @@ jobs:
         run: |
           node scripts/publish-static-dist.mjs | tee /tmp/pub.log
           grep -q '^PUBLISH_RESULT pushed=true' /tmp/pub.log && echo 'pushed=true' >> "$GITHUB_OUTPUT" || echo 'pushed=false' >> "$GITHUB_OUTPUT"
-      # Les trois sites du second compte suivent deploy automatiquement.
+      # Les trois sites du premier compte suivent deploy automatiquement.
       # Ne plus appeler les anciens services du premier compte (quota epuise).
       - name: Attendre les trois CDN et verifier la revision publiee
         env:
@@ -114,10 +114,10 @@ jobs:
       - name: API (alegria.dss.name)
         run: curl -fsS -o /dev/null -w 'API health %{http_code}\n' https://alegria.dss.name/health
       - name: Front admin
-        run: curl -fsS -o /dev/null -w 'front admin %{http_code}\n' https://alegria-live-web.onrender.com/
+        run: curl -fsS -o /dev/null -w 'front admin %{http_code}\n' https://intranet-allegria-2027-1.onrender.com/
       - name: Site public
-        run: curl -fsS -o /dev/null -w 'site public %{http_code}\n' https://alegria-live-site.onrender.com/
+        run: curl -fsS -o /dev/null -w 'site public %{http_code}\n' https://allegria-2027.onrender.com/
       - name: Mobile Jour J
-        run: curl -fsS -o /dev/null -w 'mobile %{http_code}\n' https://alegria-live-mobile.onrender.com/
+        run: curl -fsS -o /dev/null -w 'mobile %{http_code}\n' https://allegria-mobile.onrender.com/
       - name: Espace famille (API, meme origine)
         run: curl -fsS -o /dev/null -w 'family %{http_code}\n' https://alegria.dss.name/familles/espace-famille

@@ -1,7 +1,7 @@
 # Deploiement production (GitHub Actions -> Render)
 
 `main` reste deploye automatiquement. Les builds sont faits sur GitHub Actions,
-les trois fronts sont copies sur les CDN Render du second compte. La copie
+les trois fronts sont copies sur les CDN Render du premier compte. La copie
 consomme peu de minutes, mais pas zero : environ 1 minute observee pour les trois
 premiers deploys le 21 novembre 2026. Rester dans les quotas Hobby gratuits,
 sans carte ni changement de plan.
@@ -10,15 +10,13 @@ sans carte ni changement de plan.
 
 | Surface | URL | Compte Render | Dossier sur deploy |
 | --- | --- | --- | --- |
-| Site public | https://alegria-live-site.onrender.com/ | second compte | site |
-| Intranet | https://alegria-live-web.onrender.com/ | second compte | web |
-| Mobile Jour J | https://alegria-live-mobile.onrender.com/ | second compte | mobile |
+| Site public | https://allegria-2027.onrender.com/ | premier compte | site |
+| Intranet | https://intranet-allegria-2027-1.onrender.com/ | premier compte | web |
+| Mobile Jour J | https://allegria-mobile.onrender.com/ | premier compte | mobile |
 | API | https://alegria.dss.name/ | premier compte | image GHCR |
 | Espace famille | https://alegria.dss.name/familles/espace-famille | premier compte, API | inclus dans l'image |
 
-Les anciens sites statiques du premier compte ne sont plus les cibles du
-workflow. Ils ne sont ni supprimes ni reconfigures par cette maintenance.
-Le service `iam-demo-apps` du second compte reste independant et inchange.
+Depuis le 3 dec. 2026, tous les deploiements Alegria sont sur le premier compte Render. Le second compte est reserve a Lyam (previews) et a `iam-demo-apps`. Les anciens sites `alegria-live-*` du second compte sont supprimes.
 Aucun deplacement de donnees, de domaine ou de DNS.
 
 ## Chaine automatique
@@ -67,8 +65,6 @@ redeploiement du commit de `deploy` depuis Render, sans lancer un build source.
 - `ALLEGRIA_PROD_DATABASE_URL` reste la connexion de production existante.
 - `ALLEGRIA_PROD_DATABASE_URL_DIRECT` reste optionnel pour les migrations.
 
-Aucune nouvelle cle de second compte n'est necessaire pour les fronts.
-Ne pas remplacer la cle globale par celle du second compte.
 
 ## Retour arriere et limites
 

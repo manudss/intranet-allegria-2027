@@ -95,6 +95,9 @@ export interface TeamSelectionDialogData {
       max-height: 50vh;
       overflow-y: auto;
       display: grid;
+      /* la piste implicite auto prendrait la largeur du contenu le plus large :
+         minmax(0, 1fr) contraint les lignes à la largeur de la modale */
+      grid-template-columns: minmax(0, 1fr);
       gap: 0.15rem;
     }
     .row {

@@ -121,6 +121,7 @@
     } @else {
       <app-shifts-kanban
         [shifts]="kanbanShifts()"
+        [canWrite]="canWrite()"
         (shiftSelected)="onShiftSelected($event)"
         (statusChange)="onKanbanStatusChange($event)"
       />

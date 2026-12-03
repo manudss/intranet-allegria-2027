@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { VolunteerShift, VolunteerShiftStatus } from '../../models/models';
 import {
   kanbanColumnOf,
@@ -63,5 +63,23 @@ describe('ShiftsKanbanComponent', () => {
     expect(groups['encours'].map((shift) => shift.id)).toEqual([2]);
     expect(groups['complet']).toEqual([]);
     expect(groups['afaire']).toEqual([]);
+  });
+});
+
+describe('ShiftsKanbanComponent (droits)', () => {
+  it('sans droits d écriture, un dépôt ne change rien', async () => {
+    await TestBed.configureTestingModule({ imports: [ShiftsKanbanComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(ShiftsKanbanComponent);
+    fixture.componentRef.setInput('shifts', [mkShift(1, VolunteerShiftStatus.TODO, 0, 4)]);
+    fixture.componentRef.setInput('canWrite', false);
+    fixture.detectChanges();
+    const spy = vi.fn();
+    fixture.componentInstance.statusChange.subscribe(spy);
+    fixture.componentInstance.drop({
+      previousContainer: { data: 'apourvoir' },
+      container: { data: 'encours' },
+      item: { data: mkShift(1, VolunteerShiftStatus.TODO, 0, 4) },
+    } as never);
+    expect(spy).not.toHaveBeenCalled();
   });
 });

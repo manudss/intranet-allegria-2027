@@ -176,3 +176,97 @@ describe('VolunteerMissionsPage (sélection d équipes et vues)', () => {
     expect(localStorage.getItem('missions:teams:anon')).toBe('all');
   });
 });
+
+describe('VolunteerMissionsPage (revue : cas limites et droits)', () => {
+  it('« tout décocher » est persisté et restauré comme une sélection vide', async () => {
+    localStorage.clear();
+    await TestBed.configureTestingModule({
+      imports: [VolunteerMissionsPage],
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        {
+          provide: VolunteerMissionsApiService,
+          useValue: {
+            listFiltered: vi.fn(() => of([mission])),
+            listShifts: vi.fn(() => of([shift])),
+            listAllShifts: vi.fn(() => of([])),
+          },
+        },
+        { provide: VolunteerShiftAssignmentsApiService, useValue: {} },
+        { provide: VolunteerTeamsApiService, useValue: { list: vi.fn(() => of([team])) } },
+        { provide: MySpaceApiService, useValue: { listMyTeamMemberships: vi.fn(() => of([{ volunteerTeamId: 1 }])) } },
+        { provide: AuthService, useValue: { hasAnyRole: () => true, currentUser: () => null } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(VolunteerMissionsPage);
+    fixture.componentInstance.ngOnInit();
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    // Défaut « Mes équipes », puis l'utilisateur décoche tout : ça tient au rechargement.
+    expect(page.selectedTeamIds()).toEqual([1]);
+    page.setSelectedTeams([]);
+    expect(localStorage.getItem('missions:teams:anon')).toBe('none');
+  });
+
+  it('une sélection vide persistée (« none ») est restaurée telle quelle', async () => {
+    const fixture = await (async () => {
+      localStorage.clear();
+      localStorage.setItem('missions:teams:anon', 'none');
+      await TestBed.configureTestingModule({
+        imports: [VolunteerMissionsPage],
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+          {
+            provide: VolunteerMissionsApiService,
+            useValue: {
+              listFiltered: vi.fn(() => of([mission])),
+              listShifts: vi.fn(() => of([shift])),
+              listAllShifts: vi.fn(() => of([])),
+            },
+          },
+          { provide: VolunteerShiftAssignmentsApiService, useValue: {} },
+          { provide: VolunteerTeamsApiService, useValue: { list: vi.fn(() => of([team])) } },
+          { provide: MySpaceApiService, useValue: { listMyTeamMemberships: vi.fn(() => of([{ volunteerTeamId: 1 }])) } },
+          { provide: AuthService, useValue: { hasAnyRole: () => true, currentUser: () => null } },
+        ],
+      }).compileComponents();
+      const f = TestBed.createComponent(VolunteerMissionsPage);
+      f.componentInstance.ngOnInit();
+      await f.whenStable();
+      return f;
+    })();
+    // Sans la persistance « none », le défaut « Mes équipes » ([1]) reviendrait.
+    expect(fixture.componentInstance.selectedTeamIds()).toEqual([]);
+  });
+
+  it('sans droits d écriture, le kanban ne tente aucun changement de statut', async () => {
+    localStorage.clear();
+    const changeShiftStatus = vi.fn(() => of({}));
+    await TestBed.configureTestingModule({
+      imports: [VolunteerMissionsPage],
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        {
+          provide: VolunteerMissionsApiService,
+          useValue: {
+            listFiltered: vi.fn(() => of([mission])),
+            listShifts: vi.fn(() => of([shift])),
+            listAllShifts: vi.fn(() => of([])),
+            changeShiftStatus,
+          },
+        },
+        { provide: VolunteerShiftAssignmentsApiService, useValue: {} },
+        { provide: VolunteerTeamsApiService, useValue: { list: vi.fn(() => of([team])) } },
+        { provide: MySpaceApiService, useValue: { listMyTeamMemberships: vi.fn(() => of([])) } },
+        { provide: AuthService, useValue: { hasAnyRole: () => false, currentUser: () => null } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(VolunteerMissionsPage);
+    fixture.componentInstance.ngOnInit();
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    expect(page.canWrite()).toBe(false);
+    page.onKanbanStatusChange({ shift, status: VolunteerShiftStatus.IN_PROGRESS });
+    expect(changeShiftStatus).not.toHaveBeenCalled();
+  });
+});

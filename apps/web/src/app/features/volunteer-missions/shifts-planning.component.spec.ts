@@ -85,30 +85,57 @@ describe('ShiftsPlanningComponent', () => {
   it('masque par défaut les équipes non sélectionnées, les estompe avec le commutateur', async () => {
     const fixture = await makeComponent({ selectedTeamIds: [1] });
     const component = fixture.componentInstance;
-    expect(component.shiftsForDay('2027-10-31').map((shift) => shift.id)).toEqual([1]);
+    // Le créneau transversal (4) reste visible : il concerne tout le monde.
+    expect(component.shiftsForDay('2027-10-31').map((shift) => shift.id)).toEqual([1, 4]);
     component.showOthers.set(true);
     expect(component.shiftsForDay('2027-10-31').map((shift) => shift.id)).toEqual([1, 2, 4]);
     expect(component.isDimmed(shifts[1])).toBe(true);
     expect(component.isDimmed(shifts[0])).toBe(false);
+    expect(component.isDimmed(shifts[3])).toBe(false);
   });
 
-  it('vue jour : une colonne par équipe sélectionnée ayant des créneaux ce jour', async () => {
+  it('vue jour : une colonne par équipe sélectionnée ayant des créneaux ce jour, + transversales', async () => {
     const fixture = await makeComponent({ mode: 'day', selectedTeamIds: [1, 2, 3] });
     const columns = fixture.componentInstance.dayColumns();
-    expect(columns.map((column) => column.teamId)).toEqual([1, 2]);
+    expect(columns.map((column) => column.teamId)).toEqual([1, 2, null]);
   });
 
-  it('vue jour : la colonne transversale suit le commutateur « autres équipes »', async () => {
+  it('vue jour : la colonne transversale est toujours visible, les autres équipes suivent le commutateur', async () => {
     const fixture = await makeComponent({ mode: 'day', selectedTeamIds: [1] });
-    expect(fixture.componentInstance.dayColumns().map((column) => column.key)).toEqual(['t1']);
+    expect(fixture.componentInstance.dayColumns().map((column) => column.key)).toEqual([
+      't1',
+      'transversal',
+    ]);
     fixture.componentInstance.showOthers.set(true);
     fixture.detectChanges();
-    // Les autres équipes et les transversales apparaissent, estompées.
+    // Les autres équipes apparaissent, estompées.
     expect(fixture.componentInstance.dayColumns().map((column) => column.key)).toEqual([
       't1',
       't2',
       'transversal',
     ]);
+    expect(fixture.componentInstance.dayColumns()[1].dimmed).toBe(true);
+    expect(fixture.componentInstance.dayColumns()[2].dimmed).toBe(false);
+  });
+
+  it('vue jour : un créneau commencé la veille est borné au jour affiché', async () => {
+    await TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({ imports: [ShiftsPlanningComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(ShiftsPlanningComponent);
+    // 22:00 → 01:30 le lendemain (heure de Paris, UTC+2 fin octobre).
+    const overnight = mkShift(9, 1, '2027-10-30T20:00:00.000Z', '2027-10-30T23:30:00.000Z');
+    fixture.componentRef.setInput('shifts', [overnight]);
+    fixture.componentRef.setInput('teams', teams);
+    fixture.componentRef.setInput('days', days);
+    fixture.componentRef.setInput('mode', 'day');
+    fixture.componentRef.setInput('day', '2027-10-31');
+    fixture.componentRef.setInput('selectedTeamIds', null);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.bounds().start).toBe(0);
+    expect(component.cardTop(overnight)).toBe(0);
+    // 1,5 h affichées (0h → 1h30), pas une carte négative ou écrasée.
+    expect(component.cardHeight(overnight)).toBe(Math.max(28, 1.5 * 44 - 3));
   });
 
   it('navigation jour précédent / suivant', async () => {

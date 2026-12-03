@@ -75,13 +75,16 @@ export function kanbanStatusFor(column: KanbanColumnKey): VolunteerShiftStatus {
             @for (shift of byColumn()[column.key]; track shift.id) {
               <div
                 class="kb-card"
+                [class.readonly]="!canWrite()"
                 cdkDrag
+                [cdkDragDisabled]="!canWrite()"
                 [cdkDragData]="shift"
                 [style.background]="colorOf(shift).soft"
                 [style.border-left-color]="colorOf(shift).base"
                 [style.color]="colorOf(shift).onSoft"
                 (click)="shiftSelected.emit(shift)"
                 (keydown.enter)="shiftSelected.emit(shift)"
+                (keydown.space)="shiftSelected.emit(shift); $event.preventDefault()"
                 tabindex="0"
                 role="button"
               >
@@ -149,6 +152,8 @@ export function kanbanStatusFor(column: KanbanColumnKey): VolunteerShiftStatus {
       box-shadow: 0 1px 2px rgba(31, 26, 29, 0.1);
     }
     .kb-card:active { cursor: grabbing; }
+    .kb-card.readonly { cursor: pointer; }
+    .kb-card.readonly:active { cursor: pointer; }
     .kb-time { font-weight: 700; text-transform: capitalize; }
     .kb-team { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; }
     .kb-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; }
@@ -164,6 +169,8 @@ export function kanbanStatusFor(column: KanbanColumnKey): VolunteerShiftStatus {
 export class ShiftsKanbanComponent {
   /** Créneaux à afficher (déjà filtrés sur les équipes sélectionnées par la page). */
   readonly shifts = input.required<readonly VolunteerShift[]>();
+  /** Sans droits d'écriture : consultation seule, glisser-déposer désactivé. */
+  readonly canWrite = input(true);
   readonly shiftSelected = output<VolunteerShift>();
   readonly statusChange = output<{ shift: VolunteerShift; status: VolunteerShiftStatus }>();
 
@@ -185,6 +192,7 @@ export class ShiftsKanbanComponent {
   });
 
   drop(event: CdkDragDrop<KanbanColumnKey, KanbanColumnKey, VolunteerShift>): void {
+    if (!this.canWrite()) return;
     const target = event.container.data;
     if (event.previousContainer.data === target) return;
     const shift = event.item.data;

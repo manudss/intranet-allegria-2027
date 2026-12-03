@@ -352,7 +352,8 @@ export class VolunteerMissionsPage implements OnInit {
 
   setSelectedTeams(selected: readonly number[] | null): void {
     this.selectedTeamIds.set(selected);
-    this.persist('teams', selected === null ? 'all' : selected.join(','));
+    // « none » : la personne a tout décoché, distinct de « pas de préférence ».
+    this.persist('teams', selected === null ? 'all' : selected.length ? selected.join(',') : 'none');
   }
 
   setPlanningMode(mode: PlanningMode): void {
@@ -371,9 +372,14 @@ export class VolunteerMissionsPage implements OnInit {
 
   /** Glisser-déposer kanban : change le statut du créneau puis recharge. */
   onKanbanStatusChange(event: { shift: VolunteerShift; status: VolunteerShiftStatus }): void {
+    if (!this.canWrite()) return;
     this.missionsApi
       .changeShiftStatus(event.shift.missionId, event.shift.id, { status: event.status })
-      .subscribe(() => this.loadAllShifts());
+      .subscribe({
+        next: () => this.loadAllShifts(),
+        // En cas d'échec (droits, conflit) : recharge pour replacer la carte.
+        error: () => this.loadAllShifts(),
+      });
   }
 
   private initSelection(): void {
@@ -383,6 +389,10 @@ export class VolunteerMissionsPage implements OnInit {
     const stored = this.restoreRaw('teams');
     if (stored === 'all') {
       this.selectedTeamIds.set(null);
+      return;
+    }
+    if (stored === 'none') {
+      this.selectedTeamIds.set([]);
       return;
     }
     if (stored) {

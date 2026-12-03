@@ -4,7 +4,6 @@ import { VolunteerShift, VolunteerTeam } from '../../models/models';
 import { teamColor } from './team-colors';
 import {
   clusterShiftLanes,
-  dayHourBounds,
   dayKeyOf,
   decimalHourOf,
   ShiftLane,
@@ -93,6 +92,7 @@ const PX_PER_HOUR = 44;
                           [style.color]="cardColor(item.shift).onSoft"
                           (click)="shiftSelected.emit(item.shift)"
                           (keydown.enter)="shiftSelected.emit(item.shift)"
+                          (keydown.space)="shiftSelected.emit(item.shift); $event.preventDefault()"
                           tabindex="0"
                           role="button"
                         >
@@ -146,6 +146,7 @@ const PX_PER_HOUR = 44;
                       [style.color]="cardColor(item.shift).onSoft"
                       (click)="shiftSelected.emit(item.shift)"
                       (keydown.enter)="shiftSelected.emit(item.shift)"
+                      (keydown.space)="shiftSelected.emit(item.shift); $event.preventDefault()"
                       tabindex="0"
                       role="button"
                     >
@@ -290,7 +291,22 @@ export class ShiftsPlanningComponent {
   readonly pxPerHour = PX_PER_HOUR;
   readonly clusterShiftLanes = clusterShiftLanes;
 
-  readonly bounds = computed(() => dayHourBounds(this.shiftsForDay(this.day())));
+  /** Bornes horaires de la vue jour, calculées sur les heures bornées au jour affiché. */
+  readonly bounds = computed(() => {
+    const list = this.shiftsForDay(this.day());
+    if (!list.length) return { start: 7, end: 20 };
+    let min = 24;
+    let max = 0;
+    for (const shift of list) {
+      const hours = this.dayHours(shift);
+      min = Math.min(min, hours.start);
+      max = Math.max(max, hours.end);
+    }
+    return {
+      start: Math.max(0, Math.floor(min) - 1),
+      end: Math.min(24, Math.ceil(max) + 1),
+    };
+  });
   readonly dayHeight = computed(() => (this.bounds().end - this.bounds().start) * PX_PER_HOUR);
   readonly hourTicks = computed(() => {
     const { start, end } = this.bounds();
@@ -317,15 +333,7 @@ export class ShiftsPlanningComponent {
       columns.push({ key: `t${team.id}`, teamId: team.id, name: team.name, dimmed: !isSelected });
     }
     if (withShifts.has(null)) {
-      const includeTransversal = selected === null || this.showOthers();
-      if (includeTransversal) {
-        columns.push({
-          key: 'transversal',
-          teamId: null,
-          name: 'Transversales',
-          dimmed: selected !== null,
-        });
-      }
+      columns.push({ key: 'transversal', teamId: null, name: 'Transversales', dimmed: false });
     }
     return columns;
   });
@@ -334,7 +342,8 @@ export class ShiftsPlanningComponent {
     const selected = this.selectedTeamIds();
     if (selected === null) return false;
     const teamId = shift.mission?.volunteerTeamId ?? null;
-    return teamId === null || !selected.includes(teamId);
+    // Les missions transversales concernent tout le monde : jamais masquées ni estompées.
+    return teamId !== null && !selected.includes(teamId);
   }
 
   shiftsForDay(day: string): VolunteerShift[] {
@@ -352,12 +361,24 @@ export class ShiftsPlanningComponent {
     return clusterShiftLanes(shifts).flat();
   }
 
+  /**
+   * Heures d'un créneau bornées au jour affiché : un créneau commencé la veille
+   * démarre à 0h, un créneau finissant le lendemain termine à 24h.
+   */
+  private dayHours(shift: VolunteerShift): { start: number; end: number } {
+    const day = this.day();
+    const start = dayKeyOf(shift.startAt) < day ? 0 : decimalHourOf(shift.startAt);
+    const end = dayKeyOf(shift.endAt) > day ? 24 : decimalHourOf(shift.endAt);
+    return { start, end };
+  }
+
   cardTop(shift: VolunteerShift): number {
-    return Math.max(0, decimalHourOf(shift.startAt) - this.bounds().start) * PX_PER_HOUR;
+    return Math.max(0, this.dayHours(shift).start - this.bounds().start) * PX_PER_HOUR;
   }
 
   cardHeight(shift: VolunteerShift): number {
-    const duration = Math.max(0.5, decimalHourOf(shift.endAt) - decimalHourOf(shift.startAt));
+    const hours = this.dayHours(shift);
+    const duration = Math.max(0.5, hours.end - hours.start);
     return Math.max(28, duration * PX_PER_HOUR - 3);
   }
 

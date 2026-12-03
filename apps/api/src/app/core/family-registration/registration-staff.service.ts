@@ -47,6 +47,21 @@ const PRIORITY: Record<string, number> = { SUBMITTED: 0, CORRECTION: 1, VALIDATE
 const fold = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const dioceseLabel = (id: string, other: string) =>
   id === 'UNKNOWN' ? 'Je ne sais pas encore' : id === 'OTHER' ? 'Autre' + (other ? ' : ' + other : '') : (DIOCESES.find((d) => d.id === id)?.name ?? id);
+/** Écarte les éléments mal formés et les doublons d'une liste de dossiers reçue du client. */
+export function cleanItems(items: unknown): { family: string; youth: string }[] {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set<string>();
+  const out: { family: string; youth: string }[] = [];
+  for (const it of items as { family?: unknown; youth?: unknown }[]) {
+    if (typeof it?.family !== 'string' || typeof it?.youth !== 'string') throw new BadRequestException('Liste de dossiers invalide.');
+    const k = it.family + '/' + it.youth;
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push({ family: it.family, youth: it.youth });
+    }
+  }
+  return out;
+}
 const csvCell = (v: unknown) => {
   let t = String(v ?? '');
   if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
@@ -76,12 +91,12 @@ export class RegistrationStaffService {
   ) {}
 
   /** Historique complet d'un dossier, du plus récent au plus ancien. */
-  async history(familyId: string, youthId: string, limit = 200): Promise<AuditEntry[]> {
+  async history(familyId: string, youthId: string, limit = 200, seeHealthAccess = false): Promise<AuditEntry[]> {
     this.family.youth(await this.family.get(familyId), youthId);
     const rows = await this.db.query(
       `SELECT id, action, actor, "createdAt", "fromState", "toState", detail FROM registration_audit
-       WHERE family_id=$1 AND "youthId"=$2 ORDER BY "createdAt" DESC, id DESC LIMIT $3`,
-      [familyId, youthId, Math.min(Math.max(limit, 1), 500)],
+       WHERE family_id=$1 AND "youthId"=$2 AND ($4::boolean OR action NOT LIKE 'HEALTH\\_%') ORDER BY "createdAt" DESC, id DESC LIMIT $3`,
+      [familyId, youthId, Math.min(Math.max(limit, 1), 500), seeHealthAccess],
     );
     return rows.map((r: Record<string, unknown>) => ({
       id: Number(r.id),
@@ -94,13 +109,17 @@ export class RegistrationStaffService {
     }));
   }
 
+  /**
+   * Les lignes « santé » du journal (qui a lu ou signé le dossier sanitaire) ne sont montrées
+   * qu'aux personnes qui ont accès à tous les groupes. Les autres voient le reste du journal.
+   */
   /** Note interne : visible dans l'historique, jamais par la famille. */
-  async note(familyId: string, youthId: string, text: unknown, actor: string) {
+  async note(familyId: string, youthId: string, text: unknown, actor: string, seeHealthAccess = false) {
     if (typeof text !== 'string' || !text.trim() || text.length > 500)
       throw new BadRequestException('Note de 1 à 500 caractères requise, sans information médicale.');
     this.family.youth(await this.family.get(familyId), youthId);
     await this.log(familyId, youthId, 'STAFF_NOTE', actor, { detail: text.trim() });
-    return this.history(familyId, youthId);
+    return this.history(familyId, youthId, 200, seeHealthAccess);
   }
 
   /** Membres du staff qui peuvent se voir assigner un dossier (comptes actifs de l'intranet). */
@@ -144,8 +163,8 @@ export class RegistrationStaffService {
 
   /** Assignation groupée, une ligne de journal par dossier. */
   async assignMany(items: { family: string; youth: string }[], assignee: unknown, actor: string) {
-    if (!Array.isArray(items) || !items.length || items.length > 100)
-      throw new BadRequestException('Entre 1 et 100 dossiers.');
+    items = cleanItems(items);
+    if (!items.length || items.length > 100) throw new BadRequestException('Entre 1 et 100 dossiers.');
     for (const it of items) await this.assign(it.family, it.youth, assignee, actor);
     return { count: items.length };
   }
@@ -156,6 +175,7 @@ export class RegistrationStaffService {
    */
   async touch(familyId: string, youthId: string, actor: string) {
     this.family.youth(await this.family.get(familyId), youthId);
+    await this.db.query(`DELETE FROM registration_presence WHERE "seenAt" < now() - interval '1 day'`);
     await this.db.query(
       `INSERT INTO registration_presence(family_id,"youthId",actor,"seenAt") VALUES($1,$2,$3,now())
        ON CONFLICT(family_id,"youthId",actor) DO UPDATE SET "seenAt"=now()`,
@@ -269,7 +289,8 @@ export class RegistrationStaffService {
 
   /** Décision groupée : chaque dossier est traité et journalisé séparément, les échecs sont listés. */
   async bulkReview(items: { family: string; youth: string }[], state: unknown, reason: unknown, actor: string) {
-    if (!Array.isArray(items) || !items.length || items.length > 100) throw new BadRequestException('Entre 1 et 100 dossiers.');
+    items = cleanItems(items);
+    if (!items.length || items.length > 100) throw new BadRequestException('Entre 1 et 100 dossiers.');
     if (!['VALIDATED', 'CONFIRMED', 'CORRECTION', 'REFUSED'].includes(String(state))) throw new BadRequestException('Décision invalide.');
     const failed: { family: string; youth: string; message: string }[] = [];
     let done = 0;

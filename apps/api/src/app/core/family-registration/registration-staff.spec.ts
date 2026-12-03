@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { FamilyRegistration1790600000000 } from '../../../database/migrations/1790600000000-FamilyRegistration';
 import { RegistrationStaffWorkflow1791600000000 } from '../../../database/migrations/1791600000000-RegistrationStaffWorkflow';
 import { FamilyRegistrationService, digest } from './family-registration.service';
-import { RegistrationStaffService } from './registration-staff.service';
+import { RegistrationStaffService, cleanItems } from './registration-staff.service';
 import { DEFAULT_FAMILY_RULES, DIOCESES, EMPTY_CONTACT } from '@mej-allegria/shared';
 
 /** Base jetable PGlite, données fictives uniquement, aucun envoi de courriel. */
@@ -79,6 +79,24 @@ describe('Traitement staff des inscriptions', () => {
     await expect(staff.note(d.familyId, d.youthId, 'x'.repeat(501), 'paul@example.test')).rejects.toThrow();
   });
 
+  it('cache les lignes « santé » du journal sans accès à tous les groupes', async () => {
+    const d = await submitted('Lou');
+    await pg.query(`INSERT INTO registration_audit(family_id,"youthId",action,actor) VALUES($1,$2,'HEALTH_READ','medecin@example.test')`, [d.familyId, d.youthId]);
+    expect((await staff.history(d.familyId, d.youthId)).map((e) => e.action)).not.toContain('HEALTH_READ');
+    expect((await staff.history(d.familyId, d.youthId, 200, true)).map((e) => e.action)).toContain('HEALTH_READ');
+    expect((await staff.note(d.familyId, d.youthId, 'ok', 'paul@example.test')).map((e) => e.action)).not.toContain('HEALTH_READ');
+  });
+
+  it('écarte les doublons et refuse une liste de dossiers mal formée', async () => {
+    const d = await submitted('Noa');
+    const it = { family: d.familyId, youth: d.youthId };
+    expect(cleanItems([it, it, { ...it }])).toHaveLength(1);
+    expect(() => cleanItems([{ family: 1, youth: 'x' }])).toThrow();
+    expect(cleanItems('nope')).toEqual([]);
+    const r = await staff.bulkReview([it, it], 'VALIDATED', '', 'marie@example.test');
+    expect(r.done).toBe(1);
+  });
+
   it('garde le journal en lecture seule : une ligne existante ne peut pas être modifiée', async () => {
     const d = await submitted('Camille');
     await staff.note(d.familyId, d.youthId, 'Note', 'paul@example.test');
@@ -119,7 +137,7 @@ describe('Traitement staff des inscriptions', () => {
     expect((await staff.assignments()).size).toBe(2);
     expect((await staff.history(b.familyId, b.youthId))[0].action).toBe('STAFF_ASSIGN');
     await expect(staff.assignMany([], 'paul@example.test', 'marie@example.test')).rejects.toThrow();
-    await expect(staff.assignMany(Array(101).fill({ family: a.familyId, youth: a.youthId }), 'paul@example.test', 'marie@example.test')).rejects.toThrow();
+    await expect(staff.assignMany(Array.from({ length: 101 }, (_, i) => ({ family: a.familyId, youth: 'y' + i })), 'paul@example.test', 'marie@example.test')).rejects.toThrow();
   });
 
   it('signale « ouvert par » aux autres, jamais à soi-même, et ne journalise l’ouverture qu’une fois par 30 minutes', async () => {

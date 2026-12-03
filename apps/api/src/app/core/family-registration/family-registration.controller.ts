@@ -33,7 +33,7 @@ import {
 import { AccessRightsService } from '../access-rights/access-rights.service';
 import { RoleGuard } from '../auth/role.guard';
 import { FamilyRegistrationService, plainObject } from './family-registration.service';
-import { RegistrationStaffService } from './registration-staff.service';
+import { RegistrationStaffService, cleanItems } from './registration-staff.service';
 import type { Request, Response } from 'express';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 const token = (r: Request) =>
@@ -405,7 +405,7 @@ export class FamilyRegistrationStaffController {
     @AccessScope() scope: AccessScopeInfo,
   ) {
     const p = plainObject(raw);
-    const items = Array.isArray(p.items) ? (p.items as { family: string; youth: string }[]) : [];
+    const items = cleanItems(p.items);
     for (const it of items) await this.assertYouth(scope, String(it?.family), String(it?.youth));
     return this.staff.bulkReview(items, p.state, p.reason, r.user.email);
   }
@@ -424,7 +424,7 @@ export class FamilyRegistrationStaffController {
     @AccessScope() scope: AccessScopeInfo,
   ) {
     await this.assertYouth(scope, family, youth);
-    return this.staff.history(family, youth);
+    return this.staff.history(family, youth, 200, scope.all);
   }
   @Post(':family/youths/:youth/note') async note(
     @Param('family') family: string,
@@ -434,7 +434,7 @@ export class FamilyRegistrationStaffController {
     @AccessScope() scope: AccessScopeInfo,
   ) {
     await this.assertYouth(scope, family, youth);
-    return this.staff.note(family, youth, plainObject(raw).text, r.user.email);
+    return this.staff.note(family, youth, plainObject(raw).text, r.user.email, scope.all);
   }
   @Get('staff-members') staffMembers() {
     return this.staff.staffMembers();
@@ -455,7 +455,7 @@ export class FamilyRegistrationStaffController {
     @AccessScope() scope: AccessScopeInfo,
   ) {
     const p = plainObject(raw);
-    const items = Array.isArray(p.items) ? (p.items as { family: string; youth: string }[]) : [];
+    const items = cleanItems(p.items);
     for (const it of items) await this.assertYouth(scope, String(it?.family), String(it?.youth));
     return this.staff.assignMany(items, p.assignee, r.user.email);
   }

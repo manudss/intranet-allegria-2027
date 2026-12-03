@@ -10,7 +10,13 @@ const numberFromEnvironment = (value: string | undefined, fallback: number): num
 const sslFromEnvironment = (
   databaseUrl: string | undefined,
 ): PostgresConnectionCredentialsOptions['ssl'] =>
-  process.env.DB_SSL === 'true' || Boolean(databaseUrl) ? { rejectUnauthorized: false } : undefined;
+  // DB_SSL=false force la connexion sans TLS (PostgreSQL local du serveur de demo Oracle,
+  // joint par son URL sur le reseau Docker). Sans cette valeur le comportement est inchange.
+  process.env.DB_SSL === 'false'
+    ? undefined
+    : process.env.DB_SSL === 'true' || Boolean(databaseUrl)
+      ? { rejectUnauthorized: false }
+      : undefined;
 
 const createConnectionOptions = (
   databaseUrl: string | undefined,

@@ -1,0 +1,64 @@
+# Serveur de demo Alegria sur Oracle Cloud (une VM : API + fronts + PostgreSQL + HTTPS).
+# Fichiers copies par .github/workflows/oracle-demo-deploy.yml dans /opt/alegria.
+# Le fichier .env (secrets) est ecrit par le workflow depuis les secrets GitHub, jamais commite.
+name: alegria-demo
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Visible uniquement depuis la VM (tunnel SSH pour les migrations lancees par GitHub Actions).
+    ports:
+      - '127.0.0.1:5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    image: ${API_IMAGE}
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
+      DB_SSL: 'false'
+      CORS_ORIGIN: https://${DEMO_HOST}
+      FAMILY_MAIL_PROVIDER: ${FAMILY_MAIL_PROVIDER:-resend}
+      FAMILY_RESEND_API_KEY: ${FAMILY_RESEND_API_KEY:-}
+      FAMILY_MAIL_FROM: ${FAMILY_MAIL_FROM:-}
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    depends_on:
+      - api
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DEMO_HOST: ${DEMO_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

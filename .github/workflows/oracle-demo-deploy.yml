@@ -1,0 +1,153 @@
+name: Oracle demo deploy
+
+# Serveur de demo Alegria sur une VM Oracle Cloud (essai gratuit), pour les demos de decembre.
+# Meme principe que la prod : chaque push sur main est construit sur GitHub (gratuit, repo public)
+# puis deploye automatiquement, ici par SSH sur la VM (docker compose : PostgreSQL + API + HTTPS).
+# L'image est celle de Dockerfile.preview : API + intranet (/) + site (/site/) + mobile (/m/) sur un seul domaine.
+#
+# Secrets du depot (jamais dans le code) :
+#   ORACLE_DEMO_SSH_KEY     cle privee SSH de l'utilisateur `deploy` de la VM
+#   ORACLE_DEMO_SSH_HOST    adresse IP de la VM
+#   ORACLE_DEMO_KNOWN_HOSTS empreinte SSH de la VM (sortie de ssh-keyscan)
+#   ORACLE_DEMO_ENV         fichier .env de la VM (DEMO_HOST, DB_*, FAMILY_* ...), voir deploy/oracle/README.md
+# Reseed volontaire : lancer le workflow a la main avec reseed=true (efface et recree les donnees fictives).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      reseed:
+        description: 'Reseed : efface les donnees de demo et les recree depuis le seed'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: oracle-demo-deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/manudss/intranet-allegria-2027-demo
+
+jobs:
+  image:
+    name: Build and push demo image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.preview
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to the Oracle VM
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SSH_HOST: ${{ secrets.ORACLE_DEMO_SSH_HOST }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: SSH setup
+        env:
+          KEY: ${{ secrets.ORACLE_DEMO_SSH_KEY }}
+          KNOWN: ${{ secrets.ORACLE_DEMO_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/demo_key
+          chmod 600 ~/.ssh/demo_key
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CFG
+          Host demo
+            HostName $SSH_HOST
+            User deploy
+            IdentityFile ~/.ssh/demo_key
+            ServerAliveInterval 20
+          CFG
+          sed -i 's/^          //' ~/.ssh/config
+          ssh demo 'echo connected to $(hostname)'
+
+      - name: Copy compose files and write .env
+        env:
+          DEMO_ENV: ${{ secrets.ORACLE_DEMO_ENV }}
+        run: |
+          set -eu
+          scp deploy/oracle/compose.yml deploy/oracle/Caddyfile demo:/opt/alegria/
+          { printf '%s\n' "$DEMO_ENV"; echo "API_IMAGE=${IMAGE}:${GITHUB_SHA}"; } | ssh demo 'umask 077; cat > /opt/alegria/.env.new && mv /opt/alegria/.env.new /opt/alegria/.env'
+
+      - name: Start PostgreSQL and back it up
+        run: |
+          ssh demo 'set -eu; cd /opt/alegria; mkdir -p backups
+            docker compose up -d postgres
+            for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U "$(grep ^DB_USER= .env | cut -d= -f2-)" >/dev/null 2>&1 && break; sleep 2; done
+            . ./.env
+            docker compose exec -T postgres pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "backups/pre-deploy-$(date +%Y%m%d-%H%M%S).sql.gz"
+            ls -1t backups | tail -n +15 | while read f; do rm -f "backups/$f"; done
+            ls -la backups | tail -3'
+
+      - name: Migrations (SSH tunnel to the VM database)
+        env:
+          DEMO_ENV: ${{ secrets.ORACLE_DEMO_ENV }}
+        run: |
+          set -eu
+          get() { printf '%s\n' "$DEMO_ENV" | grep "^$1=" | head -1 | cut -d= -f2-; }
+          export DB_HOST=127.0.0.1 DB_PORT=15432 DB_NAME="$(get DB_NAME)" DB_USER="$(get DB_USER)" DB_PASSWORD="$(get DB_PASSWORD)"
+          echo "::add-mask::$DB_PASSWORD"
+          ssh -f -N -L 15432:127.0.0.1:5432 demo
+          sleep 2
+          npm run migration:run
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.reseed }}" = "true" ]; then
+            echo "Reseed requested: fictitious demo data are recreated."
+            npx tsx apps/api/src/database/seeds/seed.ts --profile=medium
+          fi
+
+      - name: Start the new image
+        run: |
+          ssh demo 'set -eu; cd /opt/alegria
+            echo "'"${{ secrets.GITHUB_TOKEN }}"'" | docker login ghcr.io -u "'"${{ github.actor }}"'" --password-stdin
+            docker compose pull api
+            docker compose up -d --remove-orphans
+            docker logout ghcr.io
+            docker image prune -f >/dev/null
+            for i in $(seq 1 40); do
+              s=$(docker inspect -f "{{.State.Health.Status}}" "$(docker compose ps -q api)" 2>/dev/null || echo none)
+              [ "$s" = healthy ] && break; sleep 3
+            done
+            echo "api health: $s"; [ "$s" = healthy ]'
+
+      - name: Public health check
+        env:
+          DEMO_ENV: ${{ secrets.ORACLE_DEMO_ENV }}
+        run: |
+          set -eu
+          HOST=$(printf '%s\n' "$DEMO_ENV" | grep '^DEMO_HOST=' | head -1 | cut -d= -f2-)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null -w "health %{http_code}\n" "https://$HOST/health" && exit 0; sleep 5; done
+          exit 1

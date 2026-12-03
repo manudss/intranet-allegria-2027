@@ -16,7 +16,7 @@ import { TuiButton, TuiDialogService, TuiIcon } from '@taiga-ui/core';
 import { GLOSSARY, tourFor } from './shared/help-content';
 import { filter, finalize, map, startWith } from 'rxjs';
 import { AuthService } from './core/auth.service';
-import { AppearanceToggleComponent } from './shared/appearance-toggle.component';
+import { AppearanceToggle } from '@mej-allegria/appearance';
 import { LoadingSkeletonComponent } from './shared/loading-skeleton.component';
 import { PAGE_HELP } from './shared/page-help';
 import { TuiNavigation } from '@taiga-ui/layout';
@@ -39,7 +39,7 @@ type MenuGroup = {
   selector: 'app-layout',
   standalone: true,
   imports: [
-    AppearanceToggleComponent,
+    AppearanceToggle,
     NgTemplateOutlet,
     RouterLink,
     RouterLinkActive,

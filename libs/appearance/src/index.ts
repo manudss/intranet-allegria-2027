@@ -1,2 +1,2 @@
 export * from './appearance';
-export * from './appearance-control';
+export * from './appearance-toggle';

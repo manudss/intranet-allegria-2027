@@ -1,4 +1,4 @@
-import { AppearanceControl } from '@mej-allegria/appearance';
+import { AppearanceToggle } from '@mej-allegria/appearance';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,7 +32,7 @@ const NAV_LINKS: NavLink[] = [
 @Component({
   selector: 'app-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, AppearanceControl],
+  imports: [RouterLink, RouterLinkActive, AppearanceToggle],
   templateUrl: './header.html',
   styleUrl: './header.scss',
 })

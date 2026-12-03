@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { AppearanceControl, AppearanceService, APPEARANCE_KEY, resolveAppearance, validAppearance } from '@mej-allegria/appearance';
+import { AppearanceService, AppearanceToggle, APPEARANCE_KEY, resolveAppearance, validAppearance } from '@mej-allegria/appearance';
 
  describe('Appearance on every frontend', () => {
  let media: EventTarget & {matches:boolean};
@@ -41,11 +41,13 @@ import { AppearanceControl, AppearanceService, APPEARANCE_KEY, resolveAppearance
    const theme=TestBed.inject(AppearanceService);TestBed.resetTestingModule();
    media.matches=false;media.dispatchEvent(new Event('change'));expect(theme.dark()).toBe(true);
  });
- it('exposes labelled keyboard-operable choices with a pressed state', async () => {
-   await TestBed.configureTestingModule({imports:[AppearanceControl]}).compileComponents();
-   const fixture=TestBed.createComponent(AppearanceControl);fixture.detectChanges();
-   const buttons=[...fixture.nativeElement.querySelectorAll('button')] as HTMLButtonElement[];
-   expect(buttons.length).toBe(3);buttons[0].click();fixture.detectChanges();
-   expect(buttons[0].getAttribute('aria-pressed')).toBe('true');expect(buttons[1].getAttribute('aria-pressed')).toBe('false');
+ it('exposes one labelled button that cycles through the modes', () => {
+   const fixture=TestBed.createComponent(AppearanceToggle);fixture.detectChanges();
+   const theme=TestBed.inject(AppearanceService);
+   const button=fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+   expect(theme.mode()).toBe('auto');expect(button.getAttribute('aria-label')).toContain('Automatique');
+   button.click();fixture.detectChanges();expect(theme.mode()).toBe('light');expect(button.getAttribute('aria-label')).toContain('Clair');
+   button.click();expect(theme.mode()).toBe('dark');
+   button.click();expect(theme.mode()).toBe('auto');
  });
  });

@@ -23,9 +23,6 @@
       ],
       "@mej-allegria/appearance": [
         "./libs/appearance/src/index.ts"
-      ],
-      "@mej-allegria/appearance/taiga": [
-        "./libs/appearance/src/appearance-taiga.ts"
       ]
     }
   },

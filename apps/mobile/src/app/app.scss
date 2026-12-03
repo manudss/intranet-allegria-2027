@@ -2,4 +2,5 @@
   display: block;
 }
 
-.appearance-bar { display:flex;justify-content:flex-end;padding:8px 16px;background:var(--allegria-bg);border-bottom:1px solid var(--allegria-border); }
+.appearance-fab { position:fixed;top:0.5rem;right:0.75rem;z-index:40;color:var(--allegria-muted); }
+.appearance-fab app-appearance-toggle { background:color-mix(in srgb, var(--allegria-bg) 75%, transparent);backdrop-filter:blur(6px);border-radius:50%; }

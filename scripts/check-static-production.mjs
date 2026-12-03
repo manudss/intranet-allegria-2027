@@ -3,9 +3,9 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 
 export const FRONTENDS = [
-  { app: 'site', url: 'https://alegria-live-site.onrender.com' },
-  { app: 'web', url: 'https://alegria-live-web.onrender.com' },
-  { app: 'mobile', url: 'https://alegria-live-mobile.onrender.com' },
+  { app: 'site', url: 'https://allegria-2027.onrender.com' },
+  { app: 'web', url: 'https://intranet-allegria-2027-1.onrender.com' },
+  { app: 'mobile', url: 'https://allegria-mobile.onrender.com' },
 ];
 
 export function deploymentManifest(app, sourceSha, indexHtml) {

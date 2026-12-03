@@ -368,3 +368,12 @@
   background: var(--appearance-selected) !important;
   color: #fff5ee !important;
 }
+
+/* Intitulés de groupes longs : retour à la ligne plutôt qu'ellipse (Taiga impose nowrap). */
+.allegria-sidebar ::ng-deep tui-aside-group button[tuiAsideItem],
+.allegria-sidebar ::ng-deep tui-aside-group a[tuiAsideItem] {
+  white-space: normal !important;
+  height: auto !important;
+  min-height: 2.5rem;
+  text-align: left;
+}

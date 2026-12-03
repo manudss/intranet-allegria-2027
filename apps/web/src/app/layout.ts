@@ -14,6 +14,7 @@ import {
 } from '@angular/router';
 import { TuiButton, TuiDialogService, TuiIcon } from '@taiga-ui/core';
 import { GLOSSARY, tourFor } from './shared/help-content';
+import { NAV_GROUPS } from './layout-menu';
 import { filter, finalize, map, startWith } from 'rxjs';
 import { AuthService } from './core/auth.service';
 import { AppearanceToggle } from '@mej-allegria/appearance';
@@ -22,18 +23,6 @@ import { PAGE_HELP } from './shared/page-help';
 import { TuiNavigation } from '@taiga-ui/layout';
 import { NgTemplateOutlet } from "@angular/common";
 import { TuiAvatar, TuiChevron, TuiFade } from "@taiga-ui/kit";
-
-type MenuItem = {
-  label: string;
-  path: string;
-  icon: string;
-};
-
-type MenuGroup = {
-  label: string;
-  icon: string;
-  items: MenuItem[];
-};
 
 @Component({
   selector: 'app-layout',
@@ -122,77 +111,8 @@ export class Layout {
       .subscribe();
   }
 
-  protected readonly navGroups: MenuGroup[] = [
-    {
-      label: 'Vue générale',
-      icon: '@tui.layout-dashboard',
-      items: [
-        { label: 'Accueil', path: '/accueil', icon: '@tui.house' },
-        { label: 'Glossaire', path: '/glossaire', icon: '@tui.book-open' },
-      ],
-    },
-    {
-      label: 'Inscriptions et personnes',
-      icon: '@tui.users',
-      items: [
-        { label: 'Délégations', path: '/rassemblement', icon: '@tui.calendar' },
-        { label: 'Participants', path: '/participants', icon: '@tui.users' },
-        { label: 'Notes sur les participants', path: '/suivi-notes', icon: '@tui.message-square' },
-        {label:'Dossiers sanitaires',path:'/dossiers-sanitaires',icon:'@tui.heart-pulse'},
-        { label: 'Inscriptions familles', path: '/inscriptions-familles', icon: '@tui.clipboard-list' },
-        { label: 'Équipes de rassemblement', path: '/equipes', icon: '@tui.users-round' },
-        { label: 'Répartition jeunes', path: '/equipes/repartition', icon: '@tui.shuffle' },
-        { label: "Familles d'accueil", path: '/familles', icon: '@tui.home' },
-        { label: 'Bénévoles', path: '/benevoles', icon: '@tui.user-check' },
-        { label: 'Répartition bénévoles', path: '/benevoles/repartition', icon: '@tui.users-round' },
-      ],
-    },
-    {
-      label: 'Organisation et logistique',
-      icon: '@tui.briefcase-business',
-      items: [
-        { label: 'Équipes opérationnelles', path: '/equipes-operationnelles', icon: '@tui.users' },
-        { label: 'Missions bénévoles', path: '/missions-benevoles', icon: '@tui.clipboard-list' },
-        { label: 'Transports', path: '/transports', icon: '@tui.bus' },
-        { label: 'Restauration : besoins', path: '/restauration-besoins', icon: '@tui.utensils' },
-        { label: 'Hébergement', path: '/hebergement', icon: '@tui.building' },
-      ],
-    },
-    {
-      label: 'Jour J et pilotage',
-      icon: '@tui.activity',
-      items: [
-        { label: 'Agenda et ordonnancement', path: '/programme', icon: '@tui.calendar-clock' },
-        { label: 'Groupes de rassemblement', path: '/groupes-rassemblement', icon: '@tui.layers' },
-        { label: 'Lieux', path: '/lieux', icon: '@tui.map-pin' },
-        { label: 'Suivi des accès', path: '/acces/suivi', icon: '@tui.scan-line' },
-        { label: 'Tableau de bord Jour J', path: '/jour-j', icon: '@tui.activity' },
-        { label: 'Incidents et demandes', path: '/incidents', icon: '@tui.triangle-alert' },
-        { label: 'Consignes et documents', path: '/consignes-docs', icon: '@tui.file-text' },
-      ],
-    },
-    {
-      label: "Contrôle d'accès",
-      icon: '@tui.scan-line',
-      items: [
-        {label:'Badges et impression',path:'/acces/impression',icon:'@tui.printer'},
-        { label: 'Stock des badges', path: '/acces/badges', icon: '@tui.credit-card' },
-        { label: 'Attribution et remplacement', path: '/acces/attribution', icon: '@tui.repeat' },
-        { label: 'Autorisations de scan', path: '/acces/habilitations', icon: '@tui.shield-check' },
-        { label: 'Configuration du contrôle', path: '/acces/configuration', icon: '@tui.settings' },
-        { label: 'Journal des accès', path: '/acces/journal', icon: '@tui.file-text' },
-      ],
-    },
-    {
-      label: 'Administration',
-      icon: '@tui.settings',
-      items: [
-        { label: 'Paramètres et rôles', path: '/parametres-roles', icon: '@tui.settings' },
-        { label: 'Journal bénévoles', path: '/journal-benevoles', icon: '@tui.file-text' },
-        { label: 'Données et exports', path: '/donnees-exports', icon: '@tui.database' },
-      ],
-    },
-  ];
+  protected readonly navGroups = NAV_GROUPS;
+
 
   protected logout(): void {
     this.auth.logout();

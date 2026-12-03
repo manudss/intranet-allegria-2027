@@ -234,20 +234,20 @@
   }
 }
 
-/* ─── Bascule Liste / Planning / Kanban ─────────────────────────────────── */
+/* ─── Bascule Liste / Planning / Par statut ─────────────────────────────────── */
 .view-switch {
   display: inline-flex;
   border: 1px solid var(--tui-border-normal, rgba(0, 0, 0, 0.12));
   border-radius: 999px;
   overflow: hidden;
   background: #fff;
-  justify-self: start;
 
   button {
     border: 0;
     background: #fff;
-    padding: 0.4rem 1.1rem;
+    padding: 0.5rem 1.1rem;
     font-size: 0.9rem;
+    min-height: 2.75rem;
     cursor: pointer;
     color: inherit;
 
@@ -311,5 +311,52 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     padding: 0 0.3rem;
+  }
+}
+
+/* ─── Actions d'en-tête : onglets à droite du titre, à côté de « Nouvelle mission » ─── */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* ─── Filtres partagés (statut, branche) : Liste, Planning, Par statut ─── */
+.shared-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+
+  .filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .filter-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--allegria-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-right: 0.15rem;
+  }
+
+  .chip {
+    border: 1px solid var(--tui-border-normal, rgba(0, 0, 0, 0.12));
+    background: #fff;
+    border-radius: 999px;
+    padding: 0.25rem 0.8rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: inherit;
+
+    &.off {
+      opacity: 0.45;
+      text-decoration: line-through;
+    }
   }
 }

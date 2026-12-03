@@ -2,9 +2,40 @@
   title="Missions opérationnelles"
   description="Pilotage des missions bénévoles et des créneaux associés."
 >
-  @if (canWrite()) {
-    <button actions tuiButton (click)="openCreateMission()">Nouvelle mission</button>
-  }
+  <div actions class="header-actions">
+    <div class="view-switch" role="tablist" aria-label="Vue des missions">
+      <button
+        type="button"
+        role="tab"
+        [class.active]="view() === 'liste'"
+        [attr.aria-selected]="view() === 'liste'"
+        (click)="setView('liste')"
+      >
+        Liste
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.active]="view() === 'planning'"
+        [attr.aria-selected]="view() === 'planning'"
+        (click)="setView('planning')"
+      >
+        Planning
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [class.active]="view() === 'kanban'"
+        [attr.aria-selected]="view() === 'kanban'"
+        (click)="setView('kanban')"
+      >
+        Par statut
+      </button>
+    </div>
+    @if (canWrite()) {
+      <button tuiButton (click)="openCreateMission()">Nouvelle mission</button>
+    }
+  </div>
 
   <app-mission-team-selector
     beforeTitle
@@ -14,34 +45,35 @@
     (selectionChange)="setSelectedTeams($event)"
   />
 
-  <div class="view-switch" role="tablist" aria-label="Vue des missions">
-    <button
-      type="button"
-      role="tab"
-      [class.active]="view() === 'liste'"
-      [attr.aria-selected]="view() === 'liste'"
-      (click)="setView('liste')"
-    >
-      Liste
-    </button>
-    <button
-      type="button"
-      role="tab"
-      [class.active]="view() === 'planning'"
-      [attr.aria-selected]="view() === 'planning'"
-      (click)="setView('planning')"
-    >
-      Planning
-    </button>
-    <button
-      type="button"
-      role="tab"
-      [class.active]="view() === 'kanban'"
-      [attr.aria-selected]="view() === 'kanban'"
-      (click)="setView('kanban')"
-    >
-      Kanban
-    </button>
+  <div class="shared-filters">
+    <div class="filter-group" role="group" aria-label="Filtrer par statut">
+      <span class="filter-label">Statut</span>
+      @for (status of missionStatuses; track status) {
+        <button
+          type="button"
+          class="chip"
+          [class.off]="disabledStatuses().has(status)"
+          (click)="toggleStatusFilter(status)"
+        >
+          {{ missionStatusLabel(status) }}
+        </button>
+      }
+    </div>
+    @if (branchFilters().length > 1) {
+      <div class="filter-group" role="group" aria-label="Filtrer par branche">
+        <span class="filter-label">Branche</span>
+        @for (branch of branchFilters(); track branch.id) {
+          <button
+            type="button"
+            class="chip"
+            [class.off]="disabledBranchIds().has(branch.id)"
+            (click)="toggleBranchFilter(branch.id)"
+          >
+            {{ branch.label }}
+          </button>
+        }
+      </div>
+    }
   </div>
 
   @if (view() === 'liste') {
@@ -60,22 +92,6 @@
         />
       </tui-textfield>
 
-
-
-      <tui-textfield iconStart="@tui.activity" tuiTextfieldSize="m" tuiChevron [stringify]="stringifyMissionStatusFilter">
-        <label tuiLabel for="status">
-          Statut
-        </label>
-          <input
-          placeholder="Tous"
-          tuiSelect
-          [ngModel]="filters().status"
-          (ngModelChange)="setStatusFilter($event)"
-          id="status"
-        />
-        <tui-data-list-wrapper *tuiDropdown [items]="missionStatusFilterItems"/>
-
-      </tui-textfield>
 
 
 
@@ -104,7 +120,7 @@
       <app-loading-skeleton />
     } @else {
       <app-shifts-planning
-        [shifts]="allShifts()"
+        [shifts]="planningShifts()"
         [teams]="teams()"
         [selectedTeamIds]="selectedTeamIds() ?? null"
         [days]="eventDays()"

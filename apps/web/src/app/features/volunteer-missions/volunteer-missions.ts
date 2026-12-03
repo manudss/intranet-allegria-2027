@@ -44,7 +44,6 @@ import { ShiftsKanbanComponent } from './shifts-kanban.component';
 import { daysBetween } from './shifts-planning.utils';
 import { teamColor } from './team-colors';
 import { ShiftFormDialogComponent } from './shift-form-dialog.component';
-import { FormsModule } from "@angular/forms";
 
 const MISSION_STATUSES = Object.values(VolunteerMissionStatus);
 const SHIFT_STATUSES = Object.values(VolunteerShiftStatus);
@@ -67,6 +66,14 @@ const MISSION_STATUS_APPEARANCE: Record<VolunteerMissionStatus, string> = {
   [VolunteerMissionStatus.CANCELLED]: 'danger',
   [VolunteerMissionStatus.NOT_DONE]: 'danger',
 };
+
+/** Groupe de statut d'un créneau, aligné sur les statuts de mission : un créneau
+ * « assigné » (complet) reste « à faire » tant qu'il n'a pas commencé. */
+export function shiftStatusGroup(status: VolunteerShiftStatus): VolunteerMissionStatus {
+  return status === VolunteerShiftStatus.ASSIGNED
+    ? VolunteerMissionStatus.TODO
+    : (status as unknown as VolunteerMissionStatus);
+}
 
 function formatDateTime(datetimeStr: string): string {
   const date = new Date(datetimeStr);
@@ -97,7 +104,7 @@ type MissionsView = 'liste' | 'planning' | 'kanban';
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, MarkdownEditorComponent, RichTextComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, MarkdownEditorComponent, RichTextComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
@@ -221,12 +228,46 @@ export class VolunteerMissionsPage implements OnInit {
   filters = signal<{
     location: string;
     date: string;
-    status: VolunteerMissionStatus | '';
   }>({
     location: '',
     date: '',
-    status: '',
   });
+
+  // ─── Filtres partagés : statut et branche, communs aux trois vues ─────────
+  /** Statuts masqués (vide = tous affichés). S'applique aux missions (liste) et
+   * aux créneaux (planning, « Par statut ») via leur groupe de statut. */
+  readonly disabledStatuses = signal<ReadonlySet<VolunteerMissionStatus>>(new Set());
+  /** Branches (types d'équipe) masquées (vide = toutes affichées). */
+  readonly disabledBranchIds = signal<ReadonlySet<number>>(new Set());
+
+  /** Branches présentes parmi les équipes, triées par libellé. */
+  readonly branchFilters = computed(() => {
+    const seen = new Map<number, string>();
+    for (const team of this.teams()) {
+      if (team.typeId && team.type?.label) seen.set(team.typeId, team.type.label);
+    }
+    return [...seen.entries()]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+  });
+
+  private matchesSharedStatus(status: VolunteerMissionStatus): boolean {
+    return !this.disabledStatuses().has(status);
+  }
+
+  /** Les missions transversales n'ont pas de branche : toujours visibles. */
+  private matchesSharedBranch(teamId: number | null): boolean {
+    if (teamId === null) return true;
+    const typeId = this.teams().find((team) => team.id === teamId)?.typeId ?? null;
+    return typeId === null || !this.disabledBranchIds().has(typeId);
+  }
+
+  private matchesSharedShift(shift: VolunteerShift): boolean {
+    return (
+      this.matchesSharedStatus(shiftStatusGroup(shift.status)) &&
+      this.matchesSharedBranch(shift.mission?.volunteerTeamId ?? null)
+    );
+  }
 
   // ─── Vues Liste / Planning / Kanban et sélection d'équipes ────────────────
   readonly view = signal<MissionsView>(this.restore('view', 'liste') as MissionsView);
@@ -257,23 +298,31 @@ export class VolunteerMissionsPage implements OnInit {
   /** Missions de la liste : filtrées sur les équipes choisies, transversales toujours visibles. */
   readonly visibleMissions = computed(() => {
     const selected = this.selectedTeamIds();
-    const list = this.missions();
-    if (!selected) return list;
-    return list.filter(
-      (mission) => mission.volunteerTeamId === null || selected.includes(mission.volunteerTeamId),
+    return this.missions().filter(
+      (mission) =>
+        (!selected ||
+          mission.volunteerTeamId === null ||
+          selected.includes(mission.volunteerTeamId)) &&
+        this.matchesSharedStatus(mission.status) &&
+        this.matchesSharedBranch(mission.volunteerTeamId),
     );
   });
 
-  /** Créneaux du kanban : équipes choisies + transversaux. */
+  /** Créneaux de la vue « Par statut » : équipes choisies + transversaux, filtres partagés. */
   readonly kanbanShifts = computed(() => {
     const selected = this.selectedTeamIds();
-    const list = this.allShifts();
-    if (!selected) return list;
-    return list.filter((shift) => {
+    return this.allShifts().filter((shift) => {
       const teamId = shift.mission?.volunteerTeamId ?? null;
-      return teamId === null || selected.includes(teamId);
+      if (selected && teamId !== null && !selected.includes(teamId)) return false;
+      return this.matchesSharedShift(shift);
     });
   });
+
+  /** Créneaux du planning : filtres partagés ; la sélection d'équipes y est gérée
+   * (masquage/estompage) pour garder le commutateur « afficher les autres équipes ». */
+  readonly planningShifts = computed(() =>
+    this.allShifts().filter((shift) => this.matchesSharedShift(shift)),
+  );
 
   readonly missionTeamColor = computed(() =>
     teamColor(this.selectedMission()?.volunteerTeamId ?? null),
@@ -311,8 +360,6 @@ export class VolunteerMissionsPage implements OnInit {
 
   readonly teamIds = computed(() => this.teams().map((team) => team.id));
 
-  readonly missionStatusFilterItems = ['', ...this.missionStatuses];
-
   stringifyTeam = (id: number | null): string => {
     if (id === null) {
       return 'Mission transversale';
@@ -324,9 +371,6 @@ export class VolunteerMissionsPage implements OnInit {
 
   stringifyMissionStatus = (status: VolunteerMissionStatus): string =>
     this.missionStatusLabel(status);
-
-  stringifyMissionStatusFilter = (status: VolunteerMissionStatus | ''): string =>
-    status ? this.missionStatusLabel(status) : 'Tous';
 
   ngOnInit(): void {
     this.teamsApi.list().subscribe((teams) => {
@@ -467,12 +511,18 @@ export class VolunteerMissionsPage implements OnInit {
     this.loadMissions();
   }
 
-  setStatusFilter(status: string): void {
-    this.filters.update((filters) => ({
-      ...filters,
-      status: status as VolunteerMissionStatus | '',
-    }));
-    this.loadMissions();
+  toggleStatusFilter(status: VolunteerMissionStatus): void {
+    const next = new Set(this.disabledStatuses());
+    if (next.has(status)) next.delete(status);
+    else next.add(status);
+    this.disabledStatuses.set(next);
+  }
+
+  toggleBranchFilter(typeId: number): void {
+    const next = new Set(this.disabledBranchIds());
+    if (next.has(typeId)) next.delete(typeId);
+    else next.add(typeId);
+    this.disabledBranchIds.set(next);
   }
 
   openMission(mission: VolunteerMission): void {
@@ -745,7 +795,6 @@ export class VolunteerMissionsPage implements OnInit {
       .listFiltered({
         location: filters.location || undefined,
         date: filters.date || undefined,
-        status: filters.status || undefined,
       })
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe((missions) => {

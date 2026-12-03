@@ -270,3 +270,99 @@ describe('VolunteerMissionsPage (revue : cas limites et droits)', () => {
     expect(changeShiftStatus).not.toHaveBeenCalled();
   });
 });
+
+describe('VolunteerMissionsPage (filtres partagés : statut et branche)', () => {
+  const teamAccueil = {
+    ...team,
+    id: 1,
+    typeId: 10,
+    type: { id: 10, code: 'ACC', label: 'Accueil', description: null, sortOrder: 0, isActive: true },
+  } as VolunteerTeam;
+  const teamBar = {
+    ...team,
+    id: 2,
+    name: 'Bar',
+    code: 'BAR',
+    typeId: 20,
+    type: { id: 20, code: 'RESTO', label: 'Restauration', description: null, sortOrder: 1, isActive: true },
+  } as VolunteerTeam;
+
+  async function makePage(teams: VolunteerTeam[]) {
+    localStorage.clear();
+    await TestBed.configureTestingModule({
+      imports: [VolunteerMissionsPage],
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        {
+          provide: VolunteerMissionsApiService,
+          useValue: {
+            listFiltered: vi.fn(() => of([])),
+            listShifts: vi.fn(() => of([])),
+            listAllShifts: vi.fn(() => of([])),
+          },
+        },
+        { provide: VolunteerShiftAssignmentsApiService, useValue: {} },
+        { provide: VolunteerTeamsApiService, useValue: { list: vi.fn(() => of(teams)) } },
+        { provide: MySpaceApiService, useValue: { listMyTeamMemberships: vi.fn(() => of([])) } },
+        { provide: AuthService, useValue: { hasAnyRole: () => true, currentUser: () => null } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(VolunteerMissionsPage);
+    fixture.componentInstance.ngOnInit();
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  it('le filtre statut masque les missions du statut désactivé dans la liste', async () => {
+    const fixture = await makePage([teamAccueil]);
+    const page = fixture.componentInstance;
+    const done = { ...mission, id: 2, status: VolunteerMissionStatus.DONE };
+    page.missions.set([mission, done]);
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1, 2]);
+    page.toggleStatusFilter(VolunteerMissionStatus.TODO);
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([2]);
+    page.toggleStatusFilter(VolunteerMissionStatus.TODO);
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1, 2]);
+  });
+
+  it('le filtre branche masque les missions de la branche, transversales toujours visibles', async () => {
+    const fixture = await makePage([teamAccueil, teamBar]);
+    const page = fixture.componentInstance;
+    expect(page.branchFilters().map((b) => b.label)).toEqual(['Accueil', 'Restauration']);
+    const mBar = { ...mission, id: 2, volunteerTeamId: 2, volunteerTeam: teamBar };
+    const mTrans = { ...mission, id: 3, volunteerTeamId: null, volunteerTeam: null };
+    page.missions.set([mission, mBar, mTrans]);
+    page.toggleBranchFilter(20);
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1, 3]);
+    page.toggleBranchFilter(20);
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1, 2, 3]);
+  });
+
+  it('les filtres partagés s\'appliquent aux créneaux du planning et de « Par statut »', async () => {
+    const fixture = await makePage([teamAccueil, teamBar]);
+    const page = fixture.componentInstance;
+    const shiftAccueil = { ...shift, id: 11, mission };
+    const shiftBarAssigne = {
+      ...shift,
+      id: 12,
+      status: VolunteerShiftStatus.ASSIGNED,
+      mission: { ...mission, id: 2, volunteerTeamId: 2, volunteerTeam: teamBar },
+    };
+    const shiftTransFait = {
+      ...shift,
+      id: 13,
+      status: VolunteerShiftStatus.DONE,
+      mission: { ...mission, id: 3, volunteerTeamId: null, volunteerTeam: null },
+    };
+    page.allShifts.set([shiftAccueil, shiftBarAssigne, shiftTransFait]);
+    expect(page.planningShifts().map((s) => s.id)).toEqual([11, 12, 13]);
+    // « À faire » désactivé : les créneaux à faire et assignés (≈ à faire) disparaissent.
+    page.toggleStatusFilter(VolunteerMissionStatus.TODO);
+    expect(page.planningShifts().map((s) => s.id)).toEqual([13]);
+    page.toggleStatusFilter(VolunteerMissionStatus.TODO);
+    // Branche « Restauration » désactivée : le créneau du Bar disparaît, la transversale reste.
+    page.toggleBranchFilter(20);
+    expect(page.planningShifts().map((s) => s.id)).toEqual([11, 13]);
+    expect(page.kanbanShifts().map((s) => s.id)).toEqual([11, 13]);
+  });
+});

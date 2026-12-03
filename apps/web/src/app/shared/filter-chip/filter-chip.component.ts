@@ -21,7 +21,7 @@ import { autoColor } from '../auto-color';
       [class.off]="!selected()"
       [style.--chip-color]="resolvedColor()"
       [attr.aria-pressed]="selected()"
-      (click)="toggle.emit()"
+      (click)="toggled.emit()"
     >
       <ng-content />
     </button>
@@ -80,7 +80,7 @@ export class FilterChipComponent {
   readonly color = input<string | null>(null);
   /** Valeur dont la teinte est dérivée automatiquement (statut, commission...). */
   readonly colorKey = input<string | number | null>(null);
-  readonly toggle = output<void>();
+  readonly toggled = output<void>();
 
   protected readonly resolvedColor = computed(() => {
     const explicit = this.color();

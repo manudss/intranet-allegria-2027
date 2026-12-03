@@ -100,7 +100,7 @@
             <app-filter-chip
               [selected]="!disabledStatuses().has(status)"
               [colorKey]="status"
-              (toggle)="toggleStatusFilter(status)"
+              (toggled)="toggleStatusFilter(status)"
             >
               {{ missionStatusLabel(status) }}
             </app-filter-chip>
@@ -115,7 +115,7 @@
               <app-filter-chip
                 [selected]="!disabledBranchIds().has(branch.id)"
                 [colorKey]="branch.id"
-                (toggle)="toggleBranchFilter(branch.id)"
+                (toggled)="toggleBranchFilter(branch.id)"
               >
                 {{ branch.label }}
               </app-filter-chip>

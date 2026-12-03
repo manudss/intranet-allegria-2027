@@ -20,22 +20,24 @@ export interface PlaceSelection {
   imports: [SelectFieldComponent, PlaceCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="ps">
-    <app-select-field
-      label="Type de lieu (filtre)"
-      icon="@tui.filter"
-      [options]="kindOptions"
-      [value]="kind()"
-      testId="place-select-kind"
-      (valueChange)="kind.set($event)"
-    />
-    <app-select-field
-      label="Branche (filtre)"
-      icon="@tui.filter"
-      [options]="trackOptions"
-      [value]="track()"
-      testId="place-select-track"
-      (valueChange)="track.set($event)"
-    />
+    <div class="ps-filters">
+      <app-select-field
+        label="Type de lieu (filtre)"
+        icon="@tui.filter"
+        [options]="kindOptions"
+        [value]="kind()"
+        testId="place-select-kind"
+        (valueChange)="kind.set($event)"
+      />
+      <app-select-field
+        label="Branche (filtre)"
+        icon="@tui.filter"
+        [options]="trackOptions"
+        [value]="track()"
+        testId="place-select-track"
+        (valueChange)="track.set($event)"
+      />
+    </div>
     <app-select-field
       [label]="label()"
       icon="@tui.map-pin"
@@ -46,7 +48,16 @@ export interface PlaceSelection {
       testId="place-select-place"
       (valueChange)="pickPlace($event)"
     />
-    <app-place-card [placeId]="placeId()" />
+    @if (compactCard()) {
+      @if (placeId()) {
+        <details class="ps-card">
+          <summary>Voir le lieu sur la carte</summary>
+          <app-place-card [placeId]="placeId()" />
+        </details>
+      }
+    } @else {
+      <app-place-card [placeId]="placeId()" />
+    }
     @if (rooms().length) {
     <app-select-field
       label="Salle (facultatif)"
@@ -62,6 +73,15 @@ export interface PlaceSelection {
   styles: `
     :host { display: block; min-width: 0; }
     .ps { display: grid; gap: 0.6rem; grid-template-columns: minmax(0, 1fr); }
+    .ps-filters { display: grid; gap: 0.6rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    @media (max-width: 640px) { .ps-filters { grid-template-columns: minmax(0, 1fr); } }
+    .ps-card summary {
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--tui-text-action, #b3264b);
+    }
+    .ps-card[open] summary { margin-bottom: 0.5rem; }
   `,
 })
 export class PlaceSelectComponent {
@@ -70,6 +90,8 @@ export class PlaceSelectComponent {
   readonly placeId = input<number | null>(null);
   readonly roomId = input<number | null>(null);
   readonly disabled = input(false);
+  /** true : la carte du lieu est repliée (formulaires compacts). */
+  readonly compactCard = input(false);
   readonly selectionChange = output<PlaceSelection>();
 
   private readonly all = signal<PlaceOption[]>([]);

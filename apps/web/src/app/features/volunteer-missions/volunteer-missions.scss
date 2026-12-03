@@ -281,3 +281,35 @@
     }
   }
 }
+
+/* ─── Formulaire mission (création / édition) ───────────────────────────── */
+/* La grille à 2 colonnes ne doit pas étirer les champs en hauteur. */
+.drawer-form {
+  align-items: start;
+}
+
+/* Description : zone multi-ligne confortable, texte non tronqué. */
+.drawer-form textarea {
+  min-height: 5rem;
+}
+
+/* Bloc Lieu regroupé : filtres + choix + carte (repliée par défaut). */
+.place-box {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  border: 1px solid var(--tui-border-normal, #e3dbe3);
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.9rem 0.9rem;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+
+  legend {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--tui-text-tertiary, #9a8fa0);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0 0.3rem;
+  }
+}

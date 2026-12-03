@@ -409,18 +409,21 @@
       </section>
     } @else {
       <form class="drawer-form">
-        <tui-textfield iconStart="@tui.briefcase">
+        <tui-textfield iconStart="@tui.briefcase" class="wide">
           <label for="titre-2" tuiLabel>Titre</label
           ><input tuiInput [formField]="missionForm.title" id="titre-2"/>
         </tui-textfield>
-        <app-place-select [placeId]="missionModel().placeId ?? null" [roomId]="missionModel().roomId ?? null" (selectionChange)="setMissionPlace($event)" />
-        @if (!missionModel().placeId) {
-        <tui-textfield iconStart="@tui.map-pin">
-          <label for="lieu-3" tuiLabel>Lieu en texte libre (non rattaché)</label
-          ><input tuiInput [formField]="missionForm.location" id="lieu-3"/>
-        </tui-textfield>
-        }
-        <tui-textfield iconStart="@tui.users" tuiChevron [stringify]="stringifyTeam">
+        <fieldset class="place-box">
+          <legend>Lieu</legend>
+          <app-place-select [compactCard]="true" [placeId]="missionModel().placeId ?? null" [roomId]="missionModel().roomId ?? null" (selectionChange)="setMissionPlace($event)" />
+          @if (!missionModel().placeId) {
+          <tui-textfield iconStart="@tui.map-pin">
+            <label for="lieu-3" tuiLabel>Lieu en texte libre (non rattaché)</label
+            ><input tuiInput [formField]="missionForm.location" id="lieu-3"/>
+          </tui-textfield>
+          }
+        </fieldset>
+        <tui-textfield iconStart="@tui.users" tuiChevron [stringify]="stringifyTeam" class="wide">
           <label for="equipe-operationnelle" tuiLabel>Équipe opérationnelle</label
           ><input
           tuiSelect
@@ -447,6 +450,7 @@
           <label for="description-2" tuiLabel>Description</label
           ><textarea
           tuiTextarea
+          rows="4"
           [formField]="$any(missionForm.description)"
           id="description-2"
         ></textarea>

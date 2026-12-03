@@ -125,3 +125,30 @@ export function shortcutDecision(ev: { key: string; ctrlKey?: boolean; metaKey?:
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || (ev.target as { isContentEditable?: boolean } | null)?.isContentEditable) return null;
   return ({ v: 'VALIDATED', c: 'CORRECTION', r: 'REFUSED' } as Record<string, string>)[ev.key.toLowerCase()] ?? null;
 }
+
+export const SAVED_KEY = 'alegria-family-registrations-saved-views';
+export interface SavedView {
+  name: string;
+  filters: RegistrationFilters;
+}
+/** Vues enregistrées sur cet appareil (maximum 12), tolérantes à un stockage absent ou abîmé. */
+export function readSavedViews(store: Pick<Storage, 'getItem'> = localStorage): SavedView[] {
+  try {
+    const raw = JSON.parse(store.getItem(SAVED_KEY) ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((v) => v && typeof v.name === 'string' && v.name.trim() && v.filters && typeof v.filters === 'object')
+      .slice(0, 12)
+      .map((v) => ({ name: String(v.name).trim().slice(0, 40), filters: { ...EMPTY_FILTERS, ...v.filters } }));
+  } catch {
+    return [];
+  }
+}
+export function withSavedView(list: SavedView[], name: string, filters: RegistrationFilters): SavedView[] {
+  const n = name.trim().slice(0, 40);
+  if (!n) return list;
+  return [...list.filter((v) => v.name.toLowerCase() !== n.toLowerCase()), { name: n, filters: { ...filters } }].slice(-12);
+}
+export function withoutSavedView(list: SavedView[], name: string): SavedView[] {
+  return list.filter((v) => v.name !== name);
+}

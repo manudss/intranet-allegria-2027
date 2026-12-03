@@ -61,3 +61,5 @@ td.warn { color: #b01c40; font-weight: 600; }
   .views { margin-left: 0; width: 100%; }
   .views button { flex: 1; }
 }
+.saved { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+.saved input { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--tui-border-normal, #ccc); border-radius: 8px; background: var(--tui-background-base, #fff); color: inherit; }

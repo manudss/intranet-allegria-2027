@@ -11,6 +11,9 @@ import {
   neighbour,
   shortcutDecision,
   toQuery,
+  readSavedViews,
+  withSavedView,
+  withoutSavedView,
 } from './registrations-logic';
 
 const row = (n: string, state = 'SUBMITTED', over: Partial<RegistrationStaffRow> = {}): RegistrationStaffRow => ({
@@ -57,5 +60,26 @@ describe('logique de la page Inscriptions des familles', () => {
     expect(shortcutDecision({ key: 'v', target: { tagName: 'TEXTAREA' } })).toBeNull();
     expect(shortcutDecision({ key: 'v', ctrlKey: true })).toBeNull();
     expect(shortcutDecision({ key: 'x' })).toBeNull();
+  });
+});
+
+describe('vues enregistrées', () => {
+  it('ajoute, remplace par nom, borne à 12 et supprime', () => {
+    let l = withSavedView([], ' Mes dossiers ', { ...EMPTY_FILTERS, assignee: 'me' });
+    expect(l).toHaveLength(1);
+    l = withSavedView(l, 'mes dossiers', { ...EMPTY_FILTERS, diocese: 'x' });
+    expect(l).toHaveLength(1);
+    expect(l[0].filters.diocese).toBe('x');
+    expect(withSavedView(l, '  ', EMPTY_FILTERS)).toBe(l);
+    for (let i = 0; i < 20; i++) l = withSavedView(l, 'v' + i, EMPTY_FILTERS);
+    expect(l).toHaveLength(12);
+    expect(withoutSavedView(l, 'v19')).toHaveLength(11);
+  });
+  it('relit un stockage abîmé sans planter et complète les filtres manquants', () => {
+    expect(readSavedViews({ getItem: () => '{oups' })).toEqual([]);
+    expect(readSavedViews({ getItem: () => '{"a":1}' })).toEqual([]);
+    const v = readSavedViews({ getItem: () => JSON.stringify([{ name: 'X', filters: { q: 'a' } }, { nom: 'bad' }]) });
+    expect(v).toHaveLength(1);
+    expect(v[0].filters).toEqual({ ...EMPTY_FILTERS, q: 'a' });
   });
 });

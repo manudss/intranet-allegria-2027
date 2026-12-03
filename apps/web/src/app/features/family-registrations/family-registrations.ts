@@ -1,6 +1,6 @@
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, HostListener, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, effect, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { DIOCESES } from '@mej-allegria/shared';
@@ -31,7 +31,8 @@ import {
   stateTone,
   toQuery,
 } from './registrations-logic';
-import type { RegistrationFilters, RegistrationView } from './registrations-logic';
+import { SAVED_KEY, readSavedViews, withSavedView, withoutSavedView } from './registrations-logic';
+import type { RegistrationFilters, RegistrationView, SavedView } from './registrations-logic';
 
 interface Pending {
   rows: RegistrationStaffRow[];
@@ -103,6 +104,20 @@ const readView = (): RegistrationView => {
             <option value="name">Nom</option>
           </select>
         </label>
+        <div class="saved">
+          @for (v of savedViews(); track v.name) {
+            <span class="chip"><button type="button" (click)="applySaved(v.name)">{{ v.name }}</button><button type="button" [attr.aria-label]="'Supprimer la vue ' + v.name" (click)="removeSaved(v.name)">×</button></span>
+          }
+          @if (naming()) {
+            <label class="field">Nom de la vue
+              <input #nm maxlength="40" (keydown.enter)="saveView(nm.value)" />
+            </label>
+            <button type="button" class="chip" (click)="saveView(nm.value)">Enregistrer</button>
+            <button type="button" class="chip" (click)="naming.set(false)">Annuler</button>
+          } @else {
+            <button type="button" class="chip" [disabled]="!filterCount()" (click)="naming.set(true)">Enregistrer ces filtres</button>
+          }
+        </div>
         <div class="views" role="group" aria-label="Affichage">
           @for (v of views; track v.id) {
             <button type="button" [attr.aria-pressed]="view() === v.id" [class.on]="view() === v.id" (click)="setView(v.id)">
@@ -283,7 +298,7 @@ const readView = (): RegistrationView => {
 
       @if (pending(); as p) {
         <div class="overlay" role="presentation">
-          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+          <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" tabindex="-1" #dlg>
             <h2 id="confirm-title">{{ decisionLabel(p.state) }}</h2>
             <p>
               @if (p.rows.length === 1) { {{ p.rows[0].firstName }} {{ p.rows[0].lastName }} : {{ label(p.rows[0].state) }} → {{ label(p.state) }}. }
@@ -327,6 +342,8 @@ export class FamilyRegistrationsPage implements OnInit {
   protected readonly view = signal<RegistrationView>(readView());
   protected readonly filters = signal<RegistrationFilters>({ ...EMPTY_FILTERS });
   protected readonly participant = signal('');
+  protected readonly savedViews = signal<SavedView[]>(readSavedViews());
+  protected readonly naming = signal(false);
   protected readonly page = signal(1);
   protected readonly pageSize = signal(25);
   protected readonly data = signal<RegistrationStaffPage | null>(null);
@@ -344,6 +361,8 @@ export class FamilyRegistrationsPage implements OnInit {
   protected readonly pending = signal<Pending | null>(null);
   protected readonly pendingReason = signal('');
   private readonly dossier = viewChild<RegistrationDossier>('dossier');
+  private readonly dlg = viewChild<ElementRef<HTMLElement>>('dlg');
+  private readonly focusDialog = effect(() => this.dlg()?.nativeElement.focus());
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -414,6 +433,27 @@ export class FamilyRegistrationsPage implements OnInit {
   protected resetFilters() {
     this.participant.set('');
     this.setFilter({ ...EMPTY_FILTERS, state: this.view() === 'queue' ? QUEUE_STATES : '' });
+  }
+  protected applySaved(name: string) {
+    const v = this.savedViews().find((x) => x.name === name);
+    if (v) this.setFilter({ ...v.filters, state: this.view() === 'kanban' ? '' : v.filters.state });
+  }
+  protected saveView(name: string) {
+    if (!name.trim()) return;
+    this.persistSaved(withSavedView(this.savedViews(), name, this.filters()));
+    this.naming.set(false);
+    this.say('Vue enregistrée sur cet appareil.');
+  }
+  protected removeSaved(name: string) {
+    this.persistSaved(withoutSavedView(this.savedViews(), name));
+  }
+  private persistSaved(list: SavedView[]) {
+    this.savedViews.set(list);
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+    } catch {
+      /* stockage indisponible : la vue reste valable jusqu'à la fermeture de la page */
+    }
   }
   protected clearParticipant() {
     this.participant.set('');
@@ -605,6 +645,11 @@ export class FamilyRegistrationsPage implements OnInit {
   /** Raccourcis de la file : ils ouvrent la confirmation, ils ne décident jamais seuls. */
   @HostListener('document:keydown', ['$event'])
   protected onKey(ev: KeyboardEvent) {
+    if (ev.key === 'Escape') {
+      if (this.pending()) this.cancelPending();
+      else if (this.view() !== 'queue' && this.selectedRow()) this.close();
+      return;
+    }
     if (this.view() !== 'queue' || this.pending()) return;
     const r = this.selectedRow();
     const d = shortcutDecision(ev);

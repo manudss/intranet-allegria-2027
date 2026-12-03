@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../core/auth.service';
 import { FamilyRegistrationsApiService } from '../../services/api.services';
 import type { RegistrationStaffPage, RegistrationStaffRow } from '../../models/models';
-import { VIEW_KEY } from './registrations-logic';
+import { SAVED_KEY, VIEW_KEY } from './registrations-logic';
 import { FamilyRegistrationsPage } from './family-registrations';
 
 const row = (n: string, state = 'SUBMITTED', over: Partial<RegistrationStaffRow> = {}): RegistrationStaffRow => ({
@@ -78,6 +78,20 @@ describe('page Inscriptions des familles', () => {
     cmp['askOne'](row('A'), 'VALIDATED');
     await cmp['confirm']();
     expect(api.review).toHaveBeenCalledTimes(1);
+  });
+
+  it('enregistre une vue, la réapplique et Échap ferme la confirmation', async () => {
+    const { cmp } = await setup();
+    cmp['setFilter']({ diocese: 'x' });
+    cmp['saveView']('Lyon');
+    expect(JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]')[0].name).toBe('Lyon');
+    cmp['resetFilters']();
+    expect(cmp['filters']().diocese).toBe('');
+    cmp['applySaved']('Lyon');
+    expect(cmp['filters']().diocese).toBe('x');
+    cmp['askOne'](row('A'), 'VALIDATED');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(cmp['pending']()).toBeNull();
   });
 
   it('un brouillon ne peut pas être déplacé dans le kanban', async () => {

@@ -58,6 +58,7 @@ import { RichTextComponent } from './rich-text.component';
   styles: `
     :host { display: block; min-width: 0; }
     .md { display: grid; gap: 0.35rem; }
+    .md tui-textfield { inline-size: 100%; }
     .md-toolbar { display: flex; gap: 0.15rem; align-items: center; }
     .md-toolbar button { min-width: 2rem; }
     .md-spacer { flex: 1; }

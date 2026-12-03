@@ -29,6 +29,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MyAccessService } from '../../core/my-access.service';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { DataTableColumn } from '../../shared/data-table';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
 
 function volunteerName(v: Volunteer | null): string {
   return v ? `${v.lastName} ${v.firstName}` : '—';
@@ -67,7 +68,7 @@ interface GatheringMembership {
 @Component({
   selector: 'app-teams',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PersonPickerComponent, RouterLink],
+  imports: [MarkdownEditorComponent, ...SHARED_IMPORTS, PersonPickerComponent, RouterLink],
   templateUrl: './teams.html',
   styleUrls: ['../../shared/crud.scss', './teams.scss'],
 })
@@ -217,6 +218,9 @@ export class TeamsPage implements OnInit {
   mode = signal<'detail' | 'create' | 'edit'>('detail');
   selected = signal<Team | null>(null);
   model = signal<TeamPayload>(blank());
+  setNotes(value: string): void {
+    this.model.update((m) => ({ ...m, notes: value }));
+  }
   teamForm = form(this.model, (p) => {
     required(p.name);
     min(p.maxSize, 1);

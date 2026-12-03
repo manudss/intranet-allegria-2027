@@ -209,7 +209,7 @@
                   </ul>
                 }
                 @if (car.notes) {
-                  <p class="summary">Notes : {{ car.notes }}</p>
+                  <app-rich-text class="summary" [text]="car.notes ?? ''" [clamp]="true" />
                 }
               }
             </article>
@@ -248,10 +248,7 @@
         </div>
       </div>
       <div class="field-block">
-        <label class="field-label" for="c-notes">Notes (chauffeur, contact…)</label>
-        <tui-textfield>
-          <textarea tuiTextarea id="c-notes" [ngModel]="carForm().notes" (ngModelChange)="carForm.update((f) => ({ ...f, notes: $event }))" name="cnotes"></textarea>
-        </tui-textfield>
+        <app-markdown-editor label="Notes (chauffeur, contact…)" inputId="c-notes" [rows]="3" [value]="carForm().notes ?? ''" (valueChange)="carForm.update((f) => ({ ...f, notes: $event }))" />
       </div>
     </form>
     <footer>

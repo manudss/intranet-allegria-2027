@@ -34,8 +34,8 @@ import { DataTableColumn } from '../../shared/data-table';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { EventDateSelectorComponent } from '../../shared/event-date-selector/event-date-selector.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
-import { TuiAutoColorPipe, TuiAvatar, TuiAvatarStack, TuiDataListWrapper, TuiSelect } from "@taiga-ui/kit";
-import { TuiDataList, TuiDialogService, TuiDropdown } from "@taiga-ui/core";
+import { TuiAutoColorPipe, TuiAvatar, TuiAvatarStack, TuiDataListWrapper, TuiInputChip, TuiMultiSelect, TuiSelect } from "@taiga-ui/kit";
+import { TuiDataList, TuiDialogService, TuiDropdown, TuiSelectLike } from "@taiga-ui/core";
 import { PolymorpheusComponent } from '@taiga-ui/polymorpheus';
 import { AssignVolunteersDialogComponent } from './assign-volunteers-dialog.component';
 import { MissionTeamSelectorComponent } from './team-selector.component';
@@ -104,12 +104,13 @@ type MissionsView = 'liste' | 'planning' | 'kanban';
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, MarkdownEditorComponent, RichTextComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, MarkdownEditorComponent, RichTextComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, TuiInputChip, TuiMultiSelect, TuiSelectLike, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
 export class VolunteerMissionsPage implements OnInit {
   protected readonly eventDateConfig = ALLEGRIA_2027_EVENT_DATES;
+  protected readonly standaloneModel = { standalone: true } as const;
   readonly VolunteerMissionStatus = VolunteerMissionStatus;
   readonly VolunteerShiftAssignmentStatus = VolunteerShiftAssignmentStatus;
   readonly missionStatuses = MISSION_STATUSES;
@@ -226,23 +227,23 @@ export class VolunteerMissionsPage implements OnInit {
   missionModel = signal<VolunteerMissionPayload>(missionDraft());
   showCancelledAssignments = signal<Record<number, boolean>>({});
   filters = signal<{
-    location: string;
     date: string;
   }>({
-    location: '',
     date: '',
   });
 
-  // ─── Filtres partagés : statut et branche, communs aux trois vues ─────────
+  // ─── Filtres partagés : statut, commission et lieu, communs aux trois vues ──
   /** Statuts masqués (vide = tous affichés). S'applique aux missions (liste) et
    * aux créneaux (planning, « Par statut ») via leur groupe de statut. */
   readonly disabledStatuses = signal<ReadonlySet<VolunteerMissionStatus>>(new Set());
-  /** Branches (types d'équipe) masquées (vide = toutes affichées). */
+  /** Commissions (types d'équipe) masquées (vide = toutes affichées). */
   readonly disabledBranchIds = signal<ReadonlySet<number>>(new Set());
   /** Recherche en direct (côté client) : masque en Liste et « Par statut », estompe en Planning. */
   readonly searchQuery = signal('');
+  /** Lieux retenus (vide = tous). Choix fixe parmi les lieux existants, côté client. */
+  readonly locationFilter = signal<readonly string[]>([]);
 
-  /** Branches présentes parmi les équipes, triées par libellé. */
+  /** Commissions présentes parmi les équipes, triées par libellé. */
   readonly branchFilters = computed(() => {
     const seen = new Map<number, string>();
     for (const team of this.teams()) {
@@ -257,11 +258,28 @@ export class VolunteerMissionsPage implements OnInit {
     return !this.disabledStatuses().has(status);
   }
 
-  /** Les missions transversales n'ont pas de branche : toujours visibles. */
+  /** Lieux existants (missions et créneaux), triés : les choix fixes du filtre Lieu. */
+  readonly locationOptions = computed(() => {
+    const locations = new Set<string>();
+    for (const mission of this.missions()) if (mission.location) locations.add(mission.location);
+    for (const shift of this.allShifts()) {
+      const location = shift.location ?? shift.mission?.location;
+      if (location) locations.add(location);
+    }
+    return [...locations].sort((a, b) => a.localeCompare(b, 'fr'));
+  });
+
+  /** Les missions transversales n'ont pas de commission : toujours visibles. */
   private matchesSharedBranch(teamId: number | null): boolean {
     if (teamId === null) return true;
     const typeId = this.teams().find((team) => team.id === teamId)?.typeId ?? null;
     return typeId === null || !this.disabledBranchIds().has(typeId);
+  }
+
+  /** Filtre Lieu : sans choix tout passe ; sinon le lieu exact doit être retenu. */
+  private matchesSharedLocation(location: string | null | undefined): boolean {
+    const selected = this.locationFilter();
+    return selected.length === 0 || (location != null && selected.includes(location));
   }
 
   private matchesSharedShift(shift: VolunteerShift): boolean {
@@ -307,6 +325,7 @@ export class VolunteerMissionsPage implements OnInit {
           selected.includes(mission.volunteerTeamId)) &&
         this.matchesSharedStatus(mission.status) &&
         this.matchesSharedBranch(mission.volunteerTeamId) &&
+        this.matchesSharedLocation(mission.location) &&
         textMatchesSearch(
           this.searchQuery(),
           mission.title,
@@ -324,6 +343,7 @@ export class VolunteerMissionsPage implements OnInit {
       if (selected && teamId !== null && !selected.includes(teamId)) return false;
       return (
         this.matchesSharedShift(shift) &&
+        this.matchesSharedLocation(shift.location ?? shift.mission?.location) &&
         textMatchesSearch(
           this.searchQuery(),
           shift.mission?.title,
@@ -337,7 +357,11 @@ export class VolunteerMissionsPage implements OnInit {
   /** Créneaux du planning : filtres partagés ; la sélection d'équipes y est gérée
    * (masquage/estompage) pour garder le commutateur « afficher les autres équipes ». */
   readonly planningShifts = computed(() =>
-    this.allShifts().filter((shift) => this.matchesSharedShift(shift)),
+    this.allShifts().filter(
+      (shift) =>
+        this.matchesSharedShift(shift) &&
+        this.matchesSharedLocation(shift.location ?? shift.mission?.location),
+    ),
   );
 
   readonly missionTeamColor = computed(() =>
@@ -517,9 +541,9 @@ export class VolunteerMissionsPage implements OnInit {
     this.missionModel.update((m) => ({ ...m, placeId: sel.placeId, roomId: sel.roomId }));
   }
 
-  setLocationFilter(location: string): void {
-    this.filters.update((filters) => ({ ...filters, location }));
-    this.loadMissions();
+  /** Filtre Lieu (choix fixe, multi-sélection) : purement côté client, sans rechargement. */
+  setLocationFilter(locations: readonly string[]): void {
+    this.locationFilter.set(locations);
   }
 
   setDateFilter(date: string): void {
@@ -813,7 +837,6 @@ export class VolunteerMissionsPage implements OnInit {
     this.loading.set(true);
     this.missionsApi
       .listFiltered({
-        location: filters.location || undefined,
         date: filters.date || undefined,
       })
       .pipe(finalize(() => this.loading.set(false)))

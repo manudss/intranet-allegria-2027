@@ -271,7 +271,7 @@ describe('VolunteerMissionsPage (revue : cas limites et droits)', () => {
   });
 });
 
-describe('VolunteerMissionsPage (filtres partagés : statut et branche)', () => {
+describe('VolunteerMissionsPage (filtres partagés : statut, commission et lieu)', () => {
   const teamAccueil = {
     ...team,
     id: 1,
@@ -364,6 +364,30 @@ describe('VolunteerMissionsPage (filtres partagés : statut et branche)', () => 
     page.toggleBranchFilter(20);
     expect(page.planningShifts().map((s) => s.id)).toEqual([11, 13]);
     expect(page.kanbanShifts().map((s) => s.id)).toEqual([11, 13]);
+  });
+
+  it('le filtre lieu limite missions et créneaux aux lieux retenus, sans rechargement', async () => {
+    const fixture = await makePage([teamAccueil]);
+    const page = fixture.componentInstance;
+    const mPorteEst = { ...mission, id: 2, location: 'Porte Est' };
+    const mSansLieu = { ...mission, id: 3, location: null };
+    page.missions.set([mission, mPorteEst, mSansLieu]);
+    const shiftOuest = { ...shift, id: 11, mission, location: 'Porte Ouest' };
+    const shiftEst = { ...shift, id: 12, mission: mPorteEst, location: 'Porte Est' };
+    page.allShifts.set([shiftOuest, shiftEst]);
+
+    // Choix fixes : les lieux existants, triés.
+    expect(page.locationOptions()).toEqual(['Porte Est', 'Porte Ouest']);
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1, 2, 3]);
+
+    page.setLocationFilter(['Porte Ouest']);
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1]);
+    expect(page.planningShifts().map((s) => s.id)).toEqual([11]);
+    expect(page.kanbanShifts().map((s) => s.id)).toEqual([11]);
+
+    page.setLocationFilter([]);
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1, 2, 3]);
+    expect(page.planningShifts().map((s) => s.id)).toEqual([11, 12]);
   });
 
   it('la recherche en direct masque dans la liste et « Par statut », pas dans le planning', async () => {

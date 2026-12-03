@@ -191,8 +191,13 @@ const MAX_VISIBLE_DAY = 6;
     .pl-head {
       display: flex;
       align-items: center;
-      gap: 0.8rem;
+      gap: 0.6rem 1.5rem;
       flex-wrap: wrap;
+      background: var(--tui-background-base, #fff);
+      border: 1px solid var(--tui-border-normal, #e3dbe3);
+      border-radius: 1rem;
+      padding: 0.6rem 0.9rem;
+      margin-block-end: 0.9rem;
     }
     .pl-mode, .pl-phases {
       display: inline-flex;
@@ -203,7 +208,7 @@ const MAX_VISIBLE_DAY = 6;
     .pl-mode button, .pl-phases button {
       border: 0;
       background: #fff;
-      padding: 0.35rem 0.8rem;
+      padding: 0.4rem 0.9rem;
       font-size: 0.82rem;
       cursor: pointer;
       color: inherit;
@@ -214,7 +219,7 @@ const MAX_VISIBLE_DAY = 6;
       color: #fff;
       font-weight: 700;
     }
-    .pl-daynav { display: inline-flex; align-items: center; gap: 0.6rem; text-transform: capitalize; }
+    .pl-daynav { display: inline-flex; align-items: center; gap: 0.75rem; text-transform: capitalize; }
     .pl-navbtn {
       border: 1px solid var(--tui-border-normal, rgba(0,0,0,0.12));
       background: #fff;
@@ -224,7 +229,16 @@ const MAX_VISIBLE_DAY = 6;
       cursor: pointer;
     }
     .pl-others { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer; margin-left: auto; }
-    .pl-custom { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .pl-custom {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      background: var(--tui-background-base, #fff);
+      border: 1px solid var(--tui-border-normal, #e3dbe3);
+      border-radius: 1rem;
+      padding: 0.5rem 0.9rem;
+      margin-block-end: 0.9rem;
+    }
     .pl-customday {
       display: inline-flex;
       align-items: center;

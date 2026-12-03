@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, OnChanges, OnInit, computed, inject
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { TuiButton, TuiInput, TuiLabel } from '@taiga-ui/core';
-import { TuiTextarea } from '@taiga-ui/kit';
 import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
 import { AddressCandidate, EMPTY_POSITION, MapPosition, MapPositionFieldComponent } from '../../shared/map-position/map-position-field.component';
 import { PLACE_KINDS, PLACE_KIND_LABELS, PLACE_TRACK_LABELS, PlaceKind, PlaceListItem, PlacePayload, PlaceTrack } from './places.models';
@@ -14,7 +13,7 @@ import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.
 @Component({
   selector: 'app-place-form',
   standalone: true,
-  imports: [MarkdownEditorComponent, FormsModule, TuiButton, TuiLabel, TuiTextarea, ...TuiInput, SelectFieldComponent, MapPositionFieldComponent],
+  imports: [MarkdownEditorComponent, FormsModule, TuiButton, TuiLabel, ...TuiInput, SelectFieldComponent, MapPositionFieldComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './place-form.component.html',
   styleUrls: ['./place-form.component.scss'],

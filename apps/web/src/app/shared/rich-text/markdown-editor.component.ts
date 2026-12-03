@@ -62,6 +62,16 @@ import { RichTextComponent } from './rich-text.component';
     .md tui-textfield { inline-size: 100%; }
     /* Le bouton « effacer » de Taiga chevauche le début du texte : masqué dans cet éditeur. */
     .md tui-textfield ::ng-deep .t-content { display: none; }
+    /* Champ agrandi : le miroir d'auto-dimensionnement de tuiTextarea écrase le libellé
+       flottant (largeur 0) ; on le sort du flux flex et on décale le texte sous lui. */
+    .md tui-textfield > label[tuiLabel] {
+      position: absolute;
+      inset-inline-start: 1rem;
+      top: 0;
+      inline-size: auto;
+      z-index: 1;
+    }
+    .md tui-textfield textarea { padding-top: 1.75rem; }
     .md-toolbar { display: flex; gap: 0.15rem; align-items: center; }
     .md-toolbar button { min-width: 2rem; }
     .md-spacer { flex: 1; }

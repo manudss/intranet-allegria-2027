@@ -33,6 +33,7 @@ import {
 import { DataTableColumn } from '../../shared/data-table';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { EventDateSelectorComponent } from '../../shared/event-date-selector/event-date-selector.component';
+import { FilterChipComponent } from '../../shared/filter-chip/filter-chip.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { TuiAutoColorPipe, TuiAvatar, TuiAvatarStack, TuiDataListWrapper, TuiInputChip, TuiMultiSelect, TuiSelect } from "@taiga-ui/kit";
 import { TuiDataList, TuiDialogService, TuiDropdown, TuiSelectLike } from "@taiga-ui/core";
@@ -104,7 +105,7 @@ type MissionsView = 'liste' | 'planning' | 'kanban';
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, MarkdownEditorComponent, RichTextComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, TuiInputChip, TuiMultiSelect, TuiSelectLike, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
+  imports: [...SHARED_IMPORTS, FilterChipComponent, PlaceSelectComponent, PlaceCardComponent, MarkdownEditorComponent, RichTextComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, TuiInputChip, TuiMultiSelect, TuiSelectLike, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })

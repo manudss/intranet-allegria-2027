@@ -37,7 +37,7 @@ const MAX_VISIBLE_DAY = 6;
   imports: [DatePipe],
   template: `
     <section class="planning">
-      <header class="pl-head">
+      <header class="allegria-card pl-head">
         <div class="pl-mode" role="tablist" aria-label="Mode d'affichage du planning">
           <button
             type="button"
@@ -85,7 +85,7 @@ const MAX_VISIBLE_DAY = 6;
       </header>
 
       @if (phase() === 'custom') {
-        <div class="pl-custom" role="group" aria-label="Choisir les jours affichés">
+        <div class="allegria-card pl-custom" role="group" aria-label="Choisir les jours affichés">
           @for (d of days(); track d) {
             <label class="pl-customday" [class.on]="customDays().includes(d)">
               <input
@@ -193,9 +193,6 @@ const MAX_VISIBLE_DAY = 6;
       align-items: center;
       gap: 0.6rem 1.5rem;
       flex-wrap: wrap;
-      background: var(--tui-background-base, #fff);
-      border: 1px solid var(--tui-border-normal, #e3dbe3);
-      border-radius: 1rem;
       padding: 0.6rem 0.9rem;
       margin-block-end: 0.9rem;
     }
@@ -207,7 +204,7 @@ const MAX_VISIBLE_DAY = 6;
     }
     .pl-mode button, .pl-phases button {
       border: 0;
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       padding: 0.4rem 0.9rem;
       font-size: 0.82rem;
       cursor: pointer;
@@ -222,7 +219,7 @@ const MAX_VISIBLE_DAY = 6;
     .pl-daynav { display: inline-flex; align-items: center; gap: 0.75rem; text-transform: capitalize; }
     .pl-navbtn {
       border: 1px solid var(--tui-border-normal, rgba(0,0,0,0.12));
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       border-radius: 50%;
       width: 1.8rem;
       height: 1.8rem;
@@ -233,9 +230,6 @@ const MAX_VISIBLE_DAY = 6;
       display: flex;
       gap: 0.45rem;
       flex-wrap: wrap;
-      background: var(--tui-background-base, #fff);
-      border: 1px solid var(--tui-border-normal, #e3dbe3);
-      border-radius: 1rem;
       padding: 0.5rem 0.9rem;
       margin-block-end: 0.9rem;
     }
@@ -247,7 +241,7 @@ const MAX_VISIBLE_DAY = 6;
       border-radius: 999px;
       padding: 0.15rem 0.6rem;
       font-size: 0.78rem;
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       cursor: pointer;
       text-transform: capitalize;
       opacity: 0.65;
@@ -265,7 +259,7 @@ const MAX_VISIBLE_DAY = 6;
     }
     .pl-days { display: grid; gap: 0.5rem; align-items: start; flex: 1; min-width: 0; }
     .pl-daycol {
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       border-radius: 0.75rem;
       padding: 0.5rem;
       display: grid;
@@ -295,7 +289,7 @@ const MAX_VISIBLE_DAY = 6;
       position: absolute;
       left: 0;
       right: 0;
-      border-top: 1px solid #f5f1f5;
+      border-top: 1px solid var(--line-soft, #f5f1f5);
       pointer-events: none;
     }
     .pl-card {
@@ -322,7 +316,7 @@ const MAX_VISIBLE_DAY = 6;
     .pl-more {
       border: 1.5px dashed var(--tui-background-accent-1, #d4294f);
       color: var(--tui-background-accent-1, #d4294f);
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       border-radius: 0.5rem;
       font-size: 0.72rem;
       font-weight: 800;
@@ -334,7 +328,7 @@ const MAX_VISIBLE_DAY = 6;
     .pl-pop {
       position: absolute;
       z-index: 6;
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       border: 1px solid var(--tui-border-normal, #e3dbe3);
       border-radius: 0.75rem;
       box-shadow: 0 8px 28px rgba(31, 26, 29, 0.18);
@@ -356,7 +350,7 @@ const MAX_VISIBLE_DAY = 6;
       gap: 0.4rem;
       align-items: center;
       border: 0;
-      border-top: 1px solid #f5f1f5;
+      border-top: 1px solid var(--line-soft, #f5f1f5);
       background: none;
       padding: 0.3rem 0.15rem;
       font-size: 0.75rem;

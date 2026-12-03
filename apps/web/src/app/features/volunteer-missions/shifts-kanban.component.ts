@@ -139,14 +139,14 @@ export function kanbanStatusFor(column: KanbanColumnKey): VolunteerShiftStatus {
       gap: 0.4rem;
     }
     .kb-count {
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       border-radius: 999px;
       padding: 0 0.45rem;
       font-size: 0.75rem;
     }
     .kb-body { display: grid; gap: 0.5rem; min-height: 4rem; }
     .kb-card {
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       border-left: 4px solid transparent;
       border-radius: 0.5rem;
       padding: 0.45rem 0.6rem;

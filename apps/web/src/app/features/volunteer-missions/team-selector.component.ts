@@ -19,7 +19,7 @@ import { TeamSelectionDialogComponent } from './team-selection-dialog.component'
   standalone: true,
   imports: [TuiItemsWithMore],
   template: `
-    <section class="team-selector" aria-label="Choisir les équipes affichées">
+    <section class="allegria-card team-selector" aria-label="Choisir les équipes affichées">
       <span class="ts-label">Équipes</span>
 
       @if (myTeams().length) {
@@ -78,11 +78,7 @@ import { TeamSelectionDialogComponent } from './team-selection-dialog.component'
   `,
   styles: [`
     .team-selector {
-      background: #fff;
-      border: 1px solid #f0e6ee;
-      border-radius: 0.9rem;
       padding: 0.55rem 0.9rem;
-      box-shadow: 0 1px 3px rgba(31, 26, 29, 0.08);
       display: flex;
       align-items: center;
       gap: 0.6rem;
@@ -157,7 +153,7 @@ import { TeamSelectionDialogComponent } from './team-selection-dialog.component'
       padding: 0.2rem 0.7rem;
       font-size: 0.8rem;
       font-weight: 700;
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       cursor: pointer;
       flex: none;
       white-space: nowrap;
@@ -252,7 +248,6 @@ export class MissionTeamSelectorComponent {
       .open<readonly number[] | null | undefined>(
         new PolymorpheusComponent(TeamSelectionDialogComponent),
         {
-          label: 'Choisir les équipes affichées',
           size: 'm',
           data: {
             teams: this.teams(),

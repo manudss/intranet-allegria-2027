@@ -45,7 +45,7 @@
     (selectionChange)="setSelectedTeams($event)"
   />
 
-  <div class="filters-card">
+  <div class="allegria-card filters-card">
     <div class="shared-filters">
       <tui-textfield iconStart="@tui.search" tuiTextfieldSize="m" class="search-field">
         <label tuiLabel for="recherche">Recherche</label>
@@ -97,14 +97,13 @@
         <span class="filter-label">Statut</span>
         <div class="chips-row">
           @for (status of missionStatuses; track status) {
-            <button
-              type="button"
-              class="chip"
-              [class.off]="disabledStatuses().has(status)"
-              (click)="toggleStatusFilter(status)"
+            <app-filter-chip
+              [selected]="!disabledStatuses().has(status)"
+              [colorKey]="status"
+              (toggle)="toggleStatusFilter(status)"
             >
               {{ missionStatusLabel(status) }}
-            </button>
+            </app-filter-chip>
           }
         </div>
       </div>
@@ -113,14 +112,13 @@
           <span class="filter-label">Commission</span>
           <div class="chips-row">
             @for (branch of branchFilters(); track branch.id) {
-              <button
-                type="button"
-                class="chip"
-                [class.off]="disabledBranchIds().has(branch.id)"
-                (click)="toggleBranchFilter(branch.id)"
+              <app-filter-chip
+                [selected]="!disabledBranchIds().has(branch.id)"
+                [colorKey]="branch.id"
+                (toggle)="toggleBranchFilter(branch.id)"
               >
                 {{ branch.label }}
-              </button>
+              </app-filter-chip>
             }
           </div>
         </div>

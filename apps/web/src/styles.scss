@@ -226,6 +226,15 @@ body:has(.allegria-shell) .appearance-fab {
   --card-shadow: 0 0.125rem 0.75rem rgba(34, 34, 34, 0.1);
   --line-soft: rgba(34, 34, 34, 0.1);
 }
+
+/* Carte de contenu partagée (panneaux, barres d'outils, filtres) :
+   suit le thème clair/sombre via les jetons libs/appearance. */
+.allegria-card {
+  background: var(--tui-background-base, #fff);
+  border: 1px solid var(--tui-border-normal, #e3dbe3);
+  border-radius: 1rem;
+  box-shadow: var(--card-shadow);
+}
 :root[data-theme='dark'] {
   --card-shadow: 0 0.125rem 0.75rem rgba(0, 0, 0, 0.5);
   --line-soft: rgba(255, 255, 255, 0.14);

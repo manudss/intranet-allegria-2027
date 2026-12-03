@@ -21,6 +21,7 @@ export interface TeamSelectionDialogData {
   standalone: true,
   template: `
     <div class="dlg">
+      <h2 class="dlg-title">Choisir les équipes affichées</h2>
       <input
         class="search"
         type="search"
@@ -62,7 +63,9 @@ export interface TeamSelectionDialogData {
     </div>
   `,
   styles: [`
-    .dlg { display: grid; gap: 0.75rem; padding: 0.25rem; min-width: min(26rem, 80vw); }
+    /* Largeur contenue dans la modale : rien ne déborde, mobile compris. */
+    .dlg { display: grid; gap: 0.75rem; padding: 0.25rem; inline-size: 100%; min-inline-size: 0; max-inline-size: 26rem; box-sizing: border-box; }
+    .dlg-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
     .search {
       width: 100%;
       box-sizing: border-box;
@@ -70,6 +73,8 @@ export interface TeamSelectionDialogData {
       border-radius: 0.6rem;
       padding: 0.5rem 0.75rem;
       font-size: 0.95rem;
+      background: var(--tui-background-base, #fff);
+      color: var(--tui-text-primary, inherit);
     }
     .dlg-actions { display: flex; align-items: center; gap: 0.9rem; }
     .link {
@@ -81,7 +86,7 @@ export interface TeamSelectionDialogData {
       font-weight: 600;
       cursor: pointer;
     }
-    .link.star { color: #b27a00; }
+    .link.star { color: var(--appearance-orange, #b27a00); }
     .count { margin-left: auto; font-size: 0.85rem; color: var(--tui-text-secondary, rgba(0,0,0,0.55)); }
     .list {
       list-style: none;
@@ -99,11 +104,12 @@ export interface TeamSelectionDialogData {
       padding: 0.4rem 0.4rem;
       border-radius: 0.5rem;
       cursor: pointer;
+      min-inline-size: 0;
     }
     .row:hover { background: var(--tui-background-neutral-1, rgba(0,0,0,0.04)); }
     .dot { width: 0.65rem; height: 0.65rem; border-radius: 50%; flex: none; }
-    .name { font-size: 0.9rem; }
-    .code { margin-left: auto; font-size: 0.75rem; color: var(--tui-text-tertiary, rgba(0,0,0,0.45)); }
+    .name { font-size: 0.9rem; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .code { margin-left: auto; flex: none; font-size: 0.75rem; color: var(--tui-text-tertiary, rgba(0,0,0,0.45)); }
     .empty { padding: 1rem; text-align: center; color: var(--tui-text-tertiary, rgba(0,0,0,0.45)); }
     .dlg-foot { display: flex; justify-content: flex-end; gap: 0.5rem; }
     .btn {
@@ -119,7 +125,7 @@ export interface TeamSelectionDialogData {
       color: #fff;
     }
     .btn.ghost {
-      background: #fff;
+      background: var(--tui-background-base, #fff);
       border: 1px solid var(--tui-border-normal, rgba(0,0,0,0.14));
       color: inherit;
     }

@@ -390,6 +390,36 @@ describe('VolunteerMissionsPage (filtres partagés : statut, commission et lieu)
     expect(page.planningShifts().map((s) => s.id)).toEqual([11, 12]);
   });
 
+  it('les puces statut et commission (app-filter-chip) exposent état et couleur automatique', async () => {
+    const fixture = await makePage([teamAccueil, teamBar]);
+    const page = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const statusChips: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        '.filter-group[aria-label="Filtrer par statut"] app-filter-chip button',
+      ),
+    );
+    expect(statusChips.length).toBe(page.missionStatuses.length);
+    const first = statusChips[0];
+    expect(first.getAttribute('aria-pressed')).toBe('true');
+    expect(first.style.getPropertyValue('--chip-color')).toContain('hsl(');
+
+    page.toggleStatusFilter(page.missionStatuses[0]);
+    fixture.detectChanges();
+    expect(first.getAttribute('aria-pressed')).toBe('false');
+    expect(first.classList.contains('off')).toBe(true);
+
+    const branchChips: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        '.filter-group[aria-label="Filtrer par commission"] app-filter-chip button',
+      ),
+    );
+    expect(branchChips.length).toBe(2);
+    expect(branchChips[0].style.getPropertyValue('--chip-color')).toContain('hsl(');
+    expect(branchChips[0].getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('la recherche en direct masque dans la liste et « Par statut », pas dans le planning', async () => {
     const fixture = await makePage([teamAccueil, teamBar]);
     const page = fixture.componentInstance;

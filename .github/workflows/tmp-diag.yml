@@ -1,0 +1,16 @@
+name: tmp-diag
+on:
+  push:
+    branches: [feat/oracle-demo-server]
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for ip in 141.253.127.42 141.145.195.0; do
+            echo "== $ip"
+            timeout 10 nc -vz $ip 22 || true
+            timeout 10 nc -vz $ip 80 || true
+            timeout 20 ssh-keyscan -v -T 15 $ip 2>&1 | tail -5 || true
+          done
+          curl -sS -m 10 -I http://141.253.127.42/ | head -3 || true

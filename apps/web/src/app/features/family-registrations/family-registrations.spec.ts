@@ -94,6 +94,21 @@ describe('page Inscriptions des familles', () => {
     expect(cmp['pending']()).toBeNull();
   });
 
+  it('la fiche se ferme avec la croix et au clic en dehors', async () => {
+    const { fixture, cmp } = await setup();
+    const q = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+    expect(cmp['selectedRow']()).toBeTruthy();
+    q('drawer-close')?.click();
+    fixture.detectChanges();
+    expect(cmp['selectedRow']()).toBeNull();
+    expect(q('drawer-backdrop')).toBeNull();
+    cmp['open'](row('B'));
+    fixture.detectChanges();
+    q('drawer-backdrop')?.click();
+    fixture.detectChanges();
+    expect(cmp['selectedRow']()).toBeNull();
+  });
+
   it('un brouillon ne peut pas être déplacé dans le kanban', async () => {
     const { api, cmp } = await setup([row('D', 'DRAFT')]);
     cmp['dragging'].set(row('D', 'DRAFT'));

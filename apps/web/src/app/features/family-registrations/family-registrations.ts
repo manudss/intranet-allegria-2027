@@ -290,8 +290,12 @@ const readView = (): RegistrationView => {
       }
 
       @if (view() !== 'queue' && selectedRow(); as r) {
-        <aside class="drawer" aria-label="Fiche du dossier">
-          <button type="button" tuiButton size="s" appearance="flat" class="close" (click)="close()">Fermer ✕</button>
+        <div class="backdrop" data-testid="drawer-backdrop" (click)="close()" aria-hidden="true"></div>
+        <aside class="drawer" role="dialog" aria-label="Fiche du dossier">
+          <div class="drawerbar">
+            <span class="muted">Fiche du dossier</span>
+            <button type="button" class="xbtn" data-testid="drawer-close" aria-label="Fermer la fiche du dossier" (click)="close()">✕</button>
+          </div>
           <app-registration-dossier #dossier [row]="r" [staff]="staff()" [me]="me()" [busy]="busy()" (decide)="askOne($event.row, $event.state, $event.reason)" (assign)="assign($event.row, $event.assignee)" />
         </aside>
       }

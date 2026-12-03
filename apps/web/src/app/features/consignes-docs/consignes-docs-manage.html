@@ -87,15 +87,7 @@
     </p>
 
     <div class="wide description-field">
-      <label for="description-fiche" class="field-label">Description</label>
-      <tui-textfield [tuiTextfieldCleaner]="false">
-        <textarea
-          tuiTextarea
-          rows="3"
-          [formField]="$any(docForm.description)"
-          id="description-fiche"
-        ></textarea>
-      </tui-textfield>
+      <app-markdown-editor label="Description" inputId="description-fiche" [rows]="3" [value]="model().description ?? ''" (valueChange)="setDescription($event)" />
     </div>
 
     <fieldset class="audience">

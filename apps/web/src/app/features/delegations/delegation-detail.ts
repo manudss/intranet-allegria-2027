@@ -18,6 +18,8 @@ import {
   TransportDirection,
   TransportPayload,
 } from './delegations-api.service';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 
 const MODE_LABELS: Record<string, string> = {
   TRAIN: 'Train',
@@ -46,7 +48,7 @@ function formatDateTime(value: string | null): string {
 @Component({
   selector: 'app-delegation-detail',
   standalone: true,
-  imports: [...SHARED_IMPORTS, RouterLink, SelectFieldComponent],
+  imports: [RichTextComponent, MarkdownEditorComponent, ...SHARED_IMPORTS, RouterLink, SelectFieldComponent],
   templateUrl: './delegation-detail.html',
   styleUrls: ['../../shared/crud.scss', './delegation-detail.scss'],
 })

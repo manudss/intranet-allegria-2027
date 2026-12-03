@@ -11,14 +11,8 @@
   <h3 class="pf-title">Adresse et position</h3>
   <app-map-position-field [(value)]="position" [search]="search" />
 
-  <label class="pf-label" for="pf-desc">Description</label>
-  <tui-textfield>
-    <textarea tuiTextarea id="pf-desc" name="description" rows="3" [attr.aria-label]="'Description'" [ngModel]="description()" (ngModelChange)="description.set($event)"></textarea>
-  </tui-textfield>
-  <label class="pf-label" for="pf-info">Informations pratiques</label>
-  <tui-textfield>
-    <textarea tuiTextarea id="pf-info" name="practicalInfo" rows="3" [attr.aria-label]="'Informations pratiques'" [ngModel]="practicalInfo()" (ngModelChange)="practicalInfo.set($event)"></textarea>
-  </tui-textfield>
+  <app-markdown-editor label="Description" inputId="pf-desc" [rows]="3" [value]="description()" (valueChange)="description.set($event)" />
+  <app-markdown-editor label="Informations pratiques" inputId="pf-info" [rows]="3" [value]="practicalInfo()" (valueChange)="practicalInfo.set($event)" />
 
   @if (error()) {
     <p class="pf-error" role="alert">{{ error() }}</p>

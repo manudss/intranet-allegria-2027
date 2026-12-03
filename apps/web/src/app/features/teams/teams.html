@@ -189,10 +189,7 @@
       <label for="taille-maximale" tuiLabel>Taille maximale</label
       ><input tuiInput type="number" [formField]="teamForm.maxSize" id="taille-maximale" />
     </tui-textfield>
-    <tui-textfield iconStart="@tui.file-text" class="wide">
-      <label for="notes-2" tuiLabel>Notes</label
-      ><textarea tuiTextarea [formField]="$any(teamForm.notes)" id="notes-2"></textarea>
-    </tui-textfield>
+    <app-markdown-editor class="wide" label="Notes" inputId="notes-md" [rows]="4" [value]="model().notes ?? ''" (valueChange)="setNotes($event)" />
   </form>
   }
   <footer>

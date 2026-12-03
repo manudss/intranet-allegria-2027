@@ -59,10 +59,8 @@
       <span class="file-badge">{{ link.fileType }}</span>
       <div class="card-body">
         <h3>{{ link.title }}</h3>
-        <p class="card-meta">
-          {{ link.category?.label ?? 'Sans catégorie' }} @if (link.description) { · {{
-          link.description }} }
-        </p>
+        <p class="card-meta">{{ link.category?.label ?? 'Sans catégorie' }}</p>
+        @if (link.description) { <app-rich-text [text]="link.description" [clamp]="true" /> }
       </div>
       <span class="ms-chip">Compte Microsoft</span>
       <button tuiButton appearance="flat" (click)="openInSharePoint(link)">

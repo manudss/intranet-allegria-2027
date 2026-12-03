@@ -28,6 +28,8 @@ import {
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { DataTableColumn } from '../../shared/data-table';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 
 const SKILL_LABELS: Record<VolunteerSkillType, string> = {
   [VolunteerSkillType.SECURITY]: 'Sécurité',
@@ -66,7 +68,7 @@ const blankMembership = () => ({
 @Component({
   selector: 'app-volunteers',
   standalone: true,
-  imports: [...SHARED_IMPORTS],
+  imports: [RichTextComponent, MarkdownEditorComponent, ...SHARED_IMPORTS],
   templateUrl: './volunteers.html',
   styles: [
     `
@@ -309,6 +311,9 @@ export class VolunteersPage implements OnInit {
   selectedMembership = signal<VolunteerTeamMembership | null>(null);
   membershipMode = signal<'create' | 'edit' | null>(null);
   model = signal<VolunteerPayload>(blank());
+  setNotes(value: string): void {
+    this.model.update((m) => ({ ...m, notes: value }));
+  }
   membershipModel = signal<VolunteerTeamMembershipPayload>(blankMembership());
 
   volunteerForm = form(this.model, (p) => {

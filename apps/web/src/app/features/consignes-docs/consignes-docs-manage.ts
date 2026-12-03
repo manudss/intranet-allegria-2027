@@ -22,6 +22,7 @@ import { SelectFieldComponent, SelectOption } from '../../shared/select-field.co
 import { TuiCheckbox } from '@taiga-ui/core';
 import { TuiChip } from '@taiga-ui/kit';
 import { DataTableColumn } from '../../shared/data-table';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
 
 const FILE_TYPES: readonly DocumentFileType[] = ['PDF', 'DOCX', 'XLSX', 'PPTX', 'OTHER'];
 
@@ -41,7 +42,7 @@ const blank = (): DocumentLinkPayload => ({
 @Component({
   selector: 'app-consignes-docs-manage',
   standalone: true,
-  imports: [...SHARED_IMPORTS, SelectFieldComponent, TuiCheckbox, TuiChip],
+  imports: [MarkdownEditorComponent, ...SHARED_IMPORTS, SelectFieldComponent, TuiCheckbox, TuiChip],
   templateUrl: './consignes-docs-manage.html',
   styleUrls: ['../../shared/crud.scss', './consignes-docs-manage.scss'],
 })
@@ -136,6 +137,9 @@ export class ConsignesDocsManagePage implements OnInit {
   mode = signal<'detail' | 'create' | 'edit'>('detail');
   selected = signal<DocumentLink | null>(null);
   model = signal<DocumentLinkPayload>(blank());
+  setDescription(value: string): void {
+    this.model.update((m) => ({ ...m, description: value }));
+  }
   docForm = form(this.model, (p) => {
     required(p.title);
     required(p.url);

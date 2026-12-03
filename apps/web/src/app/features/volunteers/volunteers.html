@@ -69,7 +69,7 @@
             <dt>Responsable de groupe</dt>
             <dd>{{ selected()?.isGroupLeader ? 'Oui' : 'Non' }}</dd>
             <dt>Notes</dt>
-            <dd>{{ selected()?.notes || '—' }}</dd>
+            <dd>@if (selected()?.notes) { <app-rich-text [text]="selected()?.notes ?? ''" /> } @else { — }</dd>
           </dl>
 
           <!-- Section Compétences -->
@@ -377,14 +377,7 @@
               <input type="checkbox" [formField]="volunteerForm.isGroupLeader" /> Responsable de
               groupe
             </label>
-            <tui-textfield iconStart="@tui.file-text" class="wide">
-              <label for="notes-2" tuiLabel>Notes</label
-              ><textarea
-                tuiTextarea
-                [formField]="$any(volunteerForm.notes)"
-                id="notes-2"
-              ></textarea>
-            </tui-textfield>
+            <app-markdown-editor class="wide" label="Notes" inputId="notes-md" [rows]="4" [value]="model().notes ?? ''" (valueChange)="setNotes($event)" />
           </form>
         }
         <footer>

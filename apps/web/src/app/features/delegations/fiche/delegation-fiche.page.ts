@@ -10,6 +10,7 @@ import {
   PersonLite,
   Repartition,
 } from '../delegations-api.service';
+import { RichTextComponent } from '../../../shared/rich-text/rich-text.component';
 
 type FicheView = 'ensemble' | 'personnes' | 'sous-delegations' | 'exceptions' | 'notes';
 type PersonFilter = 'TOUT' | 'JEUNE' | 'ANIMATEUR' | 'BENEVOLE';
@@ -24,7 +25,7 @@ type PersonFilter = 'TOUT' | 'JEUNE' | 'ANIMATEUR' | 'BENEVOLE';
 @Component({
   selector: 'app-delegation-fiche-page',
   standalone: true,
-  imports: [...SHARED_IMPORTS, RouterLink],
+  imports: [RichTextComponent, ...SHARED_IMPORTS, RouterLink],
   templateUrl: './delegation-fiche.page.html',
   styleUrls: ['../../../shared/crud.scss', './delegation-fiche.page.scss'],
 })

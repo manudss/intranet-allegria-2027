@@ -178,7 +178,7 @@
         } @else {
         <p class="muted">{{ t.occupancy }} personnes · sans jauge</p>
         } @if (t.practicalInfo) {
-        <p class="muted">Infos pratiques parents : {{ t.practicalInfo }}</p>
+        <div class="muted">Infos pratiques parents : <app-rich-text [text]="t.practicalInfo ?? ''" /></div>
         }
       </article>
       } @if (!(rep?.transports?.length)) {

@@ -26,6 +26,8 @@ import {
   stopsSummary,
   targetKey,
 } from './transports-board.logic';
+import { MarkdownEditorComponent } from '../shared/rich-text/markdown-editor.component';
+import { RichTextComponent } from '../shared/rich-text/rich-text.component';
 
 /** Jours de circulation proposés : les 4 jours du rassemblement (config partagée). */
 function gatheringDays(): { value: string; label: string }[] {
@@ -49,7 +51,7 @@ function gatheringDays(): { value: string; label: string }[] {
 @Component({
   selector: 'app-transports',
   standalone: true,
-  imports: [...SHARED_IMPORTS, RouterLink, SelectFieldComponent, PersonPickerComponent],
+  imports: [RichTextComponent, MarkdownEditorComponent, ...SHARED_IMPORTS, RouterLink, SelectFieldComponent, PersonPickerComponent],
   templateUrl: './transports.html',
   styleUrls: ['../shared/crud.scss', './transports.scss'],
 })

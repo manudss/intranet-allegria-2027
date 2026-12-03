@@ -34,7 +34,7 @@
     <dt>Type</dt>
     <dd>{{ selected()?.type?.label || '—' }}</dd>
     <dt>Description</dt>
-    <dd>{{ selected()?.description || '—' }}</dd>
+    <dd>@if (selected()?.description) { <app-rich-text [text]="selected()?.description ?? ''" /> } @else { — }</dd>
     <dt>Statut</dt>
     <dd>{{ selected()?.isActive ? 'Active' : 'Inactive' }}</dd>
     <dt>Créée le</dt>
@@ -61,10 +61,7 @@
       (valueChange)="$event !== null && setType($event)"
     />
     <label class="check"> <input type="checkbox" [formField]="teamForm.isActive" /> Active </label>
-    <tui-textfield iconStart="@tui.file-text" class="wide">
-      <label for="description-2" tuiLabel>Description</label
-      ><textarea tuiTextarea [formField]="$any(teamForm.description)" id="description-2"></textarea>
-    </tui-textfield>
+    <app-markdown-editor class="wide" label="Description" inputId="description-md" [rows]="4" [value]="model().description ?? ''" (valueChange)="setDescription($event)" />
   </form>
   }
   <footer>

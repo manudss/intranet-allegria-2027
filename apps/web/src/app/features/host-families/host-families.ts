@@ -7,6 +7,8 @@ import { HostFamiliesApiService } from '../../services/api.services';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { HostingPlacementApiService } from '../hosting-placement/hosting-placement.api';
 import { DataTableColumn } from '../../shared/data-table';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 
 const STATUS_LABELS: Record<HostFamilyStatus, string> = {
   DRAFT: 'Brouillon',
@@ -42,7 +44,7 @@ const blank = (): HostFamilyPayload => ({
 @Component({
   selector: 'app-host-families',
   standalone: true,
-  imports: [...SHARED_IMPORTS],
+  imports: [RichTextComponent, MarkdownEditorComponent, ...SHARED_IMPORTS],
   templateUrl: './host-families.html',
   styleUrl: '../../shared/crud.scss',
 })
@@ -211,6 +213,9 @@ export class HostFamiliesPage implements OnInit {
   mode = signal<'detail' | 'create' | 'edit'>('detail');
   selected = signal<HostFamily | null>(null);
   model = signal<HostFamilyPayload>(blank());
+  setNotes(value: string): void {
+    this.model.update((m) => ({ ...m, notes: value }));
+  }
   familyForm = form(this.model, (p) => {
     required(p.familyName);
     required(p.address);

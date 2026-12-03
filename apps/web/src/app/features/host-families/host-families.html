@@ -36,7 +36,7 @@
             <dt>Paroisse</dt>
             <dd>{{ selected()?.parish || '—' }}</dd>
             <dt>Notes</dt>
-            <dd>{{ selected()?.notes || '—' }}</dd>
+            <dd>@if (selected()?.notes) { <app-rich-text [text]="selected()?.notes ?? ''" /> } @else { — }</dd>
           </dl>
         } @else {
           <form class="drawer-form">
@@ -92,10 +92,7 @@
               <label for="paroisse-2" tuiLabel>Paroisse</label
               ><input tuiInput [formField]="familyForm.parish" id="paroisse-2" />
             </tui-textfield>
-            <tui-textfield iconStart="@tui.file-text" class="wide">
-              <label for="notes-2" tuiLabel>Notes</label
-              ><textarea tuiTextarea [formField]="$any(familyForm.notes)" id="notes-2"></textarea>
-            </tui-textfield>
+            <app-markdown-editor class="wide" label="Notes" inputId="notes-md" [rows]="4" [value]="model().notes ?? ''" (valueChange)="setNotes($event)" />
           </form>
         }
         <footer>

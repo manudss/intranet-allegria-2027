@@ -7,6 +7,8 @@ import { GroupsApiService } from '../../services/api.services';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { DataTableColumn } from '../../shared/data-table';
+import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
+import { RichTextComponent } from '../../shared/rich-text/rich-text.component';
 
 function formatDateTime(datetimeStr: string | null): string {
   if (!datetimeStr) return '—';
@@ -29,7 +31,7 @@ const emptyGroup = (): GroupPayload => ({
 @Component({
   selector: 'app-groups',
   standalone: true,
-  imports: [...SHARED_IMPORTS],
+  imports: [RichTextComponent, MarkdownEditorComponent, ...SHARED_IMPORTS],
   templateUrl: './groups.html',
   styleUrl: '../../shared/crud.scss',
 })
@@ -95,6 +97,9 @@ export class GroupsPage implements OnInit {
   readonly participants = signal<Participant[]>([]);
   readonly teams = signal<Team[]>([]);
   readonly model = signal<GroupPayload>(emptyGroup());
+  setNotes(value: string): void {
+    this.model.update((m) => ({ ...m, notes: value }));
+  }
   readonly groupForm = form(this.model, (p) => required(p.name));
   readonly filtered = computed(() => {
     const q = this.query().toLowerCase();

@@ -99,7 +99,7 @@
           @for (status of missionStatuses; track status) {
             <app-filter-chip
               [selected]="!disabledStatuses().has(status)"
-              [colorKey]="status"
+              [color]="missionStatusColor(status)"
               (toggled)="toggleStatusFilter(status)"
             >
               {{ missionStatusLabel(status) }}
@@ -114,7 +114,7 @@
             @for (branch of branchFilters(); track branch.id) {
               <app-filter-chip
                 [selected]="!disabledBranchIds().has(branch.id)"
-                [colorKey]="branch.id"
+                [color]="teamTypeColor(branch.id).base"
                 (toggled)="toggleBranchFilter(branch.id)"
               >
                 {{ branch.label }}

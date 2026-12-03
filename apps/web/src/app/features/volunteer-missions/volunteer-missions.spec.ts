@@ -390,7 +390,7 @@ describe('VolunteerMissionsPage (filtres partagés : statut, commission et lieu)
     expect(page.planningShifts().map((s) => s.id)).toEqual([11, 12]);
   });
 
-  it('les puces statut et commission (app-filter-chip) exposent état et couleur automatique', async () => {
+  it('les puces statut et commission (app-filter-chip) exposent état et couleur de la source partagée', async () => {
     const fixture = await makePage([teamAccueil, teamBar]);
     const page = fixture.componentInstance;
     fixture.detectChanges();
@@ -403,7 +403,10 @@ describe('VolunteerMissionsPage (filtres partagés : statut, commission et lieu)
     expect(statusChips.length).toBe(page.missionStatuses.length);
     const first = statusChips[0];
     expect(first.getAttribute('aria-pressed')).toBe('true');
-    expect(first.style.getPropertyValue('--chip-color')).toContain('hsl(');
+    // statuts : couleur de la source unique (ton sémantique), pas une teinte automatique
+    expect(first.style.getPropertyValue('--chip-color')).toBe(
+      'var(--tui-text-secondary, #6b5f70)',
+    );
 
     page.toggleStatusFilter(page.missionStatuses[0]);
     fixture.detectChanges();

@@ -43,7 +43,7 @@ import { MissionTeamSelectorComponent } from './team-selector.component';
 import { PlanningMode, ShiftsPlanningComponent } from './shifts-planning.component';
 import { ShiftsKanbanComponent } from './shifts-kanban.component';
 import { textMatchesSearch,  daysBetween } from './shifts-planning.utils';
-import { teamColor } from './team-colors';
+import { teamColor, teamTypeColor } from './team-colors';
 import { ShiftFormDialogComponent } from './shift-form-dialog.component';
 
 const MISSION_STATUSES = Object.values(VolunteerMissionStatus);
@@ -59,7 +59,9 @@ const MISSION_STATUS_LABELS: Record<VolunteerMissionStatus, string> = {
   [VolunteerMissionStatus.NOT_DONE]: 'Non réalisée',
 };
 
-const MISSION_STATUS_APPEARANCE: Record<VolunteerMissionStatus, string> = {
+/** Ton sémantique de chaque statut de mission : source unique partagée par
+ * les badges (fiches, kanban), les chips de filtres et le planning. */
+export const MISSION_STATUS_TONE: Record<VolunteerMissionStatus, string> = {
   [VolunteerMissionStatus.DRAFT]: 'neutral',
   [VolunteerMissionStatus.TODO]: 'warning',
   [VolunteerMissionStatus.IN_PROGRESS]: 'primary',
@@ -67,6 +69,23 @@ const MISSION_STATUS_APPEARANCE: Record<VolunteerMissionStatus, string> = {
   [VolunteerMissionStatus.CANCELLED]: 'danger',
   [VolunteerMissionStatus.NOT_DONE]: 'danger',
 };
+
+const MISSION_STATUS_APPEARANCE: Record<VolunteerMissionStatus, string> = MISSION_STATUS_TONE;
+
+/** Couleur réelle associée à chaque ton, tirée des variables de thème :
+ * identique aux badges Taiga, en clair comme en sombre. */
+const STATUS_TONE_COLOR: Record<string, string> = {
+  neutral: 'var(--tui-text-secondary, #6b5f70)',
+  warning: 'var(--tui-status-warning, #b97a00)',
+  primary: 'var(--tui-background-accent-1, #d4294f)',
+  success: 'var(--tui-status-positive, #1f8a4c)',
+  danger: 'var(--tui-status-negative, #c22843)',
+};
+
+/** Couleur d'un statut de mission, cohérente avec son badge partout dans la page. */
+export function missionStatusColor(status: VolunteerMissionStatus): string {
+  return STATUS_TONE_COLOR[MISSION_STATUS_TONE[status]];
+}
 
 /** Groupe de statut d'un créneau, aligné sur les statuts de mission : un créneau
  * « assigné » (complet) reste « à faire » tant qu'il n'a pas commencé. */
@@ -763,16 +782,18 @@ export class VolunteerMissionsPage implements OnInit {
     );
   }
 
-  /** Couleur de liseré de la carte créneau, inspirée des cartes de la planification. */
+  /** Couleur de liseré de la carte créneau : même source que les badges et
+   * les chips de statut (cohérence imposée en revue). */
   shiftAccent(status: VolunteerShiftStatus): string {
-    return {
-      [VolunteerShiftStatus.TODO]: 'var(--tui-border-focus)',
-      [VolunteerShiftStatus.ASSIGNED]: 'var(--tui-status-info)',
-      [VolunteerShiftStatus.IN_PROGRESS]: 'var(--tui-status-warning)',
-      [VolunteerShiftStatus.DONE]: 'var(--tui-status-positive)',
-      [VolunteerShiftStatus.CANCELLED]: 'var(--tui-status-negative)',
-      [VolunteerShiftStatus.NOT_DONE]: 'var(--tui-status-negative)',
-    }[status];
+    return missionStatusColor(shiftStatusGroup(status));
+  }
+
+  missionStatusColor(status: VolunteerMissionStatus): string {
+    return missionStatusColor(status);
+  }
+
+  teamTypeColor(typeId: number | null | undefined) {
+    return teamTypeColor(typeId);
   }
 
   volunteerInitials(volunteer: Volunteer): string {

@@ -1,4 +1,4 @@
-import { AutoColor, autoColorFromIndex, NEUTRAL_COLOR } from '../../shared/auto-color';
+import { AutoColor, autoColor, autoColorFromIndex, NEUTRAL_COLOR } from '../../shared/auto-color';
 
 /**
  * Couleurs stables et automatiques par équipe bénévole.
@@ -13,6 +13,18 @@ export function teamColor(teamId: number | null | undefined): TeamColor {
     return NEUTRAL_COLOR;
   }
   return autoColorFromIndex(teamId);
+}
+
+/**
+ * Couleur stable par commission (type d'équipe), partagée entre les filtres,
+ * la liste, le planning, le kanban, le sélecteur d'équipes et les fiches.
+ * Clé préfixée pour ne pas entrer en collision avec l'id d'équipe du même nombre.
+ */
+export function teamTypeColor(typeId: number | null | undefined): TeamColor {
+  if (typeId === null || typeId === undefined) {
+    return NEUTRAL_COLOR;
+  }
+  return autoColor(`type:${typeId}`);
 }
 
 export function teamColorCssVars(teamId: number | null | undefined): Record<string, string> {

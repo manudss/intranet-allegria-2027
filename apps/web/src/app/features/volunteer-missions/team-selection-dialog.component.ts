@@ -2,7 +2,7 @@ import { Component, computed, signal } from '@angular/core';
 import { type TuiDialogContext } from '@taiga-ui/core';
 import { injectContext } from '@taiga-ui/polymorpheus';
 import { VolunteerTeam } from '../../models/models';
-import { teamColor } from './team-colors';
+import { teamColor, teamTypeColor } from './team-colors';
 
 export interface TeamSelectionDialogData {
   readonly teams: readonly VolunteerTeam[];
@@ -39,18 +39,36 @@ export interface TeamSelectionDialogData {
         <span class="count">{{ working().size }}/{{ data.teams.length }}</span>
       </div>
       <ul class="list">
-        @for (team of filteredTeams(); track team.id) {
-          <li>
-            <label class="row">
+        @for (group of filteredGroups(); track group.key) {
+          <li class="group">
+            <label class="row group-head">
               <input
                 type="checkbox"
-                [checked]="working().has(team.id)"
-                (change)="toggle(team.id)"
+                [checked]="groupCheckedCount(group.teams) === group.teams.length"
+                [indeterminate]="groupCheckedCount(group.teams) > 0 && groupCheckedCount(group.teams) < group.teams.length"
+                (change)="toggleGroup(group.teams)"
+                [attr.aria-label]="'Cocher toute la commission ' + group.label"
               />
-              <span class="dot" [style.background]="colorOf(team.id).base" aria-hidden="true"></span>
-              <span class="name">{{ team.name }}</span>
-              <span class="code">{{ team.code }}</span>
+              <span class="dot" [style.background]="typeColorOf(group.typeId).base" aria-hidden="true"></span>
+              <span class="group-name">{{ group.label }}</span>
+              <span class="group-count">{{ groupCheckedCount(group.teams) }}/{{ group.teams.length }}</span>
             </label>
+            <ul class="group-teams">
+              @for (team of group.teams; track team.id) {
+                <li>
+                  <label class="row">
+                    <input
+                      type="checkbox"
+                      [checked]="working().has(team.id)"
+                      (change)="toggle(team.id)"
+                    />
+                    <span class="dot" [style.background]="colorOf(team.id).base" aria-hidden="true"></span>
+                    <span class="name">{{ team.name }}</span>
+                    <span class="code">{{ team.code }}</span>
+                  </label>
+                </li>
+              }
+            </ul>
           </li>
         } @empty {
           <li class="empty">Aucune équipe ne correspond à la recherche.</li>
@@ -98,8 +116,26 @@ export interface TeamSelectionDialogData {
       /* la piste implicite auto prendrait la largeur du contenu le plus large :
          minmax(0, 1fr) contraint les lignes à la largeur de la modale */
       grid-template-columns: minmax(0, 1fr);
+      gap: 0.35rem;
+    }
+    .group { min-inline-size: 0; }
+    .group-teams {
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 0.25rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 0.15rem;
     }
+    .group-head { font-weight: 700; }
+    .group-name {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.85rem;
+    }
+    .group-count { margin-left: auto; flex: none; font-size: 0.75rem; font-weight: 600; color: var(--tui-text-tertiary, rgba(0,0,0,0.45)); }
     .row {
       display: flex;
       align-items: center;
@@ -140,6 +176,7 @@ export class TeamSelectionDialogComponent {
   readonly query = signal('');
   readonly working = signal<Set<number>>(new Set());
   readonly colorOf = teamColor;
+  readonly typeColorOf = teamTypeColor;
 
   constructor() {
     const selected = this.data.selected;
@@ -163,6 +200,47 @@ export class TeamSelectionDialogComponent {
         team.name.toLowerCase().includes(q) || (team.code ?? '').toLowerCase().includes(q),
     );
   });
+
+  /** Équipes groupées par commission (type), triées comme sur la page. */
+  readonly filteredGroups = computed(() => {
+    const groups = new Map<string, { key: string; label: string; sort: number; typeId: number | null; teams: VolunteerTeam[] }>();
+    for (const team of this.filteredTeams()) {
+      const key = team.type ? String(team.type.id) : 'sans-commission';
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          label: team.type?.label ?? 'Sans commission',
+          sort: team.type?.sortOrder ?? Number.MAX_SAFE_INTEGER,
+          typeId: team.type?.id ?? null,
+          teams: [],
+        };
+        groups.set(key, group);
+      }
+      group.teams.push(team);
+    }
+    return [...groups.values()].sort(
+      (a, b) => a.sort - b.sort || a.label.localeCompare(b.label, 'fr'),
+    );
+  });
+
+  groupCheckedCount(teams: readonly VolunteerTeam[]): number {
+    const selected = this.working();
+    return teams.reduce((count, team) => count + (selected.has(team.id) ? 1 : 0), 0);
+  }
+
+  /** Coche la commission entière, ou la décoche si elle l'est déjà. */
+  toggleGroup(teams: readonly VolunteerTeam[]): void {
+    const allChecked = this.groupCheckedCount(teams) === teams.length;
+    this.working.update((set) => {
+      const next = new Set(set);
+      for (const team of teams) {
+        if (allChecked) next.delete(team.id);
+        else next.add(team.id);
+      }
+      return next;
+    });
+  }
 
   toggle(teamId: number): void {
     this.working.update((set) => {

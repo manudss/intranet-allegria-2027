@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { teamColor, teamColorCssVars } from './team-colors';
+import { teamColor, teamColorCssVars, teamTypeColor } from './team-colors';
 
 describe('teamColor', () => {
   it('retourne toujours la même couleur pour une même équipe', () => {
@@ -16,6 +16,12 @@ describe('teamColor', () => {
   it('retourne une couleur neutre sans équipe (mission transversale)', () => {
     expect(teamColor(null).base).toBe('hsl(0, 0%, 55%)');
     expect(teamColor(undefined).base).toBe(teamColor(null).base);
+  });
+
+  it('une commission a une couleur stable, distincte de l\'équipe du même id', () => {
+    expect(teamTypeColor(7)).toEqual(teamTypeColor(7));
+    expect(teamTypeColor(7).base).not.toBe(teamColor(7).base);
+    expect(teamTypeColor(null).base).toBe(teamColor(null).base);
   });
 
   it('expose des variables CSS prêtes à appliquer', () => {

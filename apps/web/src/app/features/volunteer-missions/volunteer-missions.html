@@ -6,23 +6,46 @@
     <button actions tuiButton (click)="openCreateMission()">Nouvelle mission</button>
   }
 
+  <app-mission-team-selector
+    beforeTitle
+    [teams]="teams()"
+    [myTeamIds]="myTeamIds()"
+    [selectedTeamIds]="selectedTeamIds() ?? null"
+    (selectionChange)="setSelectedTeams($event)"
+  />
+
+  <div class="view-switch" role="tablist" aria-label="Vue des missions">
+    <button
+      type="button"
+      role="tab"
+      [class.active]="view() === 'liste'"
+      [attr.aria-selected]="view() === 'liste'"
+      (click)="setView('liste')"
+    >
+      Liste
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="view() === 'planning'"
+      [attr.aria-selected]="view() === 'planning'"
+      (click)="setView('planning')"
+    >
+      Planning
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="view() === 'kanban'"
+      [attr.aria-selected]="view() === 'kanban'"
+      (click)="setView('kanban')"
+    >
+      Kanban
+    </button>
+  </div>
+
+  @if (view() === 'liste') {
   <div class="filters">
-
-      <tui-textfield iconStart="@tui.users" tuiTextfieldSize="m" tuiChevron [stringify]="stringifyTeamFilter">
-        <label tuiLabel for="equipe">
-          Équipe
-        </label>
-        <input
-          placeholder="Toutes"
-          tuiSelect
-          [ngModel]="filters().volunteerTeamId"
-          (ngModelChange)="setTeamFilter($event ?? '')"
-          id="equipe"
-        />
-
-        <tui-data-list-wrapper *tuiDropdown [items]="teamFilterItems()"/>
-      </tui-textfield>
-
 
       <tui-textfield iconStart="@tui.map-pin" tuiTextfieldSize="m">
         <label tuiLabel for="lieu">
@@ -71,10 +94,37 @@
     <app-loading-skeleton />
   } @else {
     <app-data-table
-      [rows]="missions()"
+      [rows]="visibleMissions()"
       [columns]="columns"
       (rowSelected)="openMission($event)"
     />
+  }
+  } @else if (view() === 'planning') {
+    @if (allShiftsLoading()) {
+      <app-loading-skeleton />
+    } @else {
+      <app-shifts-planning
+        [shifts]="allShifts()"
+        [teams]="teams()"
+        [selectedTeamIds]="selectedTeamIds() ?? null"
+        [days]="eventDays()"
+        [mode]="planningMode()"
+        [day]="planningDay()"
+        (modeChange)="setPlanningMode($event)"
+        (dayChange)="setPlanningDay($event)"
+        (shiftSelected)="onShiftSelected($event)"
+      />
+    }
+  } @else {
+    @if (allShiftsLoading()) {
+      <app-loading-skeleton />
+    } @else {
+      <app-shifts-kanban
+        [shifts]="kanbanShifts()"
+        (shiftSelected)="onShiftSelected($event)"
+        (statusChange)="onKanbanStatusChange($event)"
+      />
+    }
   }
 </app-page-layout>
 
@@ -95,7 +145,14 @@
     @if (drawerMode() === 'detail') {
       <div class="chips">
         <span size="m" tuiBadge [appearance]="statusAppearance(selectedMission()?.status || VolunteerMissionStatus.DRAFT)">{{ missionStatusLabel(selectedMission()?.status || VolunteerMissionStatus.DRAFT) }}</span>
-        <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</span>
+        <span
+          size="m"
+          tuiBadge
+          appearance="custom"
+          class="team-badge"
+          [style.background]="missionTeamColor().soft"
+          [style.color]="missionTeamColor().onSoft"
+        ><span class="team-dot" [style.background]="missionTeamColor().base" aria-hidden="true"></span>{{ selectedMission()?.volunteerTeam?.name || 'Mission transversale' }}</span>
         @if (selectedMission()?.isOptional) { <span size="m" tuiBadge appearance="neutral">Optionnelle</span> }
         @if (selectedMission()?.location) { <span size="m" tuiBadge appearance="neutral">{{ selectedMission()?.location }}</span> }
       </div>

@@ -233,3 +233,51 @@
     border-top-left-radius: 0;
   }
 }
+
+/* ─── Bascule Liste / Planning / Kanban ─────────────────────────────────── */
+.view-switch {
+  display: inline-flex;
+  border: 1px solid var(--tui-border-normal, rgba(0, 0, 0, 0.12));
+  border-radius: 999px;
+  overflow: hidden;
+  background: #fff;
+  justify-self: start;
+
+  button {
+    border: 0;
+    background: #fff;
+    padding: 0.4rem 1.1rem;
+    font-size: 0.9rem;
+    cursor: pointer;
+    color: inherit;
+
+    &.active {
+      background: var(--tui-background-accent-1, #d4294f);
+      color: #fff;
+    }
+  }
+}
+
+/* Puce d'équipe colorée dans la fiche mission */
+.team-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+
+  .team-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+  }
+}
+
+@media (max-width: 640px) {
+  .view-switch {
+    width: 100%;
+
+    button {
+      flex: 1;
+      text-align: center;
+    }
+  }
+}

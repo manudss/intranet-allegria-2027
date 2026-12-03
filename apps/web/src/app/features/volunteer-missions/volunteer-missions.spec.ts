@@ -12,6 +12,7 @@ import {
   VolunteerTeam,
 } from '../../models/models';
 import {
+  MySpaceApiService,
   VolunteerMissionsApiService,
   VolunteerShiftAssignmentsApiService,
   VolunteerTeamsApiService,
@@ -72,6 +73,7 @@ describe('VolunteerMissionsPage', () => {
           useValue: {
             listFiltered: vi.fn(() => of([mission])),
             listShifts: vi.fn(() => of([shift])),
+            listAllShifts: vi.fn(() => of([])),
             create: vi.fn(),
             update: vi.fn(),
             delete: vi.fn(),
@@ -94,7 +96,8 @@ describe('VolunteerMissionsPage', () => {
           },
         },
         { provide: VolunteerTeamsApiService, useValue: { list: vi.fn(() => of([team])) } },
-        { provide: AuthService, useValue: { hasAnyRole: () => true } },
+        { provide: MySpaceApiService, useValue: { listMyTeamMemberships: vi.fn(() => of([])) } },
+        { provide: AuthService, useValue: { hasAnyRole: () => true, currentUser: () => null } },
       ],
     }).compileComponents();
 
@@ -108,5 +111,68 @@ describe('VolunteerMissionsPage', () => {
     expect(
       fixture.componentInstance.assignmentStatusLabel(VolunteerShiftAssignmentStatus.CONFIRMED),
     ).toBe('Confirmée');
+  });
+});
+
+describe('VolunteerMissionsPage (sélection d équipes et vues)', () => {
+  async function makePageWithMemberships(memberships: { volunteerTeamId: number }[], storedTeams: string | null) {
+    localStorage.clear();
+    if (storedTeams !== null) localStorage.setItem('missions:teams:anon', storedTeams);
+    await TestBed.configureTestingModule({
+      imports: [VolunteerMissionsPage],
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        {
+          provide: VolunteerMissionsApiService,
+          useValue: {
+            listFiltered: vi.fn(() => of([mission])),
+            listShifts: vi.fn(() => of([shift])),
+            listAllShifts: vi.fn(() => of([])),
+          },
+        },
+        { provide: VolunteerShiftAssignmentsApiService, useValue: {} },
+        { provide: VolunteerTeamsApiService, useValue: { list: vi.fn(() => of([team])) } },
+        {
+          provide: MySpaceApiService,
+          useValue: { listMyTeamMemberships: vi.fn(() => of(memberships)) },
+        },
+        { provide: AuthService, useValue: { hasAnyRole: () => true, currentUser: () => null } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(VolunteerMissionsPage);
+    fixture.componentInstance.ngOnInit();
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  it('par défaut : « Mes équipes » quand la personne est rattachée', async () => {
+    const withMine = await makePageWithMemberships([{ volunteerTeamId: 1 }], null);
+    expect(withMine.componentInstance.selectedTeamIds()).toEqual([1]);
+  });
+
+  it('par défaut : toutes les équipes quand la personne n\'est rattachée à aucune', async () => {
+    const withoutMine = await makePageWithMemberships([], null);
+    expect(withoutMine.componentInstance.selectedTeamIds()).toBeNull();
+  });
+
+  it('la sélection persistée (localStorage, par personne) est restaurée et filtre la liste', async () => {
+    const fixture = await makePageWithMemberships([], '1');
+    const page = fixture.componentInstance;
+    expect(page.selectedTeamIds()).toEqual([1]);
+
+    const transversal = { ...mission, id: 2, volunteerTeamId: null, volunteerTeam: null };
+    const autre = { ...mission, id: 3, volunteerTeamId: 9, volunteerTeam: null };
+    page.missions.set([mission, transversal, autre]);
+    // Équipe 1 + transversales visibles ; l'équipe 9 est masquée.
+    expect(page.visibleMissions().map((m) => m.id)).toEqual([1, 2]);
+  });
+
+  it('changer la sélection la persiste ; « toutes » est mémorisé comme tel', async () => {
+    const fixture = await makePageWithMemberships([], null);
+    const page = fixture.componentInstance;
+    page.setSelectedTeams([1]);
+    expect(localStorage.getItem('missions:teams:anon')).toBe('1');
+    page.setSelectedTeams(null);
+    expect(localStorage.getItem('missions:teams:anon')).toBe('all');
   });
 });

@@ -16,6 +16,7 @@ import {
   VolunteerTeam,
 } from '../../models/models';
 import {
+  MySpaceApiService,
   VolunteerMissionsApiService,
   VolunteerShiftAssignmentsApiService,
   VolunteerTeamsApiService,
@@ -107,8 +108,9 @@ async function makePage() {
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
       {
         provide: VolunteerMissionsApiService,
-        useValue: { listFiltered: () => of([mission]), listShifts: () => of([]) },
+        useValue: { listFiltered: () => of([mission]), listShifts: () => of([]), listAllShifts: () => of([]) },
       },
+      { provide: MySpaceApiService, useValue: { listMyTeamMemberships: () => of([]) } },
       { provide: VolunteerShiftAssignmentsApiService, useValue: {} },
       { provide: VolunteerTeamsApiService, useValue: { list: () => of([team]) } },
       { provide: AuthService, useValue: { hasAnyRole: () => true } },
@@ -186,8 +188,9 @@ describe('VolunteerMissionsPage (ergonomie)', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
         {
           provide: VolunteerMissionsApiService,
-          useValue: { listFiltered: () => of([mission]), listShifts: () => of([]), changeStatus },
+          useValue: { listFiltered: () => of([mission]), listShifts: () => of([]), listAllShifts: () => of([]), changeStatus },
         },
+        { provide: MySpaceApiService, useValue: { listMyTeamMemberships: () => of([]) } },
         { provide: VolunteerShiftAssignmentsApiService, useValue: {} },
         { provide: VolunteerTeamsApiService, useValue: { list: () => of([team]) } },
         { provide: AuthService, useValue: { hasAnyRole: () => true } },

@@ -6,7 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { form, required, submit } from '@angular/forms/signals';
-import { finalize, type Observable } from 'rxjs';
+import { catchError, finalize, of, type Observable } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import {
   VolunteerMission,
@@ -23,6 +23,7 @@ import {
   VolunteerTeam,
 } from '../../models/models';
 import {
+  MySpaceApiService,
   VolunteerMissionsApiService,
   VolunteerShiftAssignmentsApiService,
   VolunteerTeamsApiService,
@@ -35,6 +36,11 @@ import { TuiAutoColorPipe, TuiAvatar, TuiAvatarStack, TuiDataListWrapper, TuiSel
 import { TuiDataList, TuiDialogService, TuiDropdown } from "@taiga-ui/core";
 import { PolymorpheusComponent } from '@taiga-ui/polymorpheus';
 import { AssignVolunteersDialogComponent } from './assign-volunteers-dialog.component';
+import { MissionTeamSelectorComponent } from './team-selector.component';
+import { PlanningMode, ShiftsPlanningComponent } from './shifts-planning.component';
+import { ShiftsKanbanComponent } from './shifts-kanban.component';
+import { daysBetween } from './shifts-planning.utils';
+import { teamColor } from './team-colors';
 import { ShiftFormDialogComponent } from './shift-form-dialog.component';
 import { FormsModule } from "@angular/forms";
 
@@ -84,10 +90,12 @@ const missionDraft = (): VolunteerMissionPayload => ({
   isOptional: false,
 });
 
+type MissionsView = 'liste' | 'planning' | 'kanban';
+
 @Component({
   selector: 'app-volunteer-missions',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe],
+  imports: [...SHARED_IMPORTS, PlaceSelectComponent, PlaceCardComponent, EventDateSelectorComponent, TuiDataListWrapper, TuiSelect, FormsModule, TuiDropdown, TuiDataList, TuiAvatar, TuiAvatarStack, TuiAutoColorPipe, MissionTeamSelectorComponent, ShiftsPlanningComponent, ShiftsKanbanComponent],
   templateUrl: './volunteer-missions.html',
   styleUrls: ['../../shared/crud.scss', './volunteer-missions.scss'],
 })
@@ -103,6 +111,7 @@ export class VolunteerMissionsPage implements OnInit {
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly assignmentsApi = inject(VolunteerShiftAssignmentsApiService);
   private readonly teamsApi = inject(VolunteerTeamsApiService);
+  private readonly mySpaceApi = inject(MySpaceApiService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialogs = inject(TuiDialogService);
@@ -120,7 +129,11 @@ export class VolunteerMissionsPage implements OnInit {
       label: 'Équipe',
       type: 'list',
       value: (mission) => mission.volunteerTeam?.code || 'TRANSVERSAL',
-      presentation: { type: 'chip', autoColor: true, icon: () => '@tui.users' },
+      presentation: {
+        type: 'chip',
+        icon: () => '@tui.users',
+        color: (mission) => teamColor(mission.volunteerTeamId).soft,
+      },
     },
     {
       key: 'status',
@@ -204,16 +217,65 @@ export class VolunteerMissionsPage implements OnInit {
   missionModel = signal<VolunteerMissionPayload>(missionDraft());
   showCancelledAssignments = signal<Record<number, boolean>>({});
   filters = signal<{
-    volunteerTeamId: number | null;
     location: string;
     date: string;
     status: VolunteerMissionStatus | '';
   }>({
-    volunteerTeamId: null,
     location: '',
     date: '',
     status: '',
   });
+
+  // ─── Vues Liste / Planning / Kanban et sélection d'équipes ────────────────
+  readonly view = signal<MissionsView>(this.restore('view', 'liste') as MissionsView);
+  /** undefined = pas encore initialisé (attente équipes/appartenances), null = toutes. */
+  readonly selectedTeamIds = signal<readonly number[] | null | undefined>(undefined);
+  readonly myTeamIds = signal<number[]>([]);
+  private readonly teamsReady = signal(false);
+  private readonly membershipsReady = signal(false);
+  readonly allShifts = signal<VolunteerShift[]>([]);
+  readonly allShiftsLoading = signal(false);
+  readonly planningMode = signal<PlanningMode>(this.restore('planningMode', 'multi') as PlanningMode);
+  readonly planningDay = signal<string>(ALLEGRIA_2027_EVENT_DATES.startDate);
+
+  /** Fenêtre du festival, préparation et rangement compris. */
+  readonly eventWindow = computed(() => {
+    const config = ALLEGRIA_2027_EVENT_DATES;
+    const start = new Date(`${config.startDate}T12:00:00Z`);
+    start.setUTCDate(start.getUTCDate() - config.preparationDaysBefore);
+    const end = new Date(`${config.endDate}T12:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + config.cleanupDaysAfter);
+    return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
+  });
+
+  readonly eventDays = computed(() =>
+    daysBetween(this.eventWindow().from, this.eventWindow().to),
+  );
+
+  /** Missions de la liste : filtrées sur les équipes choisies, transversales toujours visibles. */
+  readonly visibleMissions = computed(() => {
+    const selected = this.selectedTeamIds();
+    const list = this.missions();
+    if (!selected) return list;
+    return list.filter(
+      (mission) => mission.volunteerTeamId === null || selected.includes(mission.volunteerTeamId),
+    );
+  });
+
+  /** Créneaux du kanban : équipes choisies + transversaux. */
+  readonly kanbanShifts = computed(() => {
+    const selected = this.selectedTeamIds();
+    const list = this.allShifts();
+    if (!selected) return list;
+    return list.filter((shift) => {
+      const teamId = shift.mission?.volunteerTeamId ?? null;
+      return teamId === null || selected.includes(teamId);
+    });
+  });
+
+  readonly missionTeamColor = computed(() =>
+    teamColor(this.selectedMission()?.volunteerTeamId ?? null),
+  );
 
   missionForm = form(this.missionModel, (path) => {
     required(path.title);
@@ -247,7 +309,6 @@ export class VolunteerMissionsPage implements OnInit {
 
   readonly teamIds = computed(() => this.teams().map((team) => team.id));
 
-  readonly teamFilterItems = computed(() => [null, ...this.teams().map((team) => team.id)]);
   readonly missionStatusFilterItems = ['', ...this.missionStatuses];
 
   stringifyTeam = (id: number | null): string => {
@@ -259,14 +320,6 @@ export class VolunteerMissionsPage implements OnInit {
     return team ? `${team.code} · ${team.name}` : 'Mission transversale';
   };
 
-  stringifyTeamFilter = (id: number | null): string => {
-    if (id === null) {
-      return 'Toutes';
-    }
-
-    return this.stringifyTeam(id);
-  };
-
   stringifyMissionStatus = (status: VolunteerMissionStatus): string =>
     this.missionStatusLabel(status);
 
@@ -274,16 +327,114 @@ export class VolunteerMissionsPage implements OnInit {
     status ? this.missionStatusLabel(status) : 'Tous';
 
   ngOnInit(): void {
-    this.teamsApi.list().subscribe((teams) => this.teams.set(teams));
+    this.teamsApi.list().subscribe((teams) => {
+      this.teams.set(teams);
+      this.teamsReady.set(true);
+      this.initSelection();
+    });
+    this.mySpaceApi
+      .listMyTeamMemberships()
+      .pipe(catchError(() => of([])))
+      .subscribe((memberships) => {
+        this.myTeamIds.set([...new Set(memberships.map((membership) => membership.volunteerTeamId))]);
+        this.membershipsReady.set(true);
+        this.initSelection();
+      });
     this.loadMissions();
+    this.loadAllShifts();
   }
 
-  setTeamFilter(rawTeamId: string): void {
-    this.filters.update((filters) => ({
-      ...filters,
-      volunteerTeamId: rawTeamId ? Number(rawTeamId) : null,
-    }));
-    this.loadMissions();
+  setView(view: MissionsView): void {
+    this.view.set(view);
+    this.persist('view', view);
+    if (view !== 'liste') this.loadAllShifts();
+  }
+
+  setSelectedTeams(selected: readonly number[] | null): void {
+    this.selectedTeamIds.set(selected);
+    this.persist('teams', selected === null ? 'all' : selected.join(','));
+  }
+
+  setPlanningMode(mode: PlanningMode): void {
+    this.planningMode.set(mode);
+    this.persist('planningMode', mode);
+  }
+
+  setPlanningDay(day: string): void {
+    this.planningDay.set(day);
+  }
+
+  /** Clic sur un créneau (planning/kanban) : ouvre la fiche de sa mission. */
+  onShiftSelected(shift: VolunteerShift): void {
+    if (shift.mission) this.openMission(shift.mission);
+  }
+
+  /** Glisser-déposer kanban : change le statut du créneau puis recharge. */
+  onKanbanStatusChange(event: { shift: VolunteerShift; status: VolunteerShiftStatus }): void {
+    this.missionsApi
+      .changeShiftStatus(event.shift.missionId, event.shift.id, { status: event.status })
+      .subscribe(() => this.loadAllShifts());
+  }
+
+  private initSelection(): void {
+    // Attendre équipes ET appartenances : le défaut « Mes équipes » en dépend.
+    if (!this.teamsReady() || !this.membershipsReady()) return;
+    if (this.selectedTeamIds() !== undefined) return;
+    const stored = this.restoreRaw('teams');
+    if (stored === 'all') {
+      this.selectedTeamIds.set(null);
+      return;
+    }
+    if (stored) {
+      const ids = stored
+        .split(',')
+        .map(Number)
+        .filter((id) => this.teams().some((team) => team.id === id));
+      if (ids.length) {
+        this.selectedTeamIds.set(ids);
+        return;
+      }
+    }
+    const mine = this.myTeamIds();
+    // Par défaut : « Mes équipes » quand la personne est rattachée, sinon toutes.
+    this.selectedTeamIds.set(mine.length ? mine : null);
+  }
+
+  private storageKey(suffix: string): string {
+    const userId = this.auth.currentUser?.()?.id ?? 'anon';
+    return `missions:${suffix}:${userId}`;
+  }
+
+  private restoreRaw(suffix: string): string | null {
+    try {
+      return localStorage.getItem(this.storageKey(suffix));
+    } catch {
+      return null;
+    }
+  }
+
+  private restore(suffix: string, fallback: string): string {
+    return this.restoreRaw(suffix) ?? fallback;
+  }
+
+  private persist(suffix: string, value: string): void {
+    try {
+      localStorage.setItem(this.storageKey(suffix), value);
+    } catch {
+      // stockage indisponible : la sélection reste en mémoire pour la session
+    }
+  }
+
+  private loadAllShifts(): void {
+    this.allShiftsLoading.set(true);
+    const { from, to } = this.eventWindow();
+    this.missionsApi
+      .listAllShifts({ from, to })
+      .pipe(
+        catchError(() => of([])),
+        finalize(() => this.allShiftsLoading.set(false)),
+      )
+      .subscribe((shifts) => this.allShifts.set(shifts));
   }
 
   setMissionPlace(sel: PlaceSelection): void {
@@ -576,7 +727,6 @@ export class VolunteerMissionsPage implements OnInit {
     this.loading.set(true);
     this.missionsApi
       .listFiltered({
-        volunteerTeamId: filters.volunteerTeamId,
         location: filters.location || undefined,
         date: filters.date || undefined,
         status: filters.status || undefined,

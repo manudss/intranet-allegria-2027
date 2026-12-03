@@ -87,6 +87,8 @@ async function waitFor(ws, sel, timeoutMs = 40000) {
     await evaluate(ws, `localStorage.setItem('allegria_access_token', ${JSON.stringify(TOKEN)})`);
 
     for (const shot of SHOTS) {
+      const file = `/downloads/pr69-contraste-${shot.name}.png`;
+      if (fs.existsSync(file)) { console.log('skip', file); continue; }
       const dims = shot.mobile
         ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }
         : { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false };
@@ -108,8 +110,9 @@ async function waitFor(ws, sel, timeoutMs = 40000) {
         await waitFor(ws, 'tui-dialog .dlg', 15000);
         await sleep(1500);
       }
+      const path = await evaluate(ws, 'location.pathname');
+      if (path.includes('connexion') || path.includes('login')) { console.log('LOGIN-REDIRECT', file); continue; }
       const shot64 = await send(ws, 'Page.captureScreenshot', { format: 'png' });
-      const file = `/downloads/pr69-contraste-${shot.name}.png`;
       fs.writeFileSync(file, Buffer.from(shot64.data, 'base64'));
       console.log(file, await evaluate(ws, 'document.documentElement.dataset.theme'));
     }

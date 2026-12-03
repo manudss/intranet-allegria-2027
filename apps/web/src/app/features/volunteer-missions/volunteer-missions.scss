@@ -369,6 +369,8 @@
   width: 12rem;
   flex: none;
 }
+/* Même apparence que les champs Taiga : fond base en clair, neutral-1 en sombre,
+   contour en outline et ombre douce (cf. [data-appearance=textfield]). */
 .date-filter ::ng-deep .event-date-selector {
   box-sizing: border-box;
   display: flex;
@@ -377,9 +379,15 @@
   gap: 0;
   block-size: 2.75rem;
   padding: 0.2rem 0.7rem 0.15rem;
-  border: 1px solid var(--tui-border-normal, #d9d2d9);
+  border: 0;
+  outline: 1px solid var(--tui-border-normal, #d9d2d9);
+  outline-offset: -1px;
   border-radius: 0.75rem;
-  background: var(--tui-background-neutral-1, rgba(0, 0, 0, 0.04));
+  box-shadow: 0 0.125rem 0.1875rem rgba(0, 0, 0, 0.1);
+  background: var(--tui-background-base, #fff);
+}
+:root[data-theme='dark'] .date-filter ::ng-deep .event-date-selector {
+  background: var(--tui-background-neutral-1, #3c2937);
 }
 .date-filter ::ng-deep .field-label {
   font-size: 0.66rem;

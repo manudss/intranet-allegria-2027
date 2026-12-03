@@ -86,9 +86,9 @@ import {
   VolunteerTag,
   VolunteerTagPayload,
   VolunteerTeam,
+  VolunteerTeamMembership,
   VolunteerTeamType,
   VolunteerTeamTypePayload,
-  VolunteerTeamMembership,
   VolunteerTeamMembershipPayload,
   VolunteerTeamPayload,
   VolunteerPayload,
@@ -327,9 +327,39 @@ export class VolunteerMissionsApiService extends CrudApi<
     return this.http.delete<DeleteResponse>(`${this.path}/${missionId}/shifts/${shiftId}`);
   }
 
+  /**
+   * Tous les créneaux visibles, avec mission et équipe, pour les vues planning
+   * et kanban de la page Missions. Filtres optionnels : équipes, période, statut.
+   */
+  listAllShifts(filters?: {
+    volunteerTeamIds?: number[];
+    from?: string;
+    to?: string;
+    status?: VolunteerShiftStatus;
+  }): Observable<VolunteerShift[]> {
+    let params = new HttpParams();
+    if (filters?.volunteerTeamIds?.length) {
+      params = params.set('volunteerTeamIds', filters.volunteerTeamIds.join(','));
+    }
+    if (filters?.from) params = params.set('from', filters.from);
+    if (filters?.to) params = params.set('to', filters.to);
+    if (filters?.status) params = params.set('status', filters.status);
+    return this.http.get<VolunteerShift[]>(`${this.path}/shifts`, { params });
+  }
+
   getDayView(date: string) {
     const params = new HttpParams().set('date', date);
     return this.http.get<VolunteerShift[]>(`${this.path}/day-view`, { params });
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class MySpaceApiService {
+  private readonly http = inject(HttpClient);
+
+  /** Rattachements du bénévole authentifié (membre ou coordinateur) : « Mes équipes ». */
+  listMyTeamMemberships(): Observable<VolunteerTeamMembership[]> {
+    return this.http.get<VolunteerTeamMembership[]>('/api/me/team-memberships');
   }
 }
 

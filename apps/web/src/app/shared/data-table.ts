@@ -61,6 +61,8 @@ export interface DataTableCellPresentation<T> {
   readonly iconColor?: (row: T) => string;
   readonly appearance?: (row: T) => string;
   readonly autoColor?: boolean;
+  /** Couleur de fond explicite du chip (prioritaire sur autoColor). */
+  readonly color?: (row: T) => string | null;
   /** For 'chips' type: returns an array of string values to display as chips. */
   readonly values?: (row: T) => readonly string[];
 }

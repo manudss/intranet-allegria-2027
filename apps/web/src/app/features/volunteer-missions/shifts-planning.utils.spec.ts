@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { VolunteerShift, VolunteerShiftStatus } from '../../models/models';
 import {
   assignShiftLanes,
+  clampedDayHours,
   dayHourBounds,
   daysBetween,
   dayKeyOf,
+  layoutDayGrid,
   shiftOverlapsDay,
 } from './shifts-planning.utils';
 
@@ -83,5 +85,75 @@ describe('helpers jour', () => {
       '2027-11-01',
       '2027-11-02',
     ]);
+  });
+});
+
+describe('clampedDayHours', () => {
+  it('borne au jour affiché un créneau commencé la veille ou fini le lendemain', () => {
+    // 22:00 → 01:30 le lendemain, heure de Paris (UTC+2 fin octobre).
+    const overnight = mkShift(1, '2027-10-30T20:00:00.000Z', '2027-10-30T23:30:00.000Z');
+    expect(clampedDayHours(overnight, '2027-10-31')).toEqual({ start: 0, end: 1.5 });
+    expect(clampedDayHours(overnight, '2027-10-30')).toEqual({ start: 22, end: 24 });
+  });
+
+  it('garde les heures réelles pour un créneau dans le jour', () => {
+    // Le 31/10/2027 à 6:30 UTC, Paris est déjà passé à l'heure d'hiver (UTC+1) : 7:30.
+    const shift = mkShift(1, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z');
+    expect(clampedDayHours(shift, '2027-10-31')).toEqual({ start: 7.5, end: 10.5 });
+  });
+});
+
+describe('layoutDayGrid', () => {
+  it('place côte à côte les créneaux qui se chevauchent, sous le seuil', () => {
+    const layout = layoutDayGrid(
+      [
+        mkShift(1, '2027-10-31T06:30:00.000Z', '2027-10-31T09:30:00.000Z'),
+        mkShift(2, '2027-10-31T07:00:00.000Z', '2027-10-31T10:00:00.000Z'),
+        mkShift(3, '2027-10-31T11:00:00.000Z', '2027-10-31T12:00:00.000Z'),
+      ],
+      '2027-10-31',
+      3,
+    );
+    expect(layout.cards).toHaveLength(3);
+    expect(layout.overflows).toHaveLength(0);
+    const first = layout.cards.filter((card) => card.lanes === 2);
+    expect(first).toHaveLength(2);
+    expect(first[0].lane).not.toBe(first[1].lane);
+  });
+
+  it('au-delà du seuil, regroupe les créneaux cachés dans un débordement « +N autres »', () => {
+    const dense = [0, 1, 2, 3, 4].map((n) =>
+      mkShift(n + 1, `2027-10-31T06:0${n}:00.000Z`, '2027-10-31T12:00:00.000Z'),
+    );
+    const layout = layoutDayGrid(dense, '2027-10-31', 3);
+    expect(layout.cards).toHaveLength(3);
+    expect(layout.overflows).toHaveLength(1);
+    expect(layout.overflows[0].count).toBe(2);
+    expect(layout.overflows[0].shifts.map((shift) => shift.id)).toEqual([4, 5]);
+    expect(layout.overflows[0].fromHour).toBeCloseTo(7.05, 1);
+  });
+
+  it('deux grappes indépendantes ont chacune leur débordement', () => {
+    const morning = [0, 1, 2, 3].map((n) =>
+      mkShift(n + 1, `2027-10-31T06:0${n}:00.000Z`, '2027-10-31T10:00:00.000Z'),
+    );
+    const evening = [4, 5, 6, 7].map((n) =>
+      mkShift(n + 1, `2027-10-31T16:0${n - 4}:00.000Z`, '2027-10-31T20:00:00.000Z'),
+    );
+    const layout = layoutDayGrid([...morning, ...evening], '2027-10-31', 2);
+    expect(layout.cards).toHaveLength(4);
+    expect(layout.overflows).toHaveLength(2);
+    expect(layout.overflows[0].fromHour).toBeLessThan(12);
+    expect(layout.overflows[1].fromHour).toBeGreaterThan(12);
+  });
+
+  it('ignore les créneaux hors du jour affiché', () => {
+    const layout = layoutDayGrid(
+      [mkShift(1, '2027-10-30T06:00:00.000Z', '2027-10-30T10:00:00.000Z')],
+      '2027-10-31',
+      3,
+    );
+    expect(layout.cards).toHaveLength(0);
+    expect(layout.overflows).toHaveLength(0);
   });
 });

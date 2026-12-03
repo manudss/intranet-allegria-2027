@@ -128,3 +128,96 @@ export function daysBetween(from: string, to: string): string[] {
   }
   return days;
 }
+
+/** Heures d'un créneau bornées à un jour (0–24, fuseau Paris) : positionnement sur la grille. */
+export function clampedDayHours(shift: VolunteerShift, day: string): { start: number; end: number } {
+  const start = dayKeyOf(shift.startAt) < day ? 0 : decimalHourOf(shift.startAt);
+  const end = dayKeyOf(shift.endAt) > day ? 24 : decimalHourOf(shift.endAt);
+  return { start, end };
+}
+
+export interface DayGridCard {
+  shift: VolunteerShift;
+  lane: number;
+  lanes: number;
+  startHour: number;
+  endHour: number;
+}
+
+/** Créneaux masqués d'une grappe trop dense, affichés derrière la pastille « +N autres ». */
+export interface DayGridOverflow {
+  count: number;
+  fromHour: number;
+  toHour: number;
+  shifts: VolunteerShift[];
+}
+
+export interface DayGridLayout {
+  cards: DayGridCard[];
+  overflows: DayGridOverflow[];
+}
+
+/**
+ * Dispose les créneaux d'un jour sur une grille horaire : chevauchements côte à côte
+ * (grappes transitives, colonnes gloutonnes), au plus `maxVisible` colonnes par grappe.
+ * Les créneaux au-delà sont regroupés dans un débordement « +N autres » par grappe.
+ */
+export function layoutDayGrid(
+  shifts: readonly VolunteerShift[],
+  day: string,
+  maxVisible: number,
+): DayGridLayout {
+  const items = shifts
+    .filter((shift) => shiftOverlapsDay(shift, day))
+    .map((shift) => ({ shift, ...clampedDayHours(shift, day) }))
+    .sort((a, b) => a.start - b.start || a.end - b.end || a.shift.id - b.shift.id);
+
+  const cards: DayGridCard[] = [];
+  const overflows: DayGridOverflow[] = [];
+  let i = 0;
+  while (i < items.length) {
+    // Grappe transitive de chevauchement.
+    let j = i;
+    let clusterEnd = -Infinity;
+    while (j < items.length && (j === i || items[j].start < clusterEnd)) {
+      clusterEnd = Math.max(clusterEnd, items[j].end);
+      j++;
+    }
+    const cluster = items.slice(i, j);
+    const laneEnds: number[] = [];
+    const hidden: typeof cluster = [];
+    const visible: { item: (typeof cluster)[number]; lane: number }[] = [];
+    for (const item of cluster) {
+      const free = laneEnds.findIndex((end) => end <= item.start);
+      if (free >= 0) {
+        laneEnds[free] = item.end;
+        visible.push({ item, lane: free });
+      } else if (laneEnds.length < maxVisible) {
+        laneEnds.push(item.end);
+        visible.push({ item, lane: laneEnds.length - 1 });
+      } else {
+        hidden.push(item);
+      }
+    }
+    const lanes = Math.max(1, laneEnds.length);
+    for (const { item, lane } of visible) {
+      cards.push({
+        shift: item.shift,
+        lane,
+        lanes,
+        startHour: item.start,
+        endHour: item.end,
+      });
+    }
+    if (hidden.length) {
+      overflows.push({
+        count: hidden.length,
+        fromHour: Math.min(...hidden.map((item) => item.start)),
+        toHour: Math.max(...hidden.map((item) => item.end)),
+        shifts: hidden.map((item) => item.shift),
+      });
+    }
+    i = j;
+  }
+  return { cards, overflows };
+}

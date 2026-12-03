@@ -16,6 +16,7 @@ import type { INestApplication } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { FamilyRegistration1790600000000 } from '../../../database/migrations/1790600000000-FamilyRegistration';
+import { RegistrationStaffWorkflow1791600000000 } from '../../../database/migrations/1791600000000-RegistrationStaffWorkflow';
 import {
   FamilyRegistrationController,
   FamilyRegistrationStaffController,
@@ -25,6 +26,7 @@ import {
 import { FamilyRegistrationService, digest } from './family-registration.service';
 import { RegistrationHealthService, seal } from './registration-health.service';
 import { RegistrationDocumentsService } from './registration-documents.service';
+import { RegistrationStaffService } from './registration-staff.service';
 import { EMPTY_CONTACT, EMPTY_HEALTH } from '@mej-allegria/shared';
 describe('Family HTTP contract with disposable real SQL storage, no mail sent', () => {
   let app: INestApplication, pg: PGlite, url: string, service: FamilyRegistrationService;
@@ -33,6 +35,9 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
     configValues = {};
     pg = new PGlite();
     await new FamilyRegistration1790600000000().up({
+      query: (sql: string) => pg.exec(sql),
+    } as never);
+    await new RegistrationStaffWorkflow1791600000000().up({
       query: (sql: string) => pg.exec(sql),
     } as never);
     await pg.exec(
@@ -110,6 +115,10 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
         {
           provide: RegistrationDocumentsService,
           useValue: new RegistrationDocumentsService(db as never, service),
+        },
+        {
+          provide: RegistrationStaffService,
+          useValue: new RegistrationStaffService(db as never, service),
         },
       ],
     }).compile();
@@ -513,6 +522,19 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
         body: JSON.stringify(body),
       });
       expect(allowed.status).toBe(method === 'POST' ? 201 : 200);
+    }
+  });
+  it('protège l’historique et les notes staff : refus sans droit de gestion, 404 sur un dossier inconnu', async () => {
+    const path = `/api/family-registrations/${randomUUID()}/youths/${randomUUID()}`;
+    for (const [route, method] of [['/history', 'GET'], ['/note', 'POST']] as const) {
+      const init = (token: string) => ({
+        method,
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        ...(method === 'POST' ? { body: JSON.stringify({ text: 'Note fictive' }) } : {}),
+      });
+      expect((await fetch(url + path + route, { method, ...(method === 'POST' ? { body: '{}' } : {}) })).status).toBe(401);
+      expect((await fetch(url + path + route, init('VIEWER'))).status).toBe(403);
+      expect((await fetch(url + path + route, init('ADMIN'))).status).toBe(404);
     }
   });
 });

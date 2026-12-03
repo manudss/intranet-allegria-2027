@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { FamilyRegistration1790600000000 } from '../../../database/migrations/1790600000000-FamilyRegistration';
+import { RegistrationStaffWorkflow1791600000000 } from '../../../database/migrations/1791600000000-RegistrationStaffWorkflow';
 import { FamilyRegistrationService } from './family-registration.service';
 import { RegistrationHealthService } from './registration-health.service';
 import {
@@ -35,6 +36,9 @@ describe('Distinct signature verification, isolated SQL and fake mail transport 
   beforeEach(async () => {
     pg = new PGlite();
     await new FamilyRegistration1790600000000().up({
+      query: (sql: string) => pg.exec(sql),
+    } as never);
+    await new RegistrationStaffWorkflow1791600000000().up({
       query: (sql: string) => pg.exec(sql),
     } as never);
     // Le service liste les délégations proposées à l'inscription (rules() lit

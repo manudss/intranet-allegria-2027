@@ -3,6 +3,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { FamilyRegistration1790600000000 } from '../../../database/migrations/1790600000000-FamilyRegistration';
+import { RegistrationStaffWorkflow1791600000000 } from '../../../database/migrations/1791600000000-RegistrationStaffWorkflow';
 import { RegistrationHealthService } from './registration-health.service';
 import { RegistrationDocumentsService } from './registration-documents.service';
 import { randomBytes } from 'node:crypto';
@@ -24,6 +25,9 @@ describe('Family registration SQL, fictitious database only', () => {
     pg = new PGlite();
     const query = async (sql: string, params: unknown[] = []) => (await pg.query(sql, params)).rows;
     await new FamilyRegistration1790600000000().up({
+      query: async (sql: string) => pg.exec(sql),
+    } as never);
+    await new RegistrationStaffWorkflow1791600000000().up({
       query: async (sql: string) => pg.exec(sql),
     } as never);
     await pg.exec('CREATE TABLE test_participants(id serial PRIMARY KEY,data jsonb NOT NULL)');

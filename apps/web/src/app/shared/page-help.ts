@@ -18,7 +18,7 @@ export const PAGE_HELP: Readonly<Record<string, PageHelp>> = {
   },
   participants: { purpose: 'Rechercher un participant et consulter ou modifier sa fiche.' },
   'inscriptions-familles': { purpose: "Suivre et relire les dossiers d'inscription des familles, sans donnée de santé." },
-  'dossiers-sanitaires': { purpose: 'Consulter les fiches de santé des jeunes. Réservé au rôle Santé.' },
+  'dossiers-sanitaires': { purpose: 'Examiner les fiches de santé : signaux, validation, suivi et demandes aux familles. Réservé au rôle Santé.' },
   'restauration-besoins': { purpose: 'Connaître les régimes et les besoins de restauration. Réservé au rôle Logistique repas.' },
   equipes: { purpose: "Les équipes de rassemblement : leurs membres et leur groupe d'origine." },
   'equipes/repartition': { purpose: 'Répartir les jeunes dans les équipes en trois étapes. Rien n’est enregistré avant la validation.' },

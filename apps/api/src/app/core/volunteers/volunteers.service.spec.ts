@@ -55,16 +55,25 @@ describe('VolunteersService.updateOwnProfile', () => {
     );
   });
 
-  it('ignore les champs hors liste blanche', async () => {
-    const volunteer = { id: 7, firstName: 'Camille', notes: 'note coordination' };
+  it('permet de modifier son prénom et son nom, ignore les autres champs', async () => {
+    const volunteer = { id: 7, firstName: 'Camille', lastName: 'Perrot', notes: 'note coordination' };
     const { service } = build(volunteer);
 
     const updated = await service.updateOwnProfile(42, {
-      firstName: 'Autre',
+      firstName: ' Camille-Anne ',
+      lastName: 'Durand',
       notes: 'modifié',
     } as never);
 
-    expect(updated.firstName).toBe('Camille');
+    expect(updated.firstName).toBe('Camille-Anne');
+    expect(updated.lastName).toBe('Durand');
     expect(updated.notes).toBe('note coordination');
+  });
+
+  it('refuse un prénom vide', async () => {
+    const { service } = build({ id: 7, firstName: 'Camille' });
+    await expect(service.updateOwnProfile(42, { firstName: '  ' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 });

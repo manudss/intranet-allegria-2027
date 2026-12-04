@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 
 type Profile = { firstName: string; lastName: string; phone: string | null; email: string | null };
 
-/** Profil personnel du bénévole connecté : téléphone et email modifiables (le nom reste géré par la coordination). */
+/** Profil personnel du bénévole connecté : téléphone et email modifiables. */
 @Component({
   selector: 'app-mon-profil',
   standalone: true,
@@ -16,8 +16,8 @@ type Profile = { firstName: string; lastName: string; phone: string | null; emai
       @if (message(); as m) { <p class="prof-msg" [class.prof-err]="m.kind === 'error'" role="status">{{ m.text }}</p> }
       @if (profile(); as p) {
         <form class="prof-form" (ngSubmit)="save()">
-          <p class="prof-name">{{ p.firstName }} {{ p.lastName }}</p>
-          <p class="prof-hint">Pour changer votre nom, contactez la coordination.</p>
+          <label>Prénom <input name="fn" [(ngModel)]="p.firstName" required autocomplete="given-name" /></label>
+          <label>Nom <input name="ln" [(ngModel)]="p.lastName" required autocomplete="family-name" /></label>
           <label>Téléphone <input name="ph" [(ngModel)]="p.phone" autocomplete="tel" /></label>
           <label>Email de contact <input type="email" name="em" [(ngModel)]="p.email" autocomplete="email" /></label>
           <button type="submit" [disabled]="busy()">Enregistrer</button>
@@ -54,7 +54,7 @@ export class MonProfilPage implements OnInit {
     const p = this.profile();
     if (!p) return;
     this.busy.set(true);
-    this.http.patch('/api/me/volunteer', { phone: p.phone, email: p.email }).subscribe({
+    this.http.patch('/api/me/volunteer', { firstName: p.firstName, lastName: p.lastName, phone: p.phone, email: p.email }).subscribe({
       next: () => { this.busy.set(false); this.message.set({ kind: 'ok', text: 'Profil enregistré.' }); },
       error: (e) => { this.busy.set(false); this.message.set({ kind: 'error', text: e?.error?.message ? String(e.error.message) : 'Enregistrement impossible.' }); },
     });

@@ -645,6 +645,16 @@ export class FamilyRegistrationService {
                 ? ParticipantRegistrationStatus.CONFIRMED
                 : ParticipantRegistrationStatus.PENDING,
           });
+        // Un participant animateur validé reçoit le rôle ANIMATOR si sa fiche bénévole a un compte.
+        if (y.participantId && state === 'CONFIRMED')
+          await m.query(
+            `INSERT INTO user_roles (user_id, role_id)
+             SELECT v.user_id, r.id FROM participants p
+             JOIN volunteers v ON v.id = p.volunteer_id AND v.user_id IS NOT NULL
+             JOIN roles r ON r.code = 'ANIMATOR'
+             WHERE p.id = $1 AND p.type = 'ANIMATEUR' ON CONFLICT DO NOTHING`,
+            [y.participantId],
+          );
       },
       youthId,
       actor,

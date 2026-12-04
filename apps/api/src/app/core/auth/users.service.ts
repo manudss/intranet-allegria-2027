@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../entities';
@@ -174,6 +174,57 @@ export class UsersService {
       };
     });
     return { items, total, hasMore: offset + items.length < total };
+  }
+
+  /** Page Utilisateurs (ADMIN) : tous les comptes, avec rôles et fiche bénévole liée. */
+  async listForAdmin() {
+    const rows: {
+      id: number; email: string; isActive: boolean; volunteerId: number | null;
+      firstName: string | null; lastName: string | null;
+    }[] = await this.usersRepository.query(
+      `SELECT u.id, u.email, u."isActive", v.id AS "volunteerId", v."firstName", v."lastName"
+         FROM users u
+         LEFT JOIN LATERAL (SELECT id, "firstName", "lastName" FROM volunteers WHERE user_id = u.id ORDER BY id LIMIT 1) v ON true
+        ORDER BY lower(u.email), u.id LIMIT 1000`,
+    );
+    const roleRows: { user_id: number; code: string }[] = await this.usersRepository.query(
+      `SELECT ur.user_id, r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id ORDER BY r.code`,
+    );
+    return rows.map((r) => ({
+      id: Number(r.id),
+      email: r.email,
+      isActive: r.isActive,
+      volunteerId: r.volunteerId === null ? null : Number(r.volunteerId),
+      volunteerName: [r.firstName, r.lastName].filter(Boolean).join(' ') || null,
+      roles: roleRows.filter((x) => Number(x.user_id) === Number(r.id)).map((x) => x.code),
+    }));
+  }
+
+  /** Fiches bénévoles proposables pour un lien (sans compte lié), recherche par nom. */
+  searchLinkableVolunteers(q: string) {
+    const text = (q ?? '').trim();
+    if (text.length < 2) return Promise.resolve([]);
+    const like = `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    return this.usersRepository.query(
+      `SELECT id, "firstName", "lastName" FROM volunteers
+        WHERE user_id IS NULL AND (("firstName" || ' ' || "lastName") ILIKE $1 ESCAPE '\\'
+              OR ("lastName" || ' ' || "firstName") ILIKE $1 ESCAPE '\\')
+        ORDER BY "lastName", "firstName" LIMIT 20`,
+      [like],
+    );
+  }
+
+  /** Lie (ou délie avec null) le compte à une fiche bénévole. Une fiche ne sert qu'à un compte. */
+  async linkVolunteer(userId: number, volunteerId: number | null) {
+    await this.findOne(userId);
+    await this.usersRepository.query(`UPDATE volunteers SET user_id = NULL WHERE user_id = $1`, [userId]);
+    if (volunteerId === null) return { ok: true };
+    const [vol] = await this.usersRepository.query(`SELECT id, user_id FROM volunteers WHERE id = $1`, [volunteerId]);
+    if (!vol) throw new NotFoundException(`Fiche bénévole ${volunteerId} introuvable`);
+    if (vol.user_id !== null && Number(vol.user_id) !== userId)
+      throw new ConflictException('Cette fiche est déjà liée à un autre compte.');
+    await this.usersRepository.query(`UPDATE volunteers SET user_id = $1 WHERE id = $2`, [userId, volunteerId]);
+    return { ok: true };
   }
 
   async findOne(id: number): Promise<User> {

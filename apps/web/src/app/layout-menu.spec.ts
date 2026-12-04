@@ -32,9 +32,9 @@ describe('NAV_GROUPS (structure du menu)', () => {
     ]);
   });
 
-  it('contient 32 entrées, sans le Glossaire', () => {
+  it('contient 33 entrées, sans le Glossaire', () => {
     const items = NAV_GROUPS.flatMap((g) => g.items);
-    expect(items).toHaveLength(32);
+    expect(items).toHaveLength(33);
     expect(items.some((i) => i.path === '/glossaire')).toBe(false);
   });
 
@@ -58,7 +58,7 @@ describe('filterMenu (droits, même règle que roleGuard)', () => {
     expect(rolesByPath.get('/accueil')).toEqual([]);
   });
 
-  it('avec tous les rôles : les 12 groupes et les 32 entrées, toutes en groupes', () => {
+  it('avec tous les rôles : les 12 groupes et les 33 entrées, toutes en groupes', () => {
     const allRoles = [
       'ADMIN',
       'COORDINATOR',
@@ -74,7 +74,7 @@ describe('filterMenu (droits, même règle que roleGuard)', () => {
     expect(entries).toHaveLength(12);
     expect(entries.every((entry) => entry.kind === 'group')).toBe(true);
     const items = entries.flatMap((entry) => (entry.kind === 'group' ? entry.items : [entry]));
-    expect(items).toHaveLength(32);
+    expect(items).toHaveLength(33);
   });
 
   it('masque une page sans droit de lecture sur son module, même si le rôle passe', () => {
@@ -152,5 +152,17 @@ describe('searchablePages / filterPages (« Aller à… »)', () => {
     expect(filterPages(pages, 'acces', withRoles(['BADGE_MANAGER'])).length).toBeGreaterThan(0);
     expect(filterPages(pages, 'sanitaires', nobody)).toEqual([]);
     expect(filterPages(pages, '', nobody).some((page) => page.path === '/accueil')).toBe(true);
+  });
+});
+
+describe('droits individuels : exception accordée par un admin', () => {
+  it('une page réservée à un rôle devient visible avec le droit Voir sur son module', () => {
+    const none = () => false;
+    const without = filterMenu(NAV_GROUPS, rolesByPath, none, () => null);
+    const paths = (entries: ReturnType<typeof filterMenu>) =>
+      entries.flatMap((e) => (e.kind === 'group' ? e.items.map((i) => i.path) : [e.path]));
+    expect(paths(without)).not.toContain('/dossiers-sanitaires');
+    const withRight = filterMenu(NAV_GROUPS, rolesByPath, none, (path) => (path === '/dossiers-sanitaires' ? true : null));
+    expect(paths(withRight)).toContain('/dossiers-sanitaires');
   });
 });

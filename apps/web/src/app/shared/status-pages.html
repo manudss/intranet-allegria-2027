@@ -1,5 +1,13 @@
 <section class="status" aria-labelledby="status-title">
     <h1 id="status-title">Accès refusé</h1>
-    <p>Votre rôle ne permet pas d'accéder à ces données.</p>
+    <p>Votre compte n'a pas accès à ces données.</p>
+    @if (module) {
+      @if (state() === 'sent') {
+        <p role="status">Demande envoyée aux administrateurs{{ moduleLabel ? ' : ' + moduleLabel : '' }}. Aucun e-mail n'est envoyé : revenez plus tard.</p>
+      } @else {
+        <button tuiButton type="button" [disabled]="state() === 'sending'" (click)="requestAccess()">Demander l'accès{{ moduleLabel ? ' : ' + moduleLabel : '' }}</button>
+        @if (state() === 'error') { <p role="alert">La demande n'a pas pu être envoyée. Réessayez.</p> }
+      }
+    }
     <a tuiButton routerLink="/accueil">Retour à l'accueil</a>
   </section>

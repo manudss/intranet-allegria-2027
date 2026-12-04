@@ -424,12 +424,23 @@ export const appRoutes: Route[] = [
           ),
       },
       {
+        path: 'utilisateurs',
+        title: 'Utilisateurs',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/utilisateurs/utilisateurs.page').then((m) => m.UtilisateursPage),
+      },
+      {
         path: 'parametres-roles',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN'] },
         title: 'Paramètres et rôles',
         loadComponent: () => import('./pages/parametres-roles').then((m) => m.ParametresRoles),
       },
       {
         path: 'donnees-exports',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN'] },
         title: 'Données et exports',
         loadComponent: () => import('./pages/donnees-exports').then((m) => m.DonneesExports),
       },

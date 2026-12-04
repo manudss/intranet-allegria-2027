@@ -47,6 +47,61 @@ export class AccessRightsController {
     );
   }
 
+  @ApiOperation({ summary: "Demander l'accès à un module (depuis la page Accès refusé)" })
+  @Post('requests')
+  createRequest(
+    @Body() body: { module: string; level?: string; pagePath?: string; reason?: string },
+    @Req() req: Req_,
+  ) {
+    return this.service.createAccessRequest(body, req.user);
+  }
+
+  @ApiOperation({ summary: "Mes demandes d'accès" })
+  @Get('requests/mine')
+  myRequests(@Req() req: Req_) {
+    return this.service.listMyAccessRequests(req.user.id);
+  }
+
+  @ApiOperation({ summary: "Demandes d'accès à traiter (ADMIN)" })
+  @Roles('ADMIN')
+  @Get('requests')
+  requests(@Query('status') status?: string) {
+    return this.service.listAccessRequests(status);
+  }
+
+  @ApiOperation({ summary: 'Accorder le droit seul (exception sans date de fin)' })
+  @Roles('ADMIN')
+  @Post('requests/:id/approve-override')
+  approveOverride(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { note?: string },
+    @Req() req: Req_,
+  ) {
+    return this.service.approveRequestWithOverride(id, req.user, body?.note);
+  }
+
+  @ApiOperation({ summary: 'Accorder en ajoutant un rôle qui contient le droit' })
+  @Roles('ADMIN')
+  @Post('requests/:id/approve-role')
+  approveRole(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { roleCode: string; note?: string },
+    @Req() req: Req_,
+  ) {
+    return this.service.approveRequestWithRole(id, String(body?.roleCode ?? ''), req.user, body?.note);
+  }
+
+  @ApiOperation({ summary: "Refuser une demande d'accès" })
+  @Roles('ADMIN')
+  @Post('requests/:id/refuse')
+  refuse(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { note?: string },
+    @Req() req: Req_,
+  ) {
+    return this.service.refuseRequest(id, req.user, body?.note);
+  }
+
   @ApiOperation({ summary: 'Modules, niveaux, portées, rôles et types d’équipes réglables' })
   @Roles('ADMIN')
   @Get('catalog')

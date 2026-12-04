@@ -14,7 +14,8 @@ export const httpErrorInterceptor: HttpInterceptorFn = (req, next) => {
       // Health circuit closed on this environment: the page explains it, no "Accès refusé".
       const healthClosed =
         error.status === 403 && String(error.error?.message ?? '').startsWith('Collecte sanitaire');
-      if (error.status === 403 && !healthClosed) void router.navigateByUrl('/unauthorized');
+      if (error.status === 403 && !healthClosed)
+        void router.navigate(['/unauthorized'], { queryParams: { from: router.url } });
       return throwError(() => error);
     }),
   );

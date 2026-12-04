@@ -1,6 +1,7 @@
 import { AccessModule } from './access-module.decorator';
 import { RoleGuard } from './role.guard';
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -9,6 +10,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -116,6 +118,32 @@ export class UsersController {
   async searchFilters(@Req() request: { user?: { id: number; roles: string[] } }) {
     await this.assertSearchAuthority(request.user);
     return this.usersService.searchFilters();
+  }
+
+  @ApiOperation({ summary: 'Page Utilisateurs : comptes avec rôles et fiche liée (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Get('admin/list')
+  listForAdmin() {
+    return this.usersService.listForAdmin();
+  }
+
+  @ApiOperation({ summary: 'Fiches bénévoles sans compte, pour un lien (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Get('admin/volunteers')
+  linkableVolunteers(@Query('q') q?: string) {
+    return this.usersService.searchLinkableVolunteers(q?.slice(0, 80) ?? '');
+  }
+
+  @ApiOperation({ summary: 'Lier ou délier un compte et une fiche bénévole (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Put(':id/volunteer')
+  linkVolunteer(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { volunteerId: number | null },
+  ) {
+    const v = body?.volunteerId;
+    if (v !== null && !Number.isInteger(v)) throw new BadRequestException('volunteerId invalide.');
+    return this.usersService.linkVolunteer(id, v ?? null);
   }
 
   @ApiOperation({ summary: 'Recuperer un utilisateur par id' })

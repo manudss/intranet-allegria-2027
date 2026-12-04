@@ -240,7 +240,6 @@ export interface SkillCount {
 export interface Team {
   id: number;
   name: string;
-  group: Group | null;
   primaryAnimator: Volunteer | null;
   secondaryAnimator: Volunteer | null;
   maxSize: number;
@@ -398,8 +397,6 @@ export interface VolunteerShiftAssignmentVolunteerSearchResult {
 }
 export type TeamPayload = Pick<Team, 'name' | 'maxSize' | 'track'> & {
   notes: string;
-  /** Délégation (départs/arrivées) : gérée hors de la fiche équipe, jamais envoyée ici. */
-  groupId?: number | null;
   primaryAnimatorId: number | null;
   secondaryAnimatorId: number | null;
 };
@@ -781,8 +778,6 @@ export interface DashboardTodoList {
 export interface RepartitionTeamRow {
   id: number;
   name: string;
-  groupId: number | null;
-  groupName: string | null;
   hostingGroupId: number | null;
   hostingGroupName: string | null;
   jeunes: number;
@@ -862,8 +857,6 @@ export interface JeunesRepartitionTeamRow {
   id: number;
   name: string;
   maxSize: number;
-  groupId: number | null;
-  groupName: string | null;
   jeunesCount: number;
   adultesCount: number;
   totalCount: number;

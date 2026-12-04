@@ -500,7 +500,6 @@ export class TeamBenevolesApiService {
     query: {
       search?: string;
       hostingGroupId?: number | null;
-      groupId?: number | null;
       fill?: 'all' | 'free' | 'full';
     } = {},
   ): Observable<RepartitionTeamRow[]> {
@@ -562,7 +561,6 @@ export class JeunesRepartitionApiService {
   repartitionTeams(
     query: {
       search?: string;
-      groupId?: number | null;
       fill?: 'all' | 'free' | 'full';
     } = {},
   ): Observable<JeunesRepartitionTeamRow[]> {
@@ -575,7 +573,6 @@ export class JeunesRepartitionApiService {
     count: number;
     baseName?: string;
     maxSize?: number;
-    groupId?: number;
   }): Observable<BulkCreateTeamsResult> {
     return this.http.post<BulkCreateTeamsResult>(
       '/api/jeunes/repartition/teams/bulk-create',

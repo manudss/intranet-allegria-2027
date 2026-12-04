@@ -217,12 +217,6 @@
           </tui-textfield>
           <div class="filters">
             <app-select-field
-              label="Groupe"
-              [options]="groupOptions()"
-              [value]="tGroupId() ?? 0"
-              (valueChange)="tGroupId.set($event || null)"
-            />
-            <app-select-field
               label="Remplissage"
               [options]="fillOptions"
               [value]="tFill()"
@@ -311,12 +305,6 @@
                   (ngModelChange)="createMaxSize.set($event)"
                 />
               </tui-textfield>
-              <app-select-field
-                label="Groupe"
-                [options]="createGroupOptions()"
-                [value]="createGroupId()"
-                (valueChange)="createGroupId.set($event || 0)"
-              />
             </div>
             <div>
               <button tuiButton type="button" size="s" [disabled]="busy()" (click)="createTeams()">

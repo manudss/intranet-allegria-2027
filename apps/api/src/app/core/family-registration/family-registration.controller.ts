@@ -1,11 +1,12 @@
 import { authorizationPdf } from './signature-pdf';
 import { signatureAppearance } from './signature-code';
-import { UploadedFile } from '@nestjs/common';
+import { UploadedFile, Put } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RegistrationDocumentsService } from './registration-documents.service';
 import { UseInterceptors } from '@nestjs/common';
 import { PrivateResponseInterceptor } from './private-response.interceptor';
 import { RegistrationHealthService } from './registration-health.service';
+import { HealthReviewService } from './health-review.service';
 import { healthPdf } from './health-pdf';
 import { registrationPdf } from './registration-pdf';
 import {
@@ -548,7 +549,116 @@ export class FamilyHealthStaffController {
     private readonly health: RegistrationHealthService,
     private readonly families: FamilyRegistrationService,
     private readonly accessRights: AccessRightsService,
+    private readonly review: HealthReviewService,
   ) {}
+  private async scopedRows(scope: AccessScopeInfo) {
+    const rows = await this.health.staffList();
+    if (scope.all) return rows;
+    const ok = await this.accessRights.participantIdsInScope(
+      scope,
+      rows.map((r: { participantId?: number }) => r.participantId),
+    );
+    return rows.filter((r: { participantId?: number }) => r.participantId != null && ok.has(r.participantId));
+  }
+  /** Tableau de bord santé : liste enrichie (statut, signaux, groupes). Aucun détail médical. */
+  @Get('board') async board(@Req() r: Request & { user: { email: string } }, @AccessScope() scope: AccessScopeInfo) {
+    return this.review.enrich(await this.scopedRows(scope), r.user.email);
+  }
+  @Get('groups') groups() {
+    return this.review.groups();
+  }
+  @AccessLevelRequired('EDIT')
+  @Post('groups') createGroup(@Body() b: { name?: unknown }, @Req() r: Request & { user: { email: string } }) {
+    return this.review.createGroup(b?.name, r.user.email);
+  }
+  @AccessLevelRequired('EDIT')
+  @Delete('groups/:id') deleteGroup(@Param('id') id: string) {
+    return this.review.deleteGroup(Number(id));
+  }
+  @AccessLevelRequired('EDIT')
+  @Post('bulk-validate') async bulkValidate(
+    @Body() b: { items?: { family: string; youth: string }[] },
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    const allowed: { family: string; youth: string }[] = [];
+    for (const it of Array.isArray(b?.items) ? b.items : []) {
+      try {
+        await this.assertYouth(scope, it.family, it.youth);
+        allowed.push(it);
+      } catch {
+        /* hors périmètre : ignoré */
+      }
+    }
+    return this.review.bulkValidate(allowed, r.user.email);
+  }
+  @AccessLevelRequired('EDIT')
+  @Post(':family/youths/:youth/status') async status(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Body() b: { status?: unknown; reason?: unknown },
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.review.setStatus(family, youth, b?.status, b?.reason, r.user.email);
+  }
+  @Get(':family/youths/:youth/notes') async notes(@Param('family') family: string, @Param('youth') youth: string, @AccessScope() scope: AccessScopeInfo) {
+    await this.assertYouth(scope, family, youth);
+    return this.review.notes(family, youth);
+  }
+  @AccessLevelRequired('EDIT')
+  @Post(':family/youths/:youth/notes') async addNote(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Body() b: { body?: unknown },
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.review.addNote(family, youth, b?.body, r.user.email);
+  }
+  @Get(':family/youths/:youth/journal') async journal(@Param('family') family: string, @Param('youth') youth: string, @AccessScope() scope: AccessScopeInfo) {
+    await this.assertYouth(scope, family, youth);
+    return this.review.journal(family, youth);
+  }
+  @AccessLevelRequired('EDIT')
+  @Put(':family/youths/:youth/groups') async setGroups(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Body() b: { groupIds?: unknown },
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.review.setGroups(family, youth, b?.groupIds, r.user.email);
+  }
+  @AccessLevelRequired('EDIT')
+  @Put(':family/youths/:youth/assignee') async assign(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Body() b: { assignee?: unknown },
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.review.assign(family, youth, b?.assignee ?? null, r.user.email);
+  }
+  @Get(':family/youths/:youth/requests') async requests(@Param('family') family: string, @Param('youth') youth: string, @AccessScope() scope: AccessScopeInfo) {
+    await this.assertYouth(scope, family, youth);
+    return this.review.requests(family, youth);
+  }
+  @AccessLevelRequired('EDIT')
+  @Post(':family/youths/:youth/requests') async requestInfo(
+    @Param('family') family: string,
+    @Param('youth') youth: string,
+    @Body() b: { question?: unknown; kind?: unknown },
+    @Req() r: Request & { user: { email: string } },
+    @AccessScope() scope: AccessScopeInfo,
+  ) {
+    await this.assertYouth(scope, family, youth);
+    return this.review.requestInfo(family, youth, b?.question, b?.kind, r.user.email);
+  }
   private async assertYouth(scope: AccessScopeInfo, family: string, youth: string) {
     if (scope.all) return;
     const y = this.families.youth(await this.families.get(family), youth);

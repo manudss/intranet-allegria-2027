@@ -459,6 +459,10 @@ export class RegistrationHealthService {
                 youthId: y.id,
                 participantId: y.participantId,
                 name: y.identity.firstName + ' ' + y.identity.lastName,
+                age: ageOn(y.identity.dateOfBirth, '2027-10-31'),
+                branch: y.identity.mejAgeGroup || '',
+                dioceseId: y.identity.dioceseId || '',
+                city: y.identity.city || '',
                 state: y.state,
                 attested: r.signatureValid,
                 updatedAt: r.updatedAt,
@@ -467,6 +471,15 @@ export class RegistrationHealthService {
           : [];
       },
     );
+  }
+  /** Fiche déchiffrée pour le calcul des signaux : aucune ligne de journal, jamais renvoyée telle quelle. */
+  async staffHealth(family: string, youth: string): Promise<StructuredHealth | null> {
+    const [row] = await this.db.query(
+      'SELECT envelope FROM registration_health_submissions WHERE family_id=$1 AND "youthId"=$2',
+      [family, youth],
+    );
+    if (row) return unseal(row.envelope, await this.key(), family + ':' + youth);
+    return (await this.demoSample(family, youth)) ?? null;
   }
   async staffRead(family: string, youth: string, actor: string) {
     const f = await this.families.get(family),

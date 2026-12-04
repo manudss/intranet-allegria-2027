@@ -1,6 +1,7 @@
 import { RegistrationDocumentsService } from './registration-documents.service';
 import { RegistrationStaffService } from './registration-staff.service';
 import { RegistrationHealthService } from './registration-health.service';
+import { HealthReviewService } from './health-review.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -29,6 +30,7 @@ import {
   providers: [
     FamilyRegistrationService,
     RegistrationHealthService,
+    HealthReviewService,
     RegistrationDocumentsService,
     RegistrationStaffService,
   ],

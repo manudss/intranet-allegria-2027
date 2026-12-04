@@ -243,3 +243,22 @@ jobs:
           for n in $(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&per_page=50" --jq '.[].number'); do
             PR_NUMBER="$n" node scripts/render-pr-previews.mjs cleanup
           done
+
+      # Same sweep for the free Neon branches (preview/pr-<N>) of closed PRs: the free plan caps the
+      # number of branches, and a full quota makes the next /preview fail while creating its branch.
+      - name: Delete Neon branches of closed PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          closed=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&per_page=50" --jq '.[].number')
+          branches=$(curl -sS --fail -H "Authorization: Bearer $NEON_API_KEY" "https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches")
+          for n in $closed; do
+            id=$(printf '%s' "$branches" | jq -r --arg name "preview/pr-$n" '.branches[] | select(.name == $name) | .id' | head -n1)
+            if [ -n "$id" ]; then
+              echo "Deleting Neon branch preview/pr-$n"
+              curl -sS --fail -X DELETE -H "Authorization: Bearer $NEON_API_KEY" "https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches/$id" > /dev/null
+            fi
+          done

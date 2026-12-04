@@ -243,10 +243,13 @@ async function refresh() {
 }
 
 async function cleanup() {
+  let deleted = 0;
   for (const n of Object.values(names)) {
     const s = await findService(n);
-    if (s) await render('DELETE', `/services/${s.id}`);
+    if (s) { await render('DELETE', `/services/${s.id}`); deleted += 1; }
   }
+  // Sweep runs (push on main) revisit old closed PRs: stay silent when nothing was left.
+  if (e.SWEEP === '1' && deleted === 0) return;
   await upsertComment(`### Previews Render pour la PR #${pr}\nPR fermee : les services de preview ont ete supprimes.`);
 }
 

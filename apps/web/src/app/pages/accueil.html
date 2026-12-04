@@ -1,4 +1,4 @@
-<section class="page home">
+<section class="home">
   @if (failed()) {
     <p class="home-note" role="status">L’accueil n’a pas pu se charger. Le menu reste disponible.</p>
   } @else if (!data()) {
@@ -10,10 +10,15 @@
           <small>Rassemblement Alegria</small>
           <h1 id="home-title">{{ greeting() }}</h1>
           <p>
-            @if (d.event.daysLeft > 0) { Il reste {{ d.event.daysLeft }} jours avant l’ouverture, le {{ d.event.openDate | date: 'd MMMM y' : undefined : 'fr' }}. }
-            @else { Le rassemblement est ouvert. }
-            @if (d.tasks.length) { {{ d.tasks.length }} point(s) à traiter pour vous. } @else { Rien en attente pour vous. }
+            @if (d.event.daysLeft > 0) { Il reste {{ d.event.daysLeft }} jours. } @else { Le rassemblement est ouvert. }
+            @if (d.tasks.length) { {{ d.tasks.length }} point(s) à traiter pour vous. }
           </p>
+          @if (phases().length) {
+            <div class="home-phases">
+              @for (p of phases(); track p.label) { <span [class.on]="p.pct >= 50">{{ p.label }} {{ p.pct }} %</span> }
+              <span>Jour J</span>
+            </div>
+          }
         </div>
         <div class="home-count-down" aria-label="Jours restants">
           <b>J-{{ d.event.daysLeft }}</b>
@@ -24,7 +29,8 @@
       @if (d.kpis.length) {
         <div class="home-kpis">
           @for (k of d.kpis; track k.key) {
-            <a class="home-kpi" [routerLink]="k.path">
+            <a class="home-kpi" [routerLink]="k.path" [attr.data-c]="kpiColors[k.key]">
+              <span class="home-kpi-ico"><tui-icon [icon]="kpiIcons[k.key]" /></span>
               <small>{{ k.label }}</small>
               <b>{{ k.value | number: '1.0-0' : 'fr' }}@if (k.target) { <span> / {{ k.target | number: '1.0-0' : 'fr' }}</span> }</b>
               @if (k.target) {
@@ -39,44 +45,46 @@
       }
 
       <div class="home-masonry">
-        @if (d.tasks.length || d.nextShift) {
-          <section class="home-card" aria-labelledby="home-todo">
-            <h2 id="home-todo">À faire maintenant</h2>
-            @if (d.tasks.length) {
-              <ul class="home-tasks">
-                @for (t of d.tasks; track t.key) {
-                  <li>
-                    <a [routerLink]="t.path" class="home-task">
-                      <span class="home-count">{{ t.count }}</span>
-                      <span>{{ t.label }}</span>
-                    </a>
-                  </li>
-                }
-              </ul>
-            }
-            @if (d.nextShift; as s) {
-              <div class="home-shift">
-                <strong>Votre prochain créneau</strong>
-                <span>{{ s.title }}</span>
-                <span>{{ s.startAt | date: 'EEEE d MMMM, HH:mm' : undefined : 'fr' }}@if (s.location) { · {{ s.location }} }</span>
-              </div>
-            }
-          </section>
-        } @else {
-          <section class="home-card" aria-labelledby="home-todo">
-            <h2 id="home-todo">À faire maintenant</h2>
-            <p class="home-ok">Rien en attente pour vous. Merci pour votre engagement !</p>
-          </section>
-        }
+        <section class="home-card" aria-labelledby="home-todo">
+          <div class="home-card-h"><h2 id="home-todo">À faire maintenant</h2></div>
+          @if (d.tasks.length) {
+            <ul class="home-tasks">
+              @for (t of d.tasks; track t.key) {
+                <li>
+                  <a [routerLink]="t.path" class="home-task">
+                    <span class="home-count">{{ t.count }}</span>
+                    <span class="home-task-t">{{ t.label }}</span>
+                    <tui-icon icon="@tui.arrow-right" />
+                  </a>
+                </li>
+              }
+            </ul>
+          }
+          @if (d.nextShift; as s) {
+            <div class="home-shift">
+              <small>Mon prochain créneau</small>
+              <strong>{{ s.title }}</strong>
+              <span><tui-icon icon="@tui.clock" /> {{ s.startAt | date: 'EEE d MMM, HH:mm' : undefined : 'fr' }}@if (s.location) { · {{ s.location }} }</span>
+            </div>
+          }
+          @if (!d.tasks.length && !d.nextShift) {
+            <p class="home-ok"><tui-icon icon="@tui.circle-check" /> Rien en attente. Merci !</p>
+          }
+        </section>
 
         @if (d.feed.length) {
           <section class="home-card" aria-labelledby="home-feed">
-            <h2 id="home-feed">Fil d’activité</h2>
-            <ul class="home-list">
-              @for (f of d.feed; track f.key) {
+            <div class="home-card-h"><h2 id="home-feed">Fil d’activité</h2></div>
+            <div class="home-chips" role="group" aria-label="Filtrer le fil">
+              @for (f of feedFilters; track f.key) {
+                <button type="button" class="home-chip" [class.on]="feedFilter() === f.key" [attr.aria-pressed]="feedFilter() === f.key" (click)="feedFilter.set(f.key)">{{ f.label }}</button>
+              }
+            </div>
+            <ul class="home-feed">
+              @for (f of feedShown(); track f.key) {
                 <li>
-                  <a [routerLink]="f.path">{{ f.label }}</a>
-                  <small>{{ f.at | date: 'd MMM, HH:mm' : undefined : 'fr' }}</small>
+                  <span class="home-ico" [attr.data-k]="f.kind"><tui-icon [icon]="feedIcon(f.kind)" /></span>
+                  <a [routerLink]="f.path"><b>{{ f.label }}</b><small>{{ ago(f.at) }}</small></a>
                 </li>
               }
             </ul>
@@ -85,43 +93,44 @@
 
         @if (d.housing; as h) {
           <section class="home-card" aria-labelledby="home-housing">
-            <h2 id="home-housing">Hébergement : offre et besoins</h2>
+            <div class="home-card-h"><h2 id="home-housing">Hébergement : offre et besoins</h2><a routerLink="/hebergement">Voir</a></div>
             <div class="home-two">
-              <div><small>Places proposées</small><b>{{ h.offered.total | number: '1.0-0' : 'fr' }}</b><small>{{ h.offered.family }} en familles, {{ h.offered.collective }} en collectifs</small></div>
-              <div><small>Besoins</small><b>{{ h.needs.total | number: '1.0-0' : 'fr' }}</b><small>{{ h.needs.youth }} jeunes, {{ h.needs.animators }} animateurs, {{ h.needs.volunteers }} bénévoles</small></div>
+              <div><small>Places proposées</small><b>{{ h.offered.total | number: '1.0-0' : 'fr' }}</b><small>{{ h.offered.family }} familles, {{ h.offered.collective }} collectifs</small></div>
+              <div><small>Besoins</small><b>{{ h.needs.total | number: '1.0-0' : 'fr' }}</b><small>{{ h.needs.youth }} jeunes, {{ h.needs.animators }} anim., {{ h.needs.volunteers }} bénév.</small></div>
             </div>
-            <div class="home-row"><span>Offre / besoins</span><progress tuiProgressBar size="s" [value]="pct(h.offered.total, h.needs.total)" max="100"></progress><b>{{ pct(h.offered.total, h.needs.total) }} %</b></div>
+            <div class="home-row"><span>Offre / besoins</span><progress tuiProgressBar size="s" data-c="o" [value]="pct(h.offered.total, h.needs.total)" max="100"></progress><b>{{ pct(h.offered.total, h.needs.total) }} %</b></div>
             @if (missingPlaces() > 0) { <p class="home-gap">{{ missingPlaces() }} places manquantes.</p> }
             <h3>Personnes placées</h3>
-            <div class="home-row"><span>Jeunes</span><progress tuiProgressBar size="s" [value]="pct(h.placed.youth, h.needs.youth)" max="100"></progress><b>{{ h.placed.youth }} / {{ h.needs.youth }}</b></div>
-            <div class="home-row"><span>Animateurs</span><progress tuiProgressBar size="s" [value]="pct(h.placed.animators, h.needs.animators)" max="100"></progress><b>{{ h.placed.animators }} / {{ h.needs.animators }}</b></div>
-            <div class="home-row"><span>Bénévoles</span><progress tuiProgressBar size="s" [value]="pct(h.placed.volunteers, h.needs.volunteers)" max="100"></progress><b>{{ h.placed.volunteers }} / {{ h.needs.volunteers }}</b></div>
-            <p class="home-note">Total, toutes délégations confondues. Tous les bénévoles comptent dans les besoins.</p>
+            <div class="home-row"><span>Jeunes</span><progress tuiProgressBar size="s" data-c="b" [value]="pct(h.placed.youth, h.needs.youth)" max="100"></progress><b>{{ h.placed.youth }} / {{ h.needs.youth }}</b></div>
+            <div class="home-row"><span>Animateurs</span><progress tuiProgressBar size="s" data-c="g" [value]="pct(h.placed.animators, h.needs.animators)" max="100"></progress><b>{{ h.placed.animators }} / {{ h.needs.animators }}</b></div>
+            <div class="home-row"><span>Bénévoles</span><progress tuiProgressBar size="s" data-c="o" [value]="pct(h.placed.volunteers, h.needs.volunteers)" max="100"></progress><b>{{ h.placed.volunteers }} / {{ h.needs.volunteers }}</b></div>
           </section>
         }
 
         @if (d.gathering; as g) {
           <section class="home-card" aria-labelledby="home-gathering">
-            <h2 id="home-gathering">Remplissage : équipes et groupes de rassemblement</h2>
+            <div class="home-card-h"><h2 id="home-gathering">Remplissage : équipes et groupes</h2><a routerLink="/rassemblement">Voir</a></div>
             <h3>Équipes de rassemblement</h3>
-            <div class="home-row"><span>Équipes complètes</span><progress tuiProgressBar size="s" [value]="pct(g.teamsComplete, g.teamsTotal)" max="100"></progress><b>{{ g.teamsComplete }} / {{ g.teamsTotal }}</b></div>
-            <p class="home-note">{{ g.teamsWithoutGroup }} équipe(s) sans groupe de rassemblement.</p>
+            <div class="home-row"><span>Équipes complètes</span><progress tuiProgressBar size="s" data-c="g" [value]="pct(g.teamsComplete, g.teamsTotal)" max="100"></progress><b>{{ g.teamsComplete }} / {{ g.teamsTotal }}</b></div>
+            @if (g.teamsWithoutGroup > 0) { <p class="home-gap">{{ g.teamsWithoutGroup }} équipe(s) sans groupe.</p> }
             <h3>Groupes à remplir</h3>
             @for (grp of g.groups; track grp.id) {
-              <div class="home-row"><span>{{ grp.name }} · {{ categoryLabel(grp.category) }}</span><progress tuiProgressBar size="s" [value]="pct(grp.persons, grp.capacity)" max="100"></progress><b>{{ grp.persons }} / {{ grp.capacity }}</b></div>
+              <div class="home-row"><span>{{ grp.name }} <i class="home-tag" [attr.data-t]="grp.category">{{ categoryLabel(grp.category) }}</i></span><progress tuiProgressBar size="s" [attr.data-c]="fillColor(grp.persons, grp.capacity)" [value]="pct(grp.persons, grp.capacity)" max="100"></progress><b>{{ grp.persons }} / {{ grp.capacity }}</b></div>
             } @empty {
-              <p class="home-note">Tous les groupes avec une capacité sont remplis.</p>
+              <p class="home-note">Tous les groupes sont remplis.</p>
             }
-            <p class="home-note">Sélection au hasard parmi les groupes non remplis.</p>
           </section>
         }
 
         @if (d.arrivals.length) {
           <section class="home-card" aria-labelledby="home-arrivals">
-            <h2 id="home-arrivals">Dernières arrivées</h2>
-            <ul class="home-list">
+            <div class="home-card-h"><h2 id="home-arrivals">Dernières arrivées</h2><a routerLink="/inscriptions-familles">Voir</a></div>
+            <ul class="home-feed">
               @for (a of d.arrivals; track a.key) {
-                <li><a [routerLink]="a.path">{{ a.label }}</a><small>{{ a.at | date: 'd MMM, HH:mm' : undefined : 'fr' }}</small></li>
+                <li>
+                  <span class="home-av" [attr.data-k]="a.kind">{{ a.kind === 'candidature' ? 'BÉ' : 'FA' }}</span>
+                  <a [routerLink]="a.path"><b>{{ a.kind === 'candidature' ? 'Candidature bénévole' : 'Inscription de famille' }}</b><small>{{ ago(a.at) }}</small></a>
+                </li>
               }
             </ul>
           </section>
@@ -129,10 +138,13 @@
 
         @if (d.events.length) {
           <section class="home-card" aria-labelledby="home-events">
-            <h2 id="home-events">Prochains événements</h2>
-            <ul class="home-list">
+            <div class="home-card-h"><h2 id="home-events">Prochains événements</h2><a routerLink="/programme">Agenda</a></div>
+            <ul class="home-feed">
               @for (e of d.events; track e.id) {
-                <li><a routerLink="/programme">{{ e.title }}</a><small>{{ e.eventDate | date: 'd MMM' : undefined : 'fr' }}, {{ e.startTime }}@if (e.location) { · {{ e.location }} }</small></li>
+                <li>
+                  <span class="home-date"><b>{{ e.eventDate | date: 'd' : undefined : 'fr' }}</b>{{ e.eventDate | date: 'MMM' : undefined : 'fr' }}</span>
+                  <a routerLink="/programme"><b>{{ e.title }}</b><small>{{ e.startTime }}@if (e.location) { · {{ e.location }} }</small></a>
+                </li>
               }
             </ul>
           </section>
@@ -140,10 +152,10 @@
 
         @if (shortcuts().length) {
           <section class="home-card" aria-labelledby="home-shortcuts">
-            <h2 id="home-shortcuts">Raccourcis</h2>
+            <div class="home-card-h"><h2 id="home-shortcuts">Raccourcis</h2></div>
             <ul class="home-shortcuts">
               @for (s of shortcuts(); track s.path) {
-                <li><a [routerLink]="s.path">{{ s.label }}</a></li>
+                <li><a [routerLink]="s.path"><span class="home-sc-ico"><tui-icon [icon]="s.icon ?? '@tui.arrow-right'" /></span>{{ s.label }}</a></li>
               }
             </ul>
           </section>

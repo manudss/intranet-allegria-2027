@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { TuiIcon } from '@taiga-ui/core';
 import { TuiProgress } from '@taiga-ui/kit';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
@@ -49,7 +50,7 @@ const SHORTCUT_PATHS = [
 @Component({
   selector: 'app-accueil',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, RouterLink, ...TuiProgress],
+  imports: [DatePipe, DecimalPipe, RouterLink, TuiIcon, ...TuiProgress],
   templateUrl: './accueil.html',
   styleUrl: './accueil.scss',
 })
@@ -99,6 +100,52 @@ export class Accueil implements OnInit {
     const h = this.data()?.housing;
     return h ? Math.max(0, h.needs.total - h.offered.total) : 0;
   });
+
+  /** Filtre du fil d'activité : tout, inscriptions, événements ou notes. */
+  protected readonly feedFilter = signal<'all' | 'inscription' | 'événement' | 'note'>('all');
+  protected readonly feedFilters = [
+    { key: 'all', label: 'Tout' },
+    { key: 'inscription', label: 'Inscriptions' },
+    { key: 'événement', label: 'Événements' },
+    { key: 'note', label: 'Notes' },
+  ] as const;
+  protected readonly feedShown = computed(() => {
+    const f = this.feedFilter();
+    const feed = this.data()?.feed ?? [];
+    return f === 'all' ? feed : feed.filter((i) => (f === 'inscription' ? i.kind === 'inscription' || i.kind === 'candidature' : i.kind === f));
+  });
+  protected feedIcon(kind: string): string {
+    return kind === 'événement' ? '@tui.calendar' : kind === 'note' ? '@tui.file-text' : '@tui.users';
+  }
+
+  /** Phases du bandeau : avancement des trois grands chantiers. */
+  protected readonly phases = computed(() => {
+    const d = this.data();
+    if (!d) return [];
+    const out: { label: string; pct: number }[] = [];
+    const youth = d.kpis.find((k) => k.key === 'youth');
+    if (youth?.target) out.push({ label: 'Inscriptions', pct: this.pct(youth.value, youth.target) });
+    if (d.housing) out.push({ label: 'Hébergement', pct: this.pct(d.housing.placed.youth + d.housing.placed.animators + d.housing.placed.volunteers, d.housing.needs.total) });
+    if (d.gathering) out.push({ label: 'Équipes', pct: this.pct(d.gathering.teamsComplete, d.gathering.teamsTotal) });
+    return out;
+  });
+
+  protected readonly kpiColors: Record<string, string> = { families: 'r', youth: 'b', volunteers: 'g', housed: 'o' };
+  protected readonly kpiIcons: Record<string, string> = { families: '@tui.house', youth: '@tui.users', volunteers: '@tui.heart-handshake', housed: '@tui.bed' };
+
+  /** Couleur d'une jauge : rouge au-delà de la capacité, vert si complet, bleu sinon. */
+  protected fillColor(value: number, total: number): string {
+    return total > 0 && value > total ? 'r' : total > 0 && value >= total ? 'g' : 'b';
+  }
+
+  /** « il y a 12 min », « il y a 3 h », « hier »… */
+  protected ago(iso: string): string {
+    const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (min < 60) return `il y a ${min} min`;
+    if (min < 1440) return `il y a ${Math.round(min / 60)} h`;
+    const days = Math.round(min / 1440);
+    return days === 1 ? 'hier' : `il y a ${days} j`;
+  }
 
   protected categoryLabel(category: string): string {
     return category === 'TA' ? 'TA' : category === 'ES' ? 'ES' : 'Mixte';

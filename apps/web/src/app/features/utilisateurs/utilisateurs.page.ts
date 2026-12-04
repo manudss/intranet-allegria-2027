@@ -3,6 +3,9 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TuiAlertService, TuiCheckbox, TuiNotification } from '@taiga-ui/core';
 import { TuiTabs } from '@taiga-ui/kit';
+import { switchMap } from 'rxjs';
+import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
+import { TuiChip } from '@taiga-ui/kit';
 import { MODULE_LABELS } from '../../core/route-modules';
 import { DataTableAction, DataTableActionEvent, DataTableColumn } from '../../shared/data-table';
 import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
@@ -30,6 +33,16 @@ type Application = {
   motivation: string | null;
 };
 type Created = { volunteerId?: number; userId: number | null; provisionalPassword: string | null };
+type Override = {
+  id: number;
+  userId: number;
+  email: string;
+  module: string;
+  level: string;
+  scope: string;
+  reason: string | null;
+  expiresAt: string | null;
+};
 type RoleOpt = { id: number; code: string; label: string };
 type AccessRequest = {
   id: number;
@@ -54,7 +67,7 @@ type AccessRequest = {
 @Component({
   selector: 'app-utilisateurs',
   standalone: true,
-  imports: [FormsModule, TuiTabs, TuiCheckbox, TuiNotification, SelectFieldComponent, ...SHARED_IMPORTS],
+  imports: [FormsModule, TuiChip, TuiTabs, TuiCheckbox, TuiNotification, SelectFieldComponent, ...SHARED_IMPORTS],
   styleUrls: ['../../shared/crud.scss'],
   styles: `
     .toolbar { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; }
@@ -88,6 +101,7 @@ type AccessRequest = {
 
       <tui-tabs [activeItemIndex]="tabIndex()" (activeItemIndexChange)="tabIndex.set($event)">
         <button tuiTab type="button">Utilisateurs</button>
+        <button tuiTab type="button">Droits en plus @if (overrides().length) { ({{ overrides().length }}) }</button>
         <button tuiTab type="button">Candidatures bénévoles @if (applications().length) { ({{ applications().length }}) }</button>
         <button tuiTab type="button">Demandes d’accès @if (requests().length) { ({{ requests().length }}) }</button>
       </tui-tabs>
@@ -110,6 +124,13 @@ type AccessRequest = {
           </section>
         }
         @case (1) {
+          <section class="section" aria-label="Droits en plus">
+            <p class="muted">Exceptions individuelles, accordées en plus des rôles. Cliquez sur une ligne pour changer le niveau ou la retirer.</p>
+            <app-data-table [rows]="overrides()" [columns]="overrideColumns" [lineActions]="overrideActions" (rowSelected)="openOverride($event)" (actionSelected)="overrideAction($event)" />
+            @if (!overrides().length) { <p class="muted">Aucune exception en cours.</p> }
+          </section>
+        }
+        @case (2) {
           <section class="section" aria-label="Candidatures bénévoles">
             <app-data-table [rows]="applications()" [columns]="applicationColumns" [lineActions]="applicationActions" (rowSelected)="openApplication($event)" (actionSelected)="applicationAction($event)" />
             @if (!applications().length) { <p class="muted">Aucune candidature en attente.</p> }
@@ -152,7 +173,17 @@ type AccessRequest = {
             </div>
           </div>
           <div class="group">
-            <h3>Droit en plus (exception, sans date de fin)</h3>
+            <h3>Droits en plus (exceptions)</h3>
+            @for (o of overridesFor(p); track o.id) {
+              <div class="row-actions">
+                <span tuiChip size="s">{{ moduleLabel(o.module) }} · {{ levelLabel(o.level) }}</span>
+                <button tuiButton size="s" appearance="flat" type="button" (click)="openOverride(o)">Modifier</button>
+                <button tuiButton size="s" appearance="secondary-destructive" type="button" [disabled]="busy()" (click)="removeOverride(o)">Retirer</button>
+              </div>
+            } @empty {
+              <p class="muted">Aucune exception pour cette personne.</p>
+            }
+            <h3>Ajouter un droit en plus (sans date de fin)</h3>
             <app-select-field label="Module" icon="@tui.layout-grid" [options]="moduleOptions" [value]="grantModule()" (valueChange)="grantModule.set($event ?? '')" />
             <app-select-field label="Niveau" icon="@tui.shield" [options]="levelOptions" [value]="grantLevel()" (valueChange)="grantLevel.set($event ?? 'VIEW')" />
             <button tuiButton type="button" appearance="secondary" [disabled]="busy() || !grantModule()" (click)="grant(p)">Accorder ce droit</button>
@@ -165,6 +196,23 @@ type AccessRequest = {
           </div>
         }
         <footer><button tuiButton appearance="flat" type="button" (click)="closeDrawer()">Fermer</button></footer>
+      </tui-drawer>
+    }
+
+    @if (drawer() === 'override' && override(); as o) {
+      <tui-drawer direction="end">
+        <header><h2>{{ moduleLabel(o.module) }}</h2></header>
+        <p class="muted">{{ o.email }} · {{ o.expiresAt ? 'jusqu’au ' + (o.expiresAt | date: 'dd/MM/yyyy') : 'sans date de fin' }}</p>
+        @if (o.reason) { <p><strong>Motif :</strong> {{ o.reason }}</p> }
+        <div class="group">
+          <h3>Niveau</h3>
+          <app-select-field label="Niveau" icon="@tui.shield" [options]="levelOptions" [value]="editLevel() || o.level" (valueChange)="editLevel.set($event ?? '')" />
+        </div>
+        <footer>
+          <button tuiButton appearance="flat" type="button" (click)="closeDrawer()">Fermer</button>
+          <button tuiButton appearance="secondary-destructive" type="button" [disabled]="busy()" (click)="removeOverride(o)">Retirer</button>
+          <button tuiButton type="button" [disabled]="busy() || !editLevel() || editLevel() === o.level" (click)="changeLevel(o)">Enregistrer le niveau</button>
+        </footer>
       </tui-drawer>
     }
 
@@ -237,6 +285,7 @@ type AccessRequest = {
 export class UtilisateursPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly alerts = inject(TuiAlertService);
+  private readonly confirm = inject(ConfirmDialogService);
 
   protected readonly tabIndex = signal(0);
   protected readonly people = signal<Person[]>([]);
@@ -246,10 +295,13 @@ export class UtilisateursPage implements OnInit {
   protected readonly query = signal('');
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
-  protected readonly drawer = signal<'person' | 'add' | 'application' | 'request' | null>(null);
+  protected readonly drawer = signal<'person' | 'add' | 'application' | 'request' | 'override' | null>(null);
+  protected readonly overrides = signal<Override[]>([]);
+  protected readonly editLevel = signal('');
   protected readonly selectedKey = signal<number | null>(null);
   protected readonly person = computed(() => this.people().find((p) => p.id === this.selectedKey()) ?? null);
   protected readonly application = computed(() => this.applications().find((a) => a.id === this.selectedKey()) ?? null);
+  protected readonly override = computed(() => this.overrides().find((o) => o.id === this.selectedKey()) ?? null);
   protected readonly request = computed(() => this.requests().find((r) => r.id === this.selectedKey()) ?? null);
   protected readonly created = signal<{ email: string; password: string | null } | null>(null);
   protected readonly accountEmail = signal('');
@@ -288,6 +340,21 @@ export class UtilisateursPage implements OnInit {
       value: (p) => (p.roles.length ? p.roles.join(', ') : 'Aucun rôle'),
       presentation: { type: 'chips', autoColor: true, values: (p) => p.roles },
     },
+    {
+      key: 'overrides', label: 'Droits en plus', type: 'text', size: 'xlarge',
+      value: (p) => this.overridesFor(p).map((o) => this.overrideLabel(o)).join(', ') || 'Aucun',
+      presentation: { type: 'chips', values: (p) => this.overridesFor(p).map((o) => this.overrideLabel(o)) },
+    },
+  ];
+  protected readonly overrideColumns: readonly DataTableColumn<Override>[] = [
+    { key: 'email', label: 'Personne', type: 'text', size: 'large', value: (o) => o.email, presentation: { type: 'person' } },
+    { key: 'module', label: 'Module', type: 'list', size: 'medium', value: (o) => this.moduleLabel(o.module), presentation: { type: 'chip', autoColor: true, icon: () => '@tui.key-round' } },
+    { key: 'level', label: 'Niveau', type: 'list', size: 'small', value: (o) => this.levelLabel(o.level), presentation: { type: 'badge', appearance: (o) => (o.level === 'MANAGE' ? 'warning' : o.level === 'EDIT' ? 'info' : 'neutral') } },
+    { key: 'expires', label: 'Fin', type: 'text', size: 'small', value: (o) => (o.expiresAt ? o.expiresAt.slice(0, 10) : 'Sans date de fin') },
+    { key: 'reason', label: 'Motif', type: 'text', size: 'xlarge', value: (o) => o.reason || '—' },
+  ];
+  protected readonly overrideActions: readonly DataTableAction<Override>[] = [
+    { id: 'remove', label: 'Retirer', icon: '@tui.trash', appearance: 'secondary-destructive' },
   ];
   protected readonly applicationColumns: readonly DataTableColumn<Application>[] = [
     {
@@ -329,6 +396,15 @@ export class UtilisateursPage implements OnInit {
   protected moduleLabel(code: string): string {
     return MODULE_LABELS[code] ?? code;
   }
+  protected levelLabel(code: string): string {
+    return this.levelOptions.find((l) => l.value === code)?.label ?? code;
+  }
+  protected overrideLabel(o: Override): string {
+    return `${this.moduleLabel(o.module)} · ${this.levelLabel(o.level)}`;
+  }
+  protected overridesFor(p: Person): Override[] {
+    return p.userId ? this.overrides().filter((o) => o.userId === p.userId) : [];
+  }
   protected accountLabel(p: Person): string {
     return !p.hasAccount ? 'Pas de compte' : p.isActive ? 'Compte actif' : 'Compte désactivé';
   }
@@ -355,6 +431,10 @@ export class UtilisateursPage implements OnInit {
     this.http.get<AccessRequest[]>('/api/access/requests').subscribe({
       next: (r) => this.requests.set(r),
       error: () => this.requests.set([]),
+    });
+    this.http.get<Override[]>('/api/access/overrides').subscribe({
+      next: (o) => this.overrides.set(o),
+      error: () => this.overrides.set([]),
     });
     this.http.get<Application[]>('/api/users/admin/applications').subscribe({
       next: (a) => this.applications.set(a),
@@ -395,6 +475,33 @@ export class UtilisateursPage implements OnInit {
   protected openRequest(r: AccessRequest): void {
     this.selectedKey.set(r.id);
     this.drawer.set('request');
+  }
+  protected openOverride(o: Override): void {
+    this.selectedKey.set(o.id);
+    this.editLevel.set('');
+    this.drawer.set('override');
+  }
+  protected overrideAction(event: DataTableActionEvent<Override>): void {
+    this.removeOverride(event.row);
+  }
+  protected removeOverride(o: Override): void {
+    this.confirm
+      .ask({ title: 'Retirer ce droit', message: `Retirer « ${this.overrideLabel(o)} » à ${o.email} ? La personne perd cet accès à sa prochaine connexion.`, yes: 'Retirer' })
+      .subscribe((yes) => {
+        if (yes) this.run(this.http.delete(`/api/access/overrides/${o.id}`), 'Droit retiré.', 'Action impossible.', undefined, this.drawer() === 'override');
+      });
+  }
+  protected changeLevel(o: Override): void {
+    const level = this.editLevel();
+    this.run(
+      this.http.delete(`/api/access/overrides/${o.id}`).pipe(
+        switchMap(() => this.http.post('/api/access/overrides', { userId: o.userId, module: o.module, level, scope: o.scope, reason: o.reason || 'Niveau modifié depuis la page Utilisateurs', expiresAt: o.expiresAt })),
+      ),
+      'Niveau modifié.',
+      'Action impossible.',
+      undefined,
+      true,
+    );
   }
   protected openAdd(): void {
     this.drawer.set('add');

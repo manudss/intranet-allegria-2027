@@ -21,6 +21,11 @@ name: PR Previews
 #   Actions > PR Previews > Run workflow. Services are created on the first demand and
 #   deleted when the PR closes. The free Neon branch per PR is still prepared on open.
 on:
+  # Safety net: the pull_request_target `closed` run has been failing at startup (no job) since
+  # 3 Dec 2026, so previews were never deleted. Every push on main (a merge) now sweeps the
+  # previews of all closed PRs, from trusted default-branch code.
+  push:
+    branches: [main]
   pull_request_target:
     types: [opened, reopened, synchronize, closed]
   issue_comment:
@@ -211,3 +216,30 @@ jobs:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           api_key: ${{ secrets.NEON_API_KEY }}
           branch: preview/pr-${{ github.event.pull_request.number }}
+
+  sweep-closed:
+    name: Delete the previews of closed or merged PRs (push on main)
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the default branch (trusted code)
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Delete Render services of closed PRs
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          SWEEP: '1'
+        run: |
+          set -euo pipefail
+          for n in $(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&per_page=50" --jq '.[].number'); do
+            PR_NUMBER="$n" node scripts/render-pr-previews.mjs cleanup
+          done

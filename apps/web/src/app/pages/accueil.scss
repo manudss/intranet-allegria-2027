@@ -1,5 +1,6 @@
 /* Palette de la maquette « mix » : rose #d52f57, orange #f5a623, bleu #526ed3, vert #1f9d6b. */
-:host { display: block; width: 100%; }
+:host { display: block; width: 100%; padding: 14px 20px 24px; box-sizing: border-box; }
+@media (max-width: 600px) { :host { padding: 8px 12px 20px; } }
 .home { display: grid; gap: 14px; width: 100%; max-width: none; padding: 0; background: transparent; box-shadow: none; }
 .home-note { margin: .5rem 0 0; color: #777; font-size: .8rem; }
 .home-ok { display: flex; align-items: center; gap: .5rem; margin: 0; font-weight: 600; color: #137a52; }

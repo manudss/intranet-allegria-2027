@@ -7,7 +7,7 @@ import { unseal } from '../../app/core/family-registration/registration-health.s
 
 describe('Fictional health seed', () => {
   it('covers every field, mixes signed and unsigned records, and carries no real data', () => {
-    const all = [0, 1, 2, 3].map(demoHealth);
+    const all = [0, 1, 2, 3, 4].map(demoHealth);
     for (const h of all) expect(Object.keys(h.answers).sort()).toEqual([...HEALTH_FIELDS].sort());
     expect(all.some((h) => h.signature)).toBe(true);
     expect(all.some((h) => !h.signature)).toBe(true);
@@ -26,7 +26,7 @@ describe('Fictional health seed', () => {
     const ds = {
       query: async (sql: string, p: unknown[] = []) => {
         if (sql.startsWith('SELECT')) return [{ id: family.id, dossier: family }];
-        if (sql.startsWith('INSERT')) inserted.push({ id: p[1] as string, env: p[2] as string });
+        if (sql.startsWith('INSERT') && sql.includes('registration_health_submissions')) inserted.push({ id: p[1] as string, env: p[2] as string });
         return [];
       },
     } as never;

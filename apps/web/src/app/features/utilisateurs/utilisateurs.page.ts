@@ -3,16 +3,27 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { MODULE_LABELS } from '../../core/route-modules';
 
-type AdminUser = {
-  id: number;
-  email: string;
-  isActive: boolean;
+type Person = {
   volunteerId: number | null;
-  volunteerName: string | null;
+  userId: number | null;
+  name: string | null;
+  email: string | null;
+  hasAccount: boolean;
+  isActive: boolean | null;
   roles: string[];
 };
+type Application = {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  missionsOfInterest: string[] | null;
+  availability: string | null;
+  motivation: string | null;
+};
+type Created = { volunteerId?: number; userId: number | null; provisionalPassword: string | null };
 type RoleOpt = { id: number; code: string; label: string };
-type Linkable = { id: number; firstName: string; lastName: string };
 type AccessRequest = {
   id: number;
   userId: number;
@@ -41,13 +52,16 @@ type AccessRequest = {
     <section class="page usr">
       <h1>Utilisateurs</h1>
       <p class="intro">
-        Créez ou désactivez un compte, liez-le à une fiche bénévole et cochez ses rôles. Les droits
+        Cherchez un bénévole pour lui donner des rôles ou un droit précis, ajoutez un nouveau bénévole, validez les candidatures du site public. Les droits
         précis se règlent dans Paramètres et rôles. Un rôle ajouté ou retiré s’applique à la
         prochaine connexion de la personne.
       </p>
 
       <nav class="usr-tabs" role="tablist" aria-label="Sections">
         <button type="button" role="tab" [class.active]="tab() === 'users'" [attr.aria-selected]="tab() === 'users'" (click)="tab.set('users')">Utilisateurs</button>
+        <button type="button" role="tab" [class.active]="tab() === 'applications'" [attr.aria-selected]="tab() === 'applications'" (click)="tab.set('applications')">
+          Candidatures bénévoles @if (applications().length) { ({{ applications().length }}) }
+        </button>
         <button type="button" role="tab" [class.active]="tab() === 'requests'" [attr.aria-selected]="tab() === 'requests'" (click)="tab.set('requests')">
           Demandes d’accès @if (requests().length) { ({{ requests().length }}) }
         </button>
@@ -57,64 +71,98 @@ type AccessRequest = {
         <p class="usr-msg" [class.usr-err]="m.kind === 'error'" role="status">{{ m.text }}</p>
       }
 
+      @if (created(); as c) {
+        <p class="usr-msg" role="status">
+          Compte créé pour {{ c.email }}.
+          @if (c.password) { Mot de passe provisoire (à communiquer vous-même, affiché une seule fois) : <code>{{ c.password }}</code> }
+          @else { Cet email avait déjà un compte : il a été lié, son mot de passe n’a pas changé. }
+          Rôle donné : Animateur.
+        </p>
+      }
+
       @if (tab() === 'users') {
         <div class="usr-bar">
-          <input type="search" placeholder="Rechercher (email, nom)" [ngModel]="filter()" (ngModelChange)="filter.set($event)" aria-label="Rechercher un utilisateur" />
-          <button type="button" (click)="creating.set(!creating())">{{ creating() ? 'Annuler' : 'Créer un compte' }}</button>
+          <input type="search" placeholder="Chercher un bénévole (nom, email)" [ngModel]="query()" (ngModelChange)="search($event)" aria-label="Chercher un bénévole ou un compte" />
+          <button type="button" (click)="adding.set(!adding())">{{ adding() ? 'Annuler' : 'Ajouter un bénévole' }}</button>
         </div>
 
-        @if (creating()) {
-          <form class="usr-card" (ngSubmit)="create()">
-            <label>Email <input type="email" name="email" [(ngModel)]="newEmail" required /></label>
-            <label>Mot de passe provisoire (10 caractères au moins) <input type="text" name="pwd" [(ngModel)]="newPassword" minlength="10" required autocomplete="off" /></label>
-            <p class="usr-hint">Communiquez-le à la personne vous-même : aucun e-mail n’est envoyé.</p>
-            <button type="submit" [disabled]="busy()">Créer</button>
+        @if (adding()) {
+          <form class="usr-card" (ngSubmit)="addVolunteer()">
+            <label>Prénom <input name="fn" [(ngModel)]="newFirst" required /></label>
+            <label>Nom <input name="ln" [(ngModel)]="newLast" required /></label>
+            <label>Email <input type="email" name="em" [(ngModel)]="newEmail" /></label>
+            <label>Téléphone <input name="ph" [(ngModel)]="newPhone" /></label>
+            <label class="usr-check"><input type="checkbox" name="acc" [(ngModel)]="newAccount" /> Créer aussi son compte (rôle Animateur, email nécessaire)</label>
+            <p class="usr-hint">Aucun e-mail n’est envoyé : le mot de passe provisoire s’affiche ici une fois.</p>
+            <button type="submit" [disabled]="busy()">Ajouter</button>
           </form>
         }
 
+        <p class="usr-sub">{{ people().length }} résultat(s){{ query().trim() ? '' : ' (les 50 premiers, utilisez la recherche)' }}</p>
         <ul class="usr-list">
-          @for (u of filtered(); track u.id) {
-            <li class="usr-card" [class.usr-off]="!u.isActive">
+          @for (p of people(); track (p.volunteerId ?? 0) + '-' + (p.userId ?? 0)) {
+            <li class="usr-card" [class.usr-off]="p.isActive === false">
               <div class="usr-head">
                 <div>
-                  <strong>{{ u.volunteerName || u.email }}</strong>
-                  <span class="usr-sub">{{ u.email }} · {{ u.isActive ? 'Actif' : 'Désactivé' }}</span>
-                  <span class="usr-sub">{{ u.roles.length ? u.roles.join(', ') : 'Aucun rôle' }}</span>
+                  <strong>{{ p.name || p.email }}</strong>
+                  <span class="usr-sub">{{ p.email || 'Pas d’email' }} · {{ !p.hasAccount ? 'Pas de compte' : p.isActive ? 'Compte actif' : 'Compte désactivé' }}</span>
+                  <span class="usr-sub">{{ p.roles.length ? p.roles.join(', ') : 'Aucun rôle' }}</span>
                 </div>
-                <button type="button" (click)="toggle(u.id)">{{ open() === u.id ? 'Fermer' : 'Modifier' }}</button>
+                <button type="button" (click)="toggle(key(p))">{{ open() === key(p) ? 'Fermer' : 'Gérer les droits' }}</button>
               </div>
-              @if (open() === u.id) {
-                <fieldset class="usr-roles">
-                  <legend>Rôles</legend>
-                  @for (r of roles(); track r.id) {
-                    <label class="usr-check">
-                      <input type="checkbox" [checked]="u.roles.includes(r.code)" [disabled]="busy()" (change)="setRole(u, r, $any($event.target).checked)" />
-                      {{ r.label }}
-                    </label>
-                  }
-                </fieldset>
-
-                <div class="usr-link">
-                  <strong>Fiche bénévole</strong>
-                  @if (u.volunteerId) {
-                    <span>{{ u.volunteerName }}</span>
-                    <button type="button" [disabled]="busy()" (click)="link(u, null)">Délier</button>
-                  } @else {
-                    <span class="usr-sub">Aucune fiche liée</span>
-                    <input type="search" placeholder="Nom de la fiche à lier" [ngModel]="volQuery()" (ngModelChange)="searchVolunteers($event)" aria-label="Chercher une fiche bénévole" />
-                    @for (v of linkable(); track v.id) {
-                      <button type="button" class="usr-pick" [disabled]="busy()" (click)="link(u, v.id)">{{ v.firstName }} {{ v.lastName }}</button>
+              @if (open() === key(p)) {
+                @if (!p.hasAccount && p.volunteerId) {
+                  <div class="usr-link">
+                    <input type="email" placeholder="Email du compte" [ngModel]="accountEmail() || p.email || ''" (ngModelChange)="accountEmail.set($event)" aria-label="Email du compte" />
+                    <button type="button" [disabled]="busy()" (click)="createAccount(p)">Créer le compte (rôle Animateur)</button>
+                  </div>
+                } @else if (p.userId) {
+                  <fieldset class="usr-roles">
+                    <legend>Rôles</legend>
+                    @for (r of roles(); track r.id) {
+                      <label class="usr-check">
+                        <input type="checkbox" [checked]="p.roles.includes(r.code)" [disabled]="busy()" (change)="setRole(p, r, $any($event.target).checked)" />
+                        {{ r.label }}
+                      </label>
                     }
-                  }
-                </div>
-
-                <button type="button" [disabled]="busy()" (click)="setActive(u, !u.isActive)">{{ u.isActive ? 'Désactiver le compte' : 'Réactiver le compte' }}</button>
+                  </fieldset>
+                  <div class="usr-link">
+                    <strong>Droit en plus (exception, sans date de fin)</strong>
+                    <select [ngModel]="grantModule()" (ngModelChange)="grantModule.set($event)" aria-label="Module">
+                      <option value="">Choisir un module</option>
+                      @for (m of moduleCodes; track m) { <option [value]="m">{{ moduleLabel(m) }}</option> }
+                    </select>
+                    <select [ngModel]="grantLevel()" (ngModelChange)="grantLevel.set($event)" aria-label="Niveau">
+                      <option value="VIEW">Voir</option>
+                      <option value="EDIT">Modifier</option>
+                      <option value="MANAGE">Gérer</option>
+                    </select>
+                    <button type="button" [disabled]="busy() || !grantModule()" (click)="grant(p)">Accorder</button>
+                  </div>
+                  <button type="button" [disabled]="busy()" (click)="setActive(p, !p.isActive)">{{ p.isActive ? 'Désactiver le compte' : 'Réactiver le compte' }}</button>
+                }
               }
             </li>
           } @empty {
-            <li class="usr-sub">Aucun utilisateur.</li>
+            <li class="usr-sub">Aucun résultat.</li>
           }
         </ul>
+      } @else if (tab() === 'applications') {
+        @for (a of applications(); track a.id) {
+          <article class="usr-card">
+            <strong>{{ a.firstName }} {{ a.lastName }}</strong>
+            <span class="usr-sub">{{ a.email }} · {{ a.phone }}</span>
+            @if (a.missionsOfInterest?.length) { <span class="usr-sub">Missions : {{ a.missionsOfInterest!.join(', ') }}</span> }
+            @if (a.availability) { <span class="usr-sub">Disponibilités : {{ a.availability }}</span> }
+            @if (a.motivation) { <p>{{ a.motivation }}</p> }
+            <div class="usr-actions">
+              <button type="button" [disabled]="busy()" (click)="approveApplication(a)">Valider (fiche, compte, rôle Animateur)</button>
+              <button type="button" [disabled]="busy()" (click)="rejectApplication(a)">Refuser</button>
+            </div>
+          </article>
+        } @empty {
+          <p class="usr-sub">Aucune candidature en attente.</p>
+        }
       } @else {
         @for (r of requests(); track r.id) {
           <article class="usr-card">
@@ -152,31 +200,33 @@ type AccessRequest = {
     .usr-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
     .usr-msg { padding: .5rem .75rem; border-radius: .5rem; background: #e8f5ec; }
     .usr-err { background: #fdecea; }
+    .usr-bar input { min-width: 16rem; }
   `,
 })
 export class UtilisateursPage implements OnInit {
   private readonly http = inject(HttpClient);
 
-  protected readonly tab = signal<'users' | 'requests'>('users');
-  protected readonly users = signal<AdminUser[]>([]);
+  protected readonly tab = signal<'users' | 'applications' | 'requests'>('users');
+  protected readonly people = signal<Person[]>([]);
   protected readonly roles = signal<RoleOpt[]>([]);
   protected readonly requests = signal<AccessRequest[]>([]);
-  protected readonly filter = signal('');
-  protected readonly open = signal<number | null>(null);
-  protected readonly creating = signal(false);
+  protected readonly applications = signal<Application[]>([]);
+  protected readonly query = signal('');
+  protected readonly open = signal<string | null>(null);
+  protected readonly adding = signal(false);
   protected readonly busy = signal(false);
   protected readonly message = signal<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  protected readonly volQuery = signal('');
-  protected readonly linkable = signal<Linkable[]>([]);
+  protected readonly created = signal<{ email: string; password: string | null } | null>(null);
+  protected readonly accountEmail = signal('');
+  protected readonly grantModule = signal('');
+  protected readonly grantLevel = signal('VIEW');
+  protected readonly moduleCodes = Object.keys(MODULE_LABELS);
+  protected newFirst = '';
+  protected newLast = '';
   protected newEmail = '';
-  protected newPassword = '';
-
-  protected readonly filtered = computed(() => {
-    const q = this.filter().trim().toLowerCase();
-    return this.users().filter(
-      (u) => !q || u.email.toLowerCase().includes(q) || (u.volunteerName ?? '').toLowerCase().includes(q),
-    );
-  });
+  protected newPhone = '';
+  protected newAccount = true;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   ngOnInit(): void {
     this.reload();
@@ -186,15 +236,33 @@ export class UtilisateursPage implements OnInit {
   protected moduleLabel(code: string): string {
     return MODULE_LABELS[code] ?? code;
   }
+  protected key(p: Person): string {
+    return `${p.volunteerId ?? 0}-${p.userId ?? 0}`;
+  }
+
+  protected search(q: string): void {
+    this.query.set(q);
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.loadPeople(), 250);
+  }
+
+  private loadPeople(): void {
+    const q = this.query().trim();
+    this.http.get<Person[]>('/api/users/admin/people', { params: q ? { q } : {} }).subscribe({
+      next: (p) => this.people.set(p),
+      error: () => this.fail('Impossible de charger la liste.'),
+    });
+  }
 
   private reload(): void {
-    this.http.get<AdminUser[]>('/api/users/admin/list').subscribe({
-      next: (u) => this.users.set(u),
-      error: () => this.fail('Impossible de charger les utilisateurs.'),
-    });
+    this.loadPeople();
     this.http.get<AccessRequest[]>('/api/access/requests').subscribe({
       next: (r) => this.requests.set(r),
       error: () => this.requests.set([]),
+    });
+    this.http.get<Application[]>('/api/users/admin/applications').subscribe({
+      next: (a) => this.applications.set(a),
+      error: () => this.applications.set([]),
     });
   }
 
@@ -205,48 +273,72 @@ export class UtilisateursPage implements OnInit {
   private fail(text: string): void {
     this.message.set({ kind: 'error', text });
   }
-  private run(request: import('rxjs').Observable<unknown>, success: string, error: string): void {
+  private run<T>(request: import('rxjs').Observable<T>, success: string, error: string, done?: (r: T) => void): void {
     this.busy.set(true);
+    this.created.set(null);
     request.subscribe({
-      next: () => { this.busy.set(false); this.ok(success); },
+      next: (r) => { this.busy.set(false); done?.(r); this.ok(success); },
       error: (e) => { this.busy.set(false); this.fail(e?.error?.message ? String(e.error.message) : error); },
     });
   }
 
-  protected toggle(id: number): void {
-    this.open.set(this.open() === id ? null : id);
-    this.volQuery.set('');
-    this.linkable.set([]);
+  protected toggle(key: string): void {
+    this.open.set(this.open() === key ? null : key);
+    this.accountEmail.set('');
+    this.grantModule.set('');
   }
 
-  protected create(): void {
+  private showCreated(email: string, r: Created): void {
+    this.created.set({ email, password: r.provisionalPassword });
+  }
+
+  protected addVolunteer(): void {
     const email = this.newEmail.trim();
-    if (!email || this.newPassword.length < 10) return this.fail('Email et mot de passe (10 caractères au moins) requis.');
-    this.run(this.http.post('/api/users', { email, password: this.newPassword }), 'Compte créé.', 'Création impossible (email déjà utilisé ?).');
-    this.newEmail = '';
-    this.newPassword = '';
-    this.creating.set(false);
+    if (!this.newFirst.trim() || !this.newLast.trim()) return this.fail('Prénom et nom obligatoires.');
+    if (this.newAccount && !email) return this.fail('Un email est nécessaire pour créer le compte.');
+    this.run(
+      this.http.post<Created>('/api/users/admin/volunteers', {
+        firstName: this.newFirst, lastName: this.newLast, email, phone: this.newPhone, createAccount: this.newAccount,
+      }),
+      'Bénévole ajouté.',
+      'Ajout impossible.',
+      (r) => { if (r.userId) this.showCreated(email, r); },
+    );
+    this.newFirst = this.newLast = this.newEmail = this.newPhone = '';
+    this.adding.set(false);
   }
 
-  protected setActive(u: AdminUser, isActive: boolean): void {
-    this.run(this.http.patch(`/api/users/${u.id}`, { isActive }), isActive ? 'Compte réactivé.' : 'Compte désactivé.', 'Changement impossible.');
+  protected createAccount(p: Person): void {
+    const email = (this.accountEmail() || p.email || '').trim();
+    if (!p.volunteerId || !email) return this.fail('Un email est nécessaire.');
+    this.run(this.http.post<Created>(`/api/users/admin/volunteers/${p.volunteerId}/account`, { email }), 'Compte créé.', 'Création impossible.', (r) => this.showCreated(email, r));
   }
 
-  protected setRole(u: AdminUser, role: RoleOpt, checked: boolean): void {
-    const url = `/api/roles/users/${u.id}/${role.id}`;
-    this.run(checked ? this.http.post(url, {}) : this.http.delete(url), checked ? 'Rôle ajouté.' : 'Rôle retiré.', 'Changement de rôle impossible.');
+  protected setActive(p: Person, isActive: boolean): void {
+    this.run(this.http.patch(`/api/users/${p.userId}`, { isActive }), isActive ? 'Compte réactivé.' : 'Compte désactivé.', 'Changement impossible.');
   }
 
-  protected searchVolunteers(q: string): void {
-    this.volQuery.set(q);
-    if (q.trim().length < 2) return this.linkable.set([]);
-    this.http.get<Linkable[]>('/api/users/admin/volunteers', { params: { q } }).subscribe((v) => this.linkable.set(v));
+  protected setRole(p: Person, role: RoleOpt, checked: boolean): void {
+    const url = `/api/roles/users/${p.userId}/${role.id}`;
+    this.run(checked ? this.http.post(url, {}) : this.http.delete(url), checked ? 'Rôle ajouté.' : 'Rôle retiré (appliqué à la prochaine connexion).', 'Changement de rôle impossible.');
   }
 
-  protected link(u: AdminUser, volunteerId: number | null): void {
-    this.run(this.http.put(`/api/users/${u.id}/volunteer`, { volunteerId }), volunteerId ? 'Fiche liée.' : 'Fiche déliée.', 'Lien impossible.');
-    this.volQuery.set('');
-    this.linkable.set([]);
+  protected grant(p: Person): void {
+    this.run(
+      this.http.post('/api/access/overrides', {
+        userId: p.userId, module: this.grantModule(), level: this.grantLevel(), scope: 'ALL',
+        reason: 'Accordé depuis la page Utilisateurs', expiresAt: null,
+      }),
+      'Droit accordé, sans date de fin.',
+      'Action impossible.',
+    );
+  }
+
+  protected approveApplication(a: Application): void {
+    this.run(this.http.post<Created>(`/api/users/admin/applications/${a.id}/approve`, {}), 'Candidature validée.', 'Validation impossible.', (r) => this.showCreated(a.email, r));
+  }
+  protected rejectApplication(a: Application): void {
+    this.run(this.http.post(`/api/users/admin/applications/${a.id}/reject`, {}), 'Candidature refusée.', 'Action impossible.');
   }
 
   protected approveOverride(r: AccessRequest): void {

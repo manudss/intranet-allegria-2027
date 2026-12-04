@@ -32,9 +32,9 @@ describe('NAV_GROUPS (structure du menu)', () => {
     ]);
   });
 
-  it('contient 33 entrées, sans le Glossaire', () => {
+  it('contient 34 entrées, sans le Glossaire', () => {
     const items = NAV_GROUPS.flatMap((g) => g.items);
-    expect(items).toHaveLength(33);
+    expect(items).toHaveLength(34);
     expect(items.some((i) => i.path === '/glossaire')).toBe(false);
   });
 
@@ -58,7 +58,7 @@ describe('filterMenu (droits, même règle que roleGuard)', () => {
     expect(rolesByPath.get('/accueil')).toEqual([]);
   });
 
-  it('avec tous les rôles : les 12 groupes et les 33 entrées, toutes en groupes', () => {
+  it('avec tous les rôles : les 12 groupes et les 34 entrées, toutes en groupes', () => {
     const allRoles = [
       'ADMIN',
       'COORDINATOR',
@@ -74,7 +74,7 @@ describe('filterMenu (droits, même règle que roleGuard)', () => {
     expect(entries).toHaveLength(12);
     expect(entries.every((entry) => entry.kind === 'group')).toBe(true);
     const items = entries.flatMap((entry) => (entry.kind === 'group' ? entry.items : [entry]));
-    expect(items).toHaveLength(33);
+    expect(items).toHaveLength(34);
   });
 
   it('masque une page sans droit de lecture sur son module, même si le rôle passe', () => {

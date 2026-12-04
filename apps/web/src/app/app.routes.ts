@@ -424,6 +424,11 @@ export const appRoutes: Route[] = [
           ),
       },
       {
+        path: 'mon-profil',
+        title: 'Mon profil',
+        loadComponent: () => import('./features/mon-profil/mon-profil.page').then((m) => m.MonProfilPage),
+      },
+      {
         path: 'utilisateurs',
         title: 'Utilisateurs',
         canActivate: [roleGuard],

@@ -12,6 +12,8 @@ import { VolunteerTeamsService } from '../volunteer-teams/volunteer-teams.servic
 import { VolunteersService } from '../volunteers/volunteers.service';
 
 const READ_ROLES = ['ADMIN', 'COORDINATOR', 'HEALTH', 'VOLUNTEERS', 'LOGISTICS', 'VIEWER'];
+/** Profil personnel : tout bénévole connecté, y compris les animateurs (rôle des bénévoles validés). */
+const PROFILE_ROLES = [...READ_ROLES, 'ANIMATOR'];
 
 type UserRequest = { user: { id: number; email: string; roles: string[] } };
 
@@ -28,14 +30,14 @@ export class MySpaceController {
   ) {}
 
   @ApiOperation({ summary: 'Profil bénévole de l utilisateur authentifié' })
-  @Roles(...READ_ROLES)
+  @Roles(...PROFILE_ROLES)
   @Get('volunteer')
   async getMyVolunteer(@Req() req: UserRequest): Promise<Volunteer> {
     return this.findMyVolunteer(req);
   }
 
   @ApiOperation({ summary: 'Mettre à jour les coordonnées du bénévole authentifié (téléphone, email)' })
-  @Roles(...READ_ROLES)
+  @Roles(...PROFILE_ROLES)
   @Patch('volunteer')
   async updateMyVolunteer(@Req() req: UserRequest, @Body() dto: UpdateMyVolunteerDto) {
     return this.volunteersService.updateOwnProfile(req.user.id, dto);

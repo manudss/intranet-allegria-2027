@@ -1,4 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../entities';
@@ -176,28 +177,155 @@ export class UsersService {
     return { items, total, hasMore: offset + items.length < total };
   }
 
-  /** Page Utilisateurs (ADMIN) : tous les comptes, avec rôles et fiche bénévole liée. */
-  async listForAdmin() {
-    const rows: {
-      id: number; email: string; isActive: boolean; volunteerId: number | null;
-      firstName: string | null; lastName: string | null;
-    }[] = await this.usersRepository.query(
-      `SELECT u.id, u.email, u."isActive", v.id AS "volunteerId", v."firstName", v."lastName"
+  /**
+   * Page Utilisateurs (ADMIN) : liste de personnes = fiches bénévoles (avec ou sans compte) et
+   * comptes sans fiche. Recherche par nom ou email ; 50 résultats au plus, tri par nom.
+   */
+  async listPeople(q: string | undefined) {
+    const text = (q ?? '').trim();
+    const like = text ? `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+    type Row = {
+      volunteerId: number | null; firstName: string | null; lastName: string | null;
+      volunteerEmail: string | null; userId: number | null; email: string | null; isActive: boolean | null;
+    };
+    const vols: Row[] = await this.usersRepository.query(
+      `SELECT v.id AS "volunteerId", v."firstName", v."lastName", v.email AS "volunteerEmail",
+              u.id AS "userId", u.email, u."isActive"
+         FROM volunteers v LEFT JOIN users u ON u.id = v.user_id
+        WHERE $1::text IS NULL OR (v."firstName" || ' ' || v."lastName") ILIKE $1 ESCAPE '\\'
+              OR (v."lastName" || ' ' || v."firstName") ILIKE $1 ESCAPE '\\'
+              OR v.email ILIKE $1 ESCAPE '\\' OR u.email ILIKE $1 ESCAPE '\\'
+        ORDER BY lower(v."lastName"), lower(v."firstName") LIMIT 50`,
+      [like],
+    );
+    const orphans: Row[] = await this.usersRepository.query(
+      `SELECT NULL::int AS "volunteerId", NULL AS "firstName", NULL AS "lastName", NULL AS "volunteerEmail",
+              u.id AS "userId", u.email, u."isActive"
          FROM users u
-         LEFT JOIN LATERAL (SELECT id, "firstName", "lastName" FROM volunteers WHERE user_id = u.id ORDER BY id LIMIT 1) v ON true
-        ORDER BY lower(u.email), u.id LIMIT 1000`,
+        WHERE NOT EXISTS (SELECT 1 FROM volunteers x WHERE x.user_id = u.id)
+          AND ($1::text IS NULL OR u.email ILIKE $1 ESCAPE '\\')
+        ORDER BY lower(u.email) LIMIT 50`,
+      [like],
     );
-    const roleRows: { user_id: number; code: string }[] = await this.usersRepository.query(
-      `SELECT ur.user_id, r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id ORDER BY r.code`,
-    );
+    const rows = [...vols, ...orphans].slice(0, 50);
+    const ids = rows.map((r) => r.userId).filter((x): x is number => x !== null).map(Number);
+    const roleRows: { user_id: number; code: string }[] = ids.length
+      ? await this.usersRepository.query(
+          `SELECT ur.user_id, r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+            WHERE ur.user_id = ANY($1::int[]) ORDER BY r.code`,
+          [ids],
+        )
+      : [];
     return rows.map((r) => ({
-      id: Number(r.id),
-      email: r.email,
-      isActive: r.isActive,
       volunteerId: r.volunteerId === null ? null : Number(r.volunteerId),
-      volunteerName: [r.firstName, r.lastName].filter(Boolean).join(' ') || null,
-      roles: roleRows.filter((x) => Number(x.user_id) === Number(r.id)).map((x) => x.code),
+      userId: r.userId === null ? null : Number(r.userId),
+      name: [r.firstName, r.lastName].filter(Boolean).join(' ') || null,
+      email: r.email ?? r.volunteerEmail,
+      hasAccount: r.userId !== null,
+      isActive: r.isActive,
+      roles: r.userId === null ? [] : roleRows.filter((x) => Number(x.user_id) === Number(r.userId)).map((x) => x.code),
     }));
+  }
+
+  private provisionalPassword(): string {
+    return randomBytes(9).toString('base64url');
+  }
+
+  /** Crée (ou retrouve par email) le compte d'une fiche, lui donne le rôle ANIMATOR et le lie. */
+  private async createAccountForVolunteer(
+    manager: import('typeorm').EntityManager,
+    volunteerId: number,
+    email: string,
+  ): Promise<{ userId: number; provisionalPassword: string | null }> {
+    const mail = email.toLowerCase().trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) throw new BadRequestException("L'adresse email est invalide");
+    let provisional: string | null = null;
+    const [existing] = await manager.query(`SELECT id FROM users WHERE email = $1`, [mail]);
+    let userId: number;
+    if (existing) {
+      userId = Number(existing.id);
+      const [taken] = await manager.query(`SELECT id FROM volunteers WHERE user_id = $1 AND id <> $2`, [userId, volunteerId]);
+      if (taken) throw new ConflictException('Cet email a déjà un compte lié à une autre fiche.');
+    } else {
+      provisional = this.provisionalPassword();
+      const [row] = await manager.query(
+        `INSERT INTO users (email, "passwordHash", "isActive") VALUES ($1, $2, true) RETURNING id`,
+        [mail, hashPassword(provisional)],
+      );
+      userId = Number(row.id);
+    }
+    await manager.query(`UPDATE volunteers SET user_id = $1 WHERE id = $2`, [userId, volunteerId]);
+    await manager.query(
+      `INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'ANIMATOR' ON CONFLICT DO NOTHING`,
+      [userId],
+    );
+    return { userId, provisionalPassword: provisional };
+  }
+
+  /** Crée le compte d'une fiche existante (rôle ANIMATOR par défaut, comme les bénévoles validés). */
+  async createAccountFor(volunteerId: number, email?: string) {
+    return this.usersRepository.manager.transaction(async (manager) => {
+      const [vol] = await manager.query(`SELECT id, email, user_id FROM volunteers WHERE id = $1`, [volunteerId]);
+      if (!vol) throw new NotFoundException(`Fiche bénévole ${volunteerId} introuvable`);
+      if (vol.user_id !== null) throw new ConflictException('Cette fiche a déjà un compte.');
+      const mail = email ?? vol.email;
+      if (!mail) throw new BadRequestException("Un email est nécessaire pour créer le compte.");
+      return this.createAccountForVolunteer(manager, volunteerId, mail);
+    });
+  }
+
+  /** Ajoute un nouveau bénévole (fiche), avec compte si un email est donné. */
+  async addVolunteer(input: { firstName?: string; lastName?: string; email?: string; phone?: string; createAccount?: boolean }) {
+    const firstName = String(input.firstName ?? '').trim().slice(0, 120);
+    const lastName = String(input.lastName ?? '').trim().slice(0, 120);
+    if (!firstName || !lastName) throw new BadRequestException('Prénom et nom obligatoires.');
+    const email = String(input.email ?? '').trim() || null;
+    const phone = String(input.phone ?? '').trim().slice(0, 40) || null;
+    return this.usersRepository.manager.transaction(async (manager) => {
+      const [row] = await manager.query(
+        `INSERT INTO volunteers ("firstName", "lastName", email, phone) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [firstName, lastName, email, phone],
+      );
+      const volunteerId = Number(row.id);
+      if (input.createAccount && email) {
+        const acc = await this.createAccountForVolunteer(manager, volunteerId, email);
+        return { volunteerId, ...acc };
+      }
+      return { volunteerId, userId: null, provisionalPassword: null };
+    });
+  }
+
+  /** Candidatures bénévoles du site public, à valider. */
+  listApplications() {
+    return this.usersRepository.query(
+      `SELECT id, "firstName", "lastName", email, phone, "missionsOfInterest", availability, motivation, status, "createdAt"
+         FROM volunteer_applications WHERE status = 'PENDING' ORDER BY id LIMIT 200`,
+    );
+  }
+
+  /** Valide une candidature : fiche bénévole + compte + rôle ANIMATOR. Aucun email envoyé. */
+  async approveApplication(id: number) {
+    return this.usersRepository.manager.transaction(async (manager) => {
+      const [app] = await manager.query(`SELECT * FROM volunteer_applications WHERE id = $1 FOR UPDATE`, [id]);
+      if (!app) throw new NotFoundException('Candidature introuvable.');
+      if (app.status !== 'PENDING') throw new BadRequestException('Candidature déjà traitée.');
+      const [row] = await manager.query(
+        `INSERT INTO volunteers ("firstName", "lastName", email, phone) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [app.firstName, app.lastName, app.email, app.phone],
+      );
+      const acc = await this.createAccountForVolunteer(manager, Number(row.id), app.email);
+      await manager.query(`UPDATE volunteer_applications SET status = 'APPROVED' WHERE id = $1`, [id]);
+      return { volunteerId: Number(row.id), ...acc };
+    });
+  }
+
+  async rejectApplication(id: number) {
+    const res = await this.usersRepository.query(
+      `UPDATE volunteer_applications SET status = 'REJECTED' WHERE id = $1 AND status = 'PENDING' RETURNING id`,
+      [id],
+    );
+    if (!res.length) throw new BadRequestException('Candidature introuvable ou déjà traitée.');
+    return { ok: true };
   }
 
   /** Fiches bénévoles proposables pour un lien (sans compte lié), recherche par nom. */

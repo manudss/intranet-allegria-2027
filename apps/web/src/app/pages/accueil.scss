@@ -9,7 +9,8 @@
 }
 .home-banner small { opacity: .9; text-transform: uppercase; letter-spacing: .06em; font-size: .75rem; }
 .home-banner h1 { margin: .15rem 0 .35rem; color: #fff; }
-.home-banner p { margin: 0; max-width: 40rem; }
+.home-banner p { margin: 0; max-width: 40rem; color: #fff; opacity: 1; }
+.home-banner small, .home-banner span, .home-banner strong { color: #fff; }
 .home-count-down { text-align: center; padding: .75rem 1.25rem; border-radius: 1rem; background: rgb(255 255 255 / 16%); }
 .home-count-down b { display: block; font-size: 2.5rem; line-height: 1.1; }
 

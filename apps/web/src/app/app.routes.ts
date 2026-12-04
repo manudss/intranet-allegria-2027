@@ -11,16 +11,17 @@ export const appRoutes: Route[] = [
     loadComponent: () => import('./features/auth/login').then((m) => m.LoginComponent),
   },
   {
-    path: 'unauthorized',
-    title: 'Accès refusé',
-    loadComponent: () => import('./shared/status-pages').then((m) => m.UnauthorizedPage),
-  },
-  {
     path: '',
     component: Layout,
     canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'accueil' },
+      // Dans le shell : l'écran « Accès refusé » ne couvre que la zone de page, header et menu restent.
+      {
+        path: 'unauthorized',
+        title: 'Accès refusé',
+        loadComponent: () => import('./shared/status-pages').then((m) => m.UnauthorizedPage),
+      },
       { path: 'inscriptions-familles', title: 'Inscriptions des familles', canActivate:[roleGuard],data:{roles:['ADMIN','COORDINATOR']},loadComponent:()=>import('./features/family-registrations/family-registrations').then(m=>m.FamilyRegistrationsPage)},
       {path:'dossiers-sanitaires',title:'Dossiers sanitaires',canActivate:[roleGuard],data:{roles:['HEALTH']},loadComponent:()=>import('./features/family-registrations/family-health-staff').then(m=>m.FamilyHealthStaffPage)},
       { path: 'restauration-besoins',title:'Restauration : besoins',canActivate:[roleGuard],data:{roles:['CATERING']},loadComponent:()=>import('./features/family-registrations/catering-needs').then(m=>m.CateringNeedsPage)},

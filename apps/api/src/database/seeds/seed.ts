@@ -2,6 +2,7 @@ import { DEFAULT_ACCESS_RULES } from '../../app/core/access-rights/access-defaul
 import { PROPOSED_VOLUNTEER_TEAM_TYPES } from '../volunteer-team-types.data';
 import { buildFamilyDemo } from './family-demo-seed';
 import { seedFamilyScenarios } from './family-scenarios-seed';
+import { seedFamilyHealth } from './family-health-seed';
 import { registrationPdf } from '../../app/core/family-registration/registration-pdf';
 import { digest } from '../../app/core/family-registration/family-registration.service';
 import 'dotenv/config';
@@ -308,6 +309,13 @@ const hostFamilyStatuses = [
 
 const DELEGATION_MANAGER_EMAIL = 'responsable.delegation@allegria.local';
 const DELEGATION_MANAGER_GROUP_NAME = 'Délégation de Lyon';
+/** Autres responsables de delegation de demonstration (comptes fictifs, meme mot de passe de demo). */
+const EXTRA_DELEGATION_MANAGERS = [
+  { email: 'responsable.delegation.annecy@allegria.local', groupName: 'Délégation de Annecy' },
+  { email: 'responsable.delegation.grenoble@allegria.local', groupName: 'Délégation de Grenoble-Vienne' },
+  { email: 'responsable.delegation.marseille@allegria.local', groupName: 'Délégation de Marseille' },
+  { email: 'responsable.delegation.paris@allegria.local', groupName: 'Délégation de Paris' },
+];
 
 const ROLE_CODES = {
   admin: 'ADMIN',
@@ -967,6 +975,8 @@ async function run(): Promise<void> {
       passwordHash: demoPasswordHash,
       isActive: true,
     });
+    for (const extra of EXTRA_DELEGATION_MANAGERS)
+      baseUsers.push({ email: extra.email, passwordHash: demoPasswordHash, isActive: true });
 
     const users = await userRepository.save(
       baseUsers.map((user) => userRepository.create(user)),
@@ -974,8 +984,9 @@ async function run(): Promise<void> {
     );
     const [adminUser, healthUser, coordinatorUser, ...remainingUsers] = users;
     const animatorUsers = remainingUsers.slice(0, profile.volunteers);
-    const logisticUsers = remainingUsers.slice(profile.volunteers, remainingUsers.length - 1);
-    const delegationManagerUser = remainingUsers[remainingUsers.length - 1];
+    const logisticUsers = remainingUsers.slice(profile.volunteers, remainingUsers.length - 1 - EXTRA_DELEGATION_MANAGERS.length);
+    const delegationManagerUser = remainingUsers[remainingUsers.length - 1 - EXTRA_DELEGATION_MANAGERS.length];
+    const extraManagerUsers = remainingUsers.slice(remainingUsers.length - EXTRA_DELEGATION_MANAGERS.length);
 
     const userRoles: UserRole[] = [];
     pushRole(userRoles, adminUser, ROLE_CODES.admin);
@@ -1018,6 +1029,10 @@ async function run(): Promise<void> {
 
     pushRole(userRoles, delegationManagerUser, ROLE_CODES.animator);
     pushRole(userRoles, delegationManagerUser, ROLE_CODES.volunteers);
+    for (const u of extraManagerUsers) {
+      pushRole(userRoles, u, ROLE_CODES.animator);
+      pushRole(userRoles, u, ROLE_CODES.volunteers);
+    }
 
     await userRoleRepository.save(userRoles, { chunk: 1000 });
 
@@ -1114,6 +1129,10 @@ async function run(): Promise<void> {
     const demoDelegationGroup = groups.find((g) => g.name === DELEGATION_MANAGER_GROUP_NAME);
     if (demoDelegationGroup?.id != null) {
       scopeRows.push({ userId: delegationManagerUser.id, groupId: demoDelegationGroup.id });
+    }
+    for (const [i, extra] of EXTRA_DELEGATION_MANAGERS.entries()) {
+      const g = groups.find((x) => x.name === extra.groupName);
+      if (g?.id != null) scopeRows.push({ userId: extraManagerUsers[i].id, groupId: g.id });
     }
 
     for (let i = 0; i < scopeRows.length; i += 500) {
@@ -2246,6 +2265,12 @@ async function run(): Promise<void> {
 
     await participantHealthRepository.save(participantHealthToCreate, { chunk: 1000 });
 
+    const familyHealthCount = await seedFamilyHealth(
+      dataSource,
+      participants.filter((p) => p.type === 'JEUNE').map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName })),
+    );
+    console.log(`Dossiers sanitaires fictifs (chiffres avec la cle de l'environnement): ${familyHealthCount}`);
+
     await seedProgram(dataSource, users, savedVolunteerTeams, placeIndex);
 
     // Groupes de rassemblement : apres le programme, pour pouvoir lier les repartitions aux
@@ -2306,6 +2331,8 @@ async function run(): Promise<void> {
     console.log('- sante@allegria.local (sante)');
     console.log('- groupes.sans-agenda@allegria.local, groupes.responsable@allegria.local (groupes de rassemblement sans droit agenda ; le second limite a ses groupes)');
     console.log('- coordination@allegria.local (coordination)');
+    for (const extra of EXTRA_DELEGATION_MANAGERS)
+      console.log(`- ${extra.email} (responsable de ${extra.groupName})`);
     console.log(
       `- ${DELEGATION_MANAGER_EMAIL} (responsable de ${DELEGATION_MANAGER_GROUP_NAME} : participants de sa delegation, pas les equipes de rassemblement)`,
       '- animator.1@allegria.local, animator.2@allegria.local, ... (benevoles lies a leur fiche, acces Mon espace)',

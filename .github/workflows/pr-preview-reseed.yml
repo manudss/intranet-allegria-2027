@@ -85,12 +85,19 @@ jobs:
           DATABASE_URL_DIRECT: ${{ steps.creds.outputs.db_url }}
           DB_SSL: 'true'
 
+      # La cle de demo sante est derivee comme dans render-pr-previews.mjs
+      # (HMAC de la cle API Render) : la meme valeur est poussee dans l'env
+      # Render par l'etape de redeploiement, donc le seed chiffre avec la bonne cle.
       - name: Reseed (fictitious data, full reset)
-        run: npx tsx apps/api/src/database/seeds/seed.ts --profile=medium
+        run: |
+          export FAMILY_HEALTH_ENCRYPTION_KEY=$(node -e "console.log(require('node:crypto').createHmac('sha256', String(process.env.RENDER_API_KEY)).update('allegria-health-demo:pr' + process.env.PR_NUMBER).digest('base64'))")
+          npx tsx apps/api/src/database/seeds/seed.ts --profile=medium
         env:
           DATABASE_URL: ${{ steps.creds.outputs.db_url_pooled }}
           DATABASE_URL_DIRECT: ${{ steps.creds.outputs.db_url }}
           DB_SSL: 'true'
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
 
       # Meme refresh que le job de pr-previews.yml (/preview) : met a jour
       # l'env Render avec les identifiants frais ci-dessus et redeploie la

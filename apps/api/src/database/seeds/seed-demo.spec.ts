@@ -41,4 +41,10 @@ describe('seed demo accounts', () => {
     expect(seed).toContain("DELEGATION_MANAGER_EMAIL = 'responsable.delegation@allegria.local'");
     expect(seed).toContain('scopeRows.push({ userId: delegationManagerUser.id');
   });
+
+  it('seeds several more delegation managers, each scoped to their own delegation', () => {
+    expect(seed).toContain('EXTRA_DELEGATION_MANAGERS');
+    expect(seed).toContain('responsable.delegation.annecy@allegria.local');
+    expect(seed).toContain('scopeRows.push({ userId: extraManagerUsers[i].id');
+  });
 });

@@ -81,9 +81,6 @@ export class RepartitionJeunesTeamsQueryDto {
   @ApiPropertyOptional({ description: 'Recherche libre sur le nom de l’équipe' })
   search?: string;
 
-  @ApiPropertyOptional({ description: 'Filtre par groupe de rassemblement' })
-  groupId?: number;
-
   @ApiPropertyOptional({ enum: ['all', 'free', 'full'], description: 'Remplissage' })
   fill?: 'all' | 'free' | 'full';
 }
@@ -97,12 +94,6 @@ export class BulkCreateTeamsDto {
 
   @ApiPropertyOptional({ example: 12, minimum: 1, default: 12 })
   maxSize?: number;
-
-  @ApiPropertyOptional({
-    description:
-      'Groupe des équipes créées. Obligatoire et limité à vos groupes pour un compte à portée « groupes ».',
-  })
-  groupId?: number;
 }
 
 export interface BulkCreateTeamsResult {

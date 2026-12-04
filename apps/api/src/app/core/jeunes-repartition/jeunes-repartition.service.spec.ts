@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { MejAgeGroup, ParticipantSex, PersonType, TeamParticipantRole } from '../entities';
 import { JeunesRepartitionService } from './jeunes-repartition.service';
@@ -189,14 +189,12 @@ describe('JeunesRepartitionService', () => {
       }
     });
 
-    it('portée « tout » : groupe inexistant ou non entier = 400, pas d erreur serveur', async () => {
+    it('refuse un compte limité à des délégations', async () => {
       const { service, repos } = build({});
-      await expect(service.bulkCreateTeams({ count: 1, groupId: 999 })).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.bulkCreateTeams({ count: 1, groupId: Number.NaN })).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.bulkCreateTeams({ count: 1, groupId: 5.5 })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.bulkCreateTeams({ count: 1 }, { all: false, groupIds: [5] }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
       expect(repos.teams.save).not.toHaveBeenCalled();
-      const ok = await service.bulkCreateTeams({ count: 1, groupId: 5 });
-      expect(ok.created).toHaveLength(1);
     });
   });
 

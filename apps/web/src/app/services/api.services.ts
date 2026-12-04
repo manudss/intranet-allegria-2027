@@ -162,9 +162,6 @@ export class GroupsApiService extends CrudApi<Group, GroupPayload> {
   getParticipants(id: number) {
     return this.http.get<Participant[]>(`${this.path}/${id}/participants`);
   }
-  getTeams(id: number) {
-    return this.http.get<Team[]>(`${this.path}/${id}/teams`);
-  }
 }
 @Injectable({ providedIn: 'root' })
 export class VolunteersApiService extends CrudApi<Volunteer, VolunteerPayload> {

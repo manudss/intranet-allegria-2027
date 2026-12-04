@@ -60,7 +60,6 @@ export class BenevolesRepartitionPage implements OnInit {
   protected readonly allTeams = signal<RepartitionTeamRow[]>([]);
   protected readonly teamSearch = signal('');
   protected readonly teamHostingGroupId = signal<number | null>(null);
-  protected readonly teamGroupId = signal<number | null>(null);
   protected readonly teamFill = signal<TeamFillFilter>('all');
   protected readonly selectedTeamIds = signal<ReadonlySet<number>>(new Set());
 
@@ -115,13 +114,11 @@ export class BenevolesRepartitionPage implements OnInit {
   protected readonly filteredTeams = computed(() => {
     const q = this.teamSearch().trim().toLowerCase();
     const hg = this.teamHostingGroupId();
-    const g = this.teamGroupId();
     const fill = this.teamFill();
     return this.allTeams().filter(
       (t) =>
         (!q || t.name.toLowerCase().includes(q)) &&
         (hg === null || t.hostingGroupId === hg) &&
-        (g === null || t.groupId === g) &&
         (fill === 'all' || (fill === 'free' ? t.free > 0 : t.free === 0)),
     );
   });
@@ -434,10 +431,6 @@ export class BenevolesRepartitionPage implements OnInit {
   protected readonly hostingGroupOptions = computed<SelectOption<number>[]>(() => [
     { value: 0, label: 'Toutes' },
     ...(this.filters()?.hostingGroups ?? []).map((g) => ({ value: g.id, label: g.name })),
-  ]);
-  protected readonly groupOptions = computed<SelectOption<number>[]>(() => [
-    { value: 0, label: 'Tous' },
-    ...(this.filters()?.groups ?? []).map((g) => ({ value: g.id, label: g.name })),
   ]);
   protected readonly poleOptions = computed<SelectOption<number>[]>(() => [
     { value: 0, label: 'Tous' },

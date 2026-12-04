@@ -7,7 +7,6 @@ import {
   AccessLevelRequired,
   AccessScope,
   AccessScopeInfo,
-  GroupScopeAware,
 } from '../auth/access-module.decorator';
 import { JeunesRepartitionService } from './jeunes-repartition.service';
 import {
@@ -33,7 +32,6 @@ export class JeunesRepartitionController {
       'Répartition jeunes : listes de valeurs des filtres (groupes, villes, diocèses, tranches)',
   })
   @AccessModule('GATHERING_TEAMS')
-  @GroupScopeAware()
   @Get('filters')
   filters(@AccessScope() scope: AccessScopeInfo) {
     return this.service.repartitionFilters(scope);
@@ -45,7 +43,6 @@ export class JeunesRepartitionController {
       'Confidentialité mineurs : le nom des jeunes n est jamais renvoyé.',
   })
   @AccessModule('GATHERING_TEAMS')
-  @GroupScopeAware()
   @Get('participants')
   participants(
     @Query() query: RepartitionParticipantsQueryDto,
@@ -59,10 +56,9 @@ export class JeunesRepartitionController {
       'Étape 2 : équipes de rassemblement avec remplissage (recherche, groupe, places libres)',
   })
   @AccessModule('GATHERING_TEAMS')
-  @GroupScopeAware()
   @Get('teams')
   teams(@Query() query: RepartitionJeunesTeamsQueryDto, @AccessScope() scope: AccessScopeInfo) {
-    return this.service.searchTeams(query, scope);
+    return this.service.searchTeams(query);
   }
 
   @ApiOperation({
@@ -70,7 +66,6 @@ export class JeunesRepartitionController {
   })
   @AccessModule('GATHERING_TEAMS')
   @AccessLevelRequired('EDIT')
-  @GroupScopeAware()
   @Post('teams/bulk-create')
   bulkCreateTeams(@Body() dto: BulkCreateTeamsDto, @AccessScope() scope: AccessScopeInfo) {
     return this.service.bulkCreateTeams(dto, scope);
@@ -83,7 +78,6 @@ export class JeunesRepartitionController {
   })
   @AccessModule('GATHERING_TEAMS')
   @AccessLevelRequired('VIEW')
-  @GroupScopeAware()
   @Post('propose')
   propose(@Body() dto: ProposeRepartitionDto, @AccessScope() scope: AccessScopeInfo) {
     return this.service.propose(dto, scope);
@@ -94,7 +88,6 @@ export class JeunesRepartitionController {
   })
   @AccessModule('GATHERING_TEAMS')
   @AccessLevelRequired('EDIT')
-  @GroupScopeAware()
   @Post('apply')
   apply(@Body() dto: ApplyJeunesRepartitionDto, @AccessScope() scope: AccessScopeInfo) {
     return this.service.apply(dto, scope);

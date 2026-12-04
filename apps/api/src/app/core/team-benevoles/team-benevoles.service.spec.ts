@@ -213,7 +213,6 @@ describe('TeamBenevolesService.searchRepartitionTeams', () => {
       id: 1,
       name: 'Équipe des Lynx',
       maxSize: 10,
-      group: { id: 8, name: 'Lyon Centre' },
       hostingGroup: { id: 3, name: 'Centre' },
       members: [
         { participant: { type: PersonType.JEUNE } },
@@ -226,7 +225,6 @@ describe('TeamBenevolesService.searchRepartitionTeams', () => {
       id: 2,
       name: 'Renards 2',
       maxSize: 2,
-      group: { id: 8, name: 'Lyon Centre' },
       hostingGroup: { id: 4, name: 'Est' },
       members: [
         { participant: { type: PersonType.JEUNE } },
@@ -240,16 +238,15 @@ describe('TeamBenevolesService.searchRepartitionTeams', () => {
     repos.teams.find.mockResolvedValue(teamsFixture);
     const rows = await service.searchRepartitionTeams({});
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ id: 1, jeunes: 2, adultes: 2, maxSize: 10, free: 6, hostingGroupId: 3, groupId: 8 });
+    expect(rows[0]).toMatchObject({ id: 1, jeunes: 2, adultes: 2, maxSize: 10, free: 6, hostingGroupId: 3 });
     expect(rows[1]).toMatchObject({ id: 2, jeunes: 1, adultes: 1, free: 0 });
   });
 
-  it('filtre par recherche, zone de logement, groupe et remplissage', async () => {
+  it('filtre par recherche, zone de logement et remplissage', async () => {
     const { service, repos } = build();
     repos.teams.find.mockResolvedValue(teamsFixture);
     expect((await service.searchRepartitionTeams({ search: 'renard' })).map((r) => r.id)).toEqual([2]);
     expect((await service.searchRepartitionTeams({ hostingGroupId: 3 })).map((r) => r.id)).toEqual([1]);
-    expect((await service.searchRepartitionTeams({ groupId: 8 }))).toHaveLength(2);
     expect((await service.searchRepartitionTeams({ fill: 'free' })).map((r) => r.id)).toEqual([1]);
     expect((await service.searchRepartitionTeams({ fill: 'full' })).map((r) => r.id)).toEqual([2]);
   });

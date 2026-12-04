@@ -59,12 +59,6 @@
               (valueChange)="teamHostingGroupId.set($event || null)"
             />
             <app-select-field
-              label="Groupe"
-              [options]="groupOptions()"
-              [value]="teamGroupId() ?? 0"
-              (valueChange)="teamGroupId.set($event || null)"
-            />
-            <app-select-field
               label="Remplissage"
               [options]="fillOptions"
               [value]="teamFill()"
@@ -91,7 +85,6 @@
                 <div class="info">
                   <div class="name">{{ team.name }}</div>
                   <div class="meta">
-                    {{ team.groupName ?? 'Sans groupe' }} ·
                     {{ team.hostingGroupName ? 'zone ' + team.hostingGroupName : 'sans zone de logement' }} —
                     {{ team.jeunes }} jeunes + {{ team.adultes }} adulte(s) / {{ team.maxSize }}
                   </div>
@@ -132,7 +125,6 @@
                 <div class="info">
                   <div class="name">{{ team.name }}</div>
                   <div class="meta">
-                    {{ team.groupName ?? 'Sans groupe' }} ·
                     {{ team.hostingGroupName ? 'zone ' + team.hostingGroupName : 'sans zone de logement' }} —
                     {{ team.jeunes }} jeunes + {{ team.adultes }} adulte(s) / {{ team.maxSize }}
                   </div>

@@ -13,7 +13,6 @@ import {
   AccessModule,
   AccessScope,
   AccessScopeInfo,
-  GroupScopeAware,
 } from '../auth/access-module.decorator';
 import { RoleGuard } from '../auth/role.guard';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -23,7 +22,6 @@ import { CreateTeamDto, UpdateTeamDto } from './teams.types';
 @ApiTags('Teams')
 @UseGuards(RoleGuard)
 @AccessModule('GATHERING_TEAMS')
-@GroupScopeAware()
 @Controller('teams')
 export class TeamsController {
   constructor(private readonly teamsService: TeamsService) {}

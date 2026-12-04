@@ -4,7 +4,7 @@ import { HostingPlacementService } from './hosting-placement.service';
 import { JeunesRepartitionService } from '../jeunes-repartition/jeunes-repartition.service';
 import { AccessRightsService } from '../access-rights/access-rights.service';
 
-// Données fictives : jeunes 1 (groupe 5) et 2 (groupe 6) ; équipes 1 (groupe 5) et 2 (groupe 6), même groupe d'hébergement 10.
+// Données fictives : jeunes 1 (délégation 5) et 2 (délégation 6) ; équipes 1 et 2 sans délégation, même groupe d'hébergement 10.
 const people: Record<number, any> = {
   1: { id: 1, type: 'JEUNE', sex: 'M', dateOfBirth: null, group: { id: 5 } },
   2: { id: 2, type: 'JEUNE', sex: 'F', dateOfBirth: null, group: { id: 6 } },
@@ -59,26 +59,21 @@ function build() {
 
 const scope5 = { all: false, groupIds: [5] };
 
-describe('placement : écritures en portée groupes', () => {
+describe('placement : écritures en portée délégations', () => {
   it('place refuse un jeune hors portée', async () => {
     await expect(build().place({ participantId: 2, hostFamilyId: 7 } as any, scope5)).rejects.toBeInstanceOf(ForbiddenException);
   });
   it('place : sans groupe dans la portée, refus même pour un jeune du groupe 5', async () => {
     await expect(build().place({ participantId: 1, hostFamilyId: 7 } as any, { all: false, groupIds: [] })).rejects.toBeInstanceOf(ForbiddenException);
   });
-  it('place : jeune et équipe dans la portée passent le contrôle de portée', async () => {
+  it('place : un jeune dans la portée passe le contrôle de portée', async () => {
     const r = build().place({ participantId: 1, hostFamilyId: 7 } as any, scope5);
     await expect(r).rejects.not.toThrow(/portée/);
   });
   it('unplace : jeune hors portée = introuvable', async () => {
     await expect(build().unplace(2, scope5)).rejects.toThrow(/introuvable/);
   });
-  it('auto-place refuse si une équipe du groupe d’hébergement est hors portée', async () => {
-    await expect(
-      build().autoPlace(10, { arrivalDate: '2027-07-01', departureDate: '2027-07-10' } as any, scope5),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-  });
-  it('auto-place : restreint aux équipes de la portée, le jeune hors portée n’est jamais traité', async () => {
+  it('auto-place : le jeune hors portée n’est jamais traité', async () => {
     const r = build().autoPlace(10, { arrivalDate: '2027-07-01', departureDate: '2027-07-10', teamIds: [1] } as any, scope5);
     await expect(r).resolves.toMatchObject({ applied: false });
   });
@@ -87,7 +82,7 @@ describe('placement : écritures en portée groupes', () => {
   });
 });
 
-describe('répartition jeunes : création en masse en portée groupes', () => {
+describe('répartition jeunes : création en masse réservée à la portée « tout »', () => {
   const saved: any[] = [];
   const svc = () =>
     new (JeunesRepartitionService as any)(
@@ -97,19 +92,15 @@ describe('répartition jeunes : création en masse en portée groupes', () => {
       { find: async () => [], findOne: async ({ where }: any) => (where.id === 5 ? { id: 5 } : null) },
       { getOption: async () => false },
     ) as JeunesRepartitionService;
-  it('refuse sans groupe ou avec un groupe hors portée', async () => {
+  it('refuse tout compte limité à des délégations : les équipes n’ont pas de délégation', async () => {
     await expect(svc().bulkCreateTeams({ count: 2 } as any, scope5)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(svc().bulkCreateTeams({ count: 2, groupId: 6 } as any, scope5)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc().bulkCreateTeams({ count: 2, groupId: 5 } as any, scope5)).rejects.toBeInstanceOf(ForbiddenException);
     expect(saved).toHaveLength(0);
   });
-  it('crée les équipes dans le groupe de la portée', async () => {
-    const r = await svc().bulkCreateTeams({ count: 2, groupId: 5 } as any, scope5);
-    expect(r.created).toHaveLength(2);
-    expect(saved.every((t) => t.group?.id === 5)).toBe(true);
-  });
-  it('portée « tout » : comportement inchangé (sans groupe)', async () => {
+  it('portée « tout » : équipes créées sans délégation', async () => {
     saved.length = 0;
     await svc().bulkCreateTeams({ count: 1 } as any, { all: true });
     expect(saved[0].group).toBeUndefined();
+    expect(saved[0].name).toBe('Équipe 1');
   });
 });

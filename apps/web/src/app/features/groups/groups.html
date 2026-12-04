@@ -32,8 +32,6 @@
             <dd>{{ selected()?.diocese || '—' }}</dd>
             <dt>Participants</dt>
             <dd>{{ participants().length }}</dd>
-            <dt>Équipes</dt>
-            <dd>{{ teams().length }}</dd>
             <dt>Notes</dt>
             <dd>@if (selected()?.notes) { <app-rich-text [text]="selected()?.notes ?? ''" /> } @else { — }</dd>
           </dl>

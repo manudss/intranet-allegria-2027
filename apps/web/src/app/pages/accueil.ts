@@ -1,17 +1,33 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { TuiProgress } from '@taiga-ui/kit';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { MyAccessService } from '../core/my-access.service';
 import { NAV_GROUPS, MENU_MODULES, filterMenu, routeRolesByPath } from '../layout-menu';
 
+type Feed = { key: string; kind: string; label: string; at: string; path: string };
 type HomeData = {
   name: string | null;
+  event: { openDate: string; daysLeft: number };
   tasks: { key: string; label: string; count: number; path: string }[];
   nextShift: { title: string; startAt: string; location: string | null } | null;
-  news: { key: string; label: string; path: string }[];
-  figures: { key: string; label: string; value: number; path: string }[];
+  kpis: { key: string; label: string; value: number; target?: number; hint?: string; path: string }[];
+  feed: Feed[];
+  arrivals: Feed[];
+  housing: {
+    offered: { total: number; family: number; collective: number };
+    needs: { total: number; youth: number; animators: number; volunteers: number };
+    placed: { youth: number; animators: number; volunteers: number };
+  } | null;
+  gathering: {
+    teamsTotal: number;
+    teamsComplete: number;
+    teamsWithoutGroup: number;
+    groups: { id: number; name: string; category: string; persons: number; capacity: number }[];
+  } | null;
+  events: { id: number; title: string; eventDate: string; startTime: string; location: string | null }[];
 };
 
 /** Pages proposées en raccourci, dans cet ordre, si le compte y a droit (même règle que le menu). */
@@ -33,7 +49,7 @@ const SHORTCUT_PATHS = [
 @Component({
   selector: 'app-accueil',
   standalone: true,
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, DecimalPipe, RouterLink, ...TuiProgress],
   templateUrl: './accueil.html',
   styleUrl: './accueil.scss',
 })
@@ -73,6 +89,20 @@ export class Accueil implements OnInit {
       (i): i is { label: string; path: string; icon?: string } => !!i,
     );
   });
+
+  /** Pourcentage borné entre 0 et 100, pour les jauges. */
+  protected pct(value: number, total: number): number {
+    return total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0;
+  }
+
+  protected readonly missingPlaces = computed(() => {
+    const h = this.data()?.housing;
+    return h ? Math.max(0, h.needs.total - h.offered.total) : 0;
+  });
+
+  protected categoryLabel(category: string): string {
+    return category === 'TA' ? 'TA' : category === 'ES' ? 'ES' : 'Mixte';
+  }
 
   ngOnInit(): void {
     this.myAccess.load();

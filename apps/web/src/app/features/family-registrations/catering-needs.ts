@@ -1,5 +1,6 @@
 import { FOOD_ALLERGEN_LABELS } from '@mej-allegria/shared';
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { FamilyRegistrationsApiService } from '../../services/api.services';
@@ -11,6 +12,11 @@ import type { CateringNeeds } from '../../models/models';
     title="Restauration : besoins alimentaires"
     description="Synthèse limitée, sans identité ni accès au dossier médical."
     ><button actions tuiButton (click)="load()">Actualiser</button>
+    @if (demo()) {
+      <p class="demo-banner" role="note">
+        <strong>Démonstration : données fictives uniquement.</strong>
+      </p>
+    }
     @if (error()) {
       <p role="alert">{{ error() }}</p>
     }
@@ -44,6 +50,12 @@ import type { CateringNeeds } from '../../models/models';
   >`,
   styles: [
     `
+      .demo-banner {
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.5rem;
+        border: 1px solid #b26a00;
+        background: color-mix(in srgb, #ffb020 22%, transparent);
+      }
       .needs {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -64,7 +76,19 @@ export class CateringNeedsPage implements OnInit {
   private api = inject(FamilyRegistrationsApiService);
   protected data = signal<CateringNeeds | null>(null);
   protected error = signal('');
+  protected demo = signal(false);
+  private http = inject(HttpClient);
   async ngOnInit() {
+    const m = await firstValueFrom(
+      this.http.get<{ mode: string }>('/api/catering-needs/mode'),
+    ).catch(() => null);
+    this.demo.set(m?.mode === 'demo');
+    if (m?.mode === 'closed') {
+      this.error.set(
+        'Collecte sanitaire non activée sur cet environnement (circuit à qualifier) : synthèse indisponible.',
+      );
+      return;
+    }
     await this.load();
   }
   protected async load() {

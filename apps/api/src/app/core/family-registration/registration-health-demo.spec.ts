@@ -13,7 +13,7 @@ const env = {
   FAMILY_HEALTH_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
 };
 describe('isolated fictional health demo', () => {
-  it('opens only the opted-in exact preview and never production or another service', () => {
+  it('opens only the opted-in exact preview and never production or another service', async () => {
     for (const patch of [
       {},
       { RENDER_SERVICE_ID: 'wrong' },
@@ -23,7 +23,7 @@ describe('isolated fictional health demo', () => {
     ]) {
       const c = new ConfigService({ ...env, ...patch });
       const h = new RegistrationHealthService({} as never, c, {} as never);
-      expect(!!h.enabled()).toBe(Object.keys(patch).length === 0);
+      expect(!!(await h.enabled())).toBe(Object.keys(patch).length === 0);
     }
     expect(
       familyPreviewHealthEnabled(
@@ -31,10 +31,52 @@ describe('isolated fictional health demo', () => {
       ),
     ).toBe(false);
   });
-  it('offers an explicitly fictional declaration, not an approval claim', () => {
+  it('offers an explicitly fictional declaration, not an approval claim', async () => {
     const h = new RegistrationHealthService({} as never, new ConfigService(env), {} as never);
-    expect(h.declaration()).toMatchObject({ version: 'demo-fiction-1' });
-    expect(h.declaration().text).toContain('fictives');
+    expect(await h.declaration()).toMatchObject({ version: 'demo-fiction-1' });
+    expect((await h.declaration()).text).toContain('fictives');
+  });
+  describe('open demo mode (Oracle demo and previews)', () => {
+    const key = Buffer.alloc(32, 7).toString('base64');
+    const db = (closed: boolean) =>
+      ({ query: async () => (closed ? [{ enabled: true }] : []) }) as never;
+    const svc = (cfg: Record<string, string>, closed = false) =>
+      new RegistrationHealthService(db(closed), new ConfigService(cfg), {} as never);
+    it('is open with the env opt-in and a key, and reports the demo mode', async () => {
+      const h = svc({
+        FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
+        FAMILY_HEALTH_ENCRYPTION_KEY: key,
+      });
+      expect(await h.enabled()).toBe(true);
+      expect(await h.mode()).toBe('demo');
+      expect((await h.declaration()).text).toContain('fictives');
+    });
+    it('stays closed without the opt-in (production) or without a valid key', async () => {
+      expect(await svc({ FAMILY_HEALTH_ENCRYPTION_KEY: key }).enabled()).toBeFalsy();
+      expect(await svc({ FAMILY_HEALTH_DEMO_OPEN: 'fictional-only' }).enabled()).toBeFalsy();
+      expect(
+        await svc({ FAMILY_HEALTH_DEMO_OPEN: 'oui', FAMILY_HEALTH_ENCRYPTION_KEY: key }).mode(),
+      ).toBe('closed');
+    });
+    it('can be closed by an admin', async () => {
+      const h = svc(
+        { FAMILY_HEALTH_DEMO_OPEN: 'fictional-only', FAMILY_HEALTH_ENCRYPTION_KEY: key },
+        true,
+      );
+      expect(await h.mode()).toBe('closed');
+      await expect(h.declaration()).rejects.toThrow('Collecte sanitaire');
+    });
+    it('never replaces the approved production circuit', async () => {
+      const h = svc({
+        FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
+        FAMILY_HEALTH_ENCRYPTION_KEY: key,
+        FAMILY_HEALTH_APPROVAL_REFERENCE: 'ref',
+        FAMILY_HEALTH_DECLARATION_VERSION: 'v1',
+        FAMILY_HEALTH_DECLARATION_TEXT: 'texte réel',
+      });
+      expect(await h.mode()).toBe('approved');
+      expect((await h.declaration()).text).toBe('texte réel');
+    });
   });
   it('staff gets only submitted fictional samples, not drafts or other families', async () => {
     const sample = {

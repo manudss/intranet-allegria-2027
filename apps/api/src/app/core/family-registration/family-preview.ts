@@ -2,9 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 /** Temporary PR42 demo access, fail closed outside this exact disposable deployment. */
 export const PREVIEW_FAMILY_EMAIL = 'famille-demo@example.test';
 export function familyPreviewEnabled(config: Pick<ConfigService, 'get'>): boolean {
-  return (
-    pr42PreviewEnabled(config) || pr49PreviewEnabled(config) || pr56PreviewEnabled(config)
-  );
+  return pr42PreviewEnabled(config) || pr49PreviewEnabled(config) || pr56PreviewEnabled(config);
 }
 
 /**
@@ -76,4 +74,14 @@ export function familyPreviewHealthEnabled(config: Pick<ConfigService, 'get'>): 
     familyPreviewEnabled(config) &&
     config.get('FAMILY_PREVIEW_HEALTH_ENABLED') === 'fictional-health-only'
   );
+}
+
+/** Admin option (access_options) that closes the demo health circuit. Absent = open in a demo. */
+export const HEALTH_DEMO_CLOSED_OPTION = 'HEALTH_DEMO_CLOSED';
+/**
+ * Demo environment opt-in (Oracle demo, PR previews), fictional data only. Never set on
+ * production. The throwaway encryption key comes from the environment, never from the code.
+ */
+export function familyDemoHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
+  return config.get('FAMILY_HEALTH_DEMO_OPEN') === 'fictional-only';
 }

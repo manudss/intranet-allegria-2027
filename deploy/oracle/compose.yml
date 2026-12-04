@@ -36,6 +36,8 @@ services:
       FAMILY_MAIL_PROVIDER: ${FAMILY_MAIL_PROVIDER:-resend}
       FAMILY_RESEND_API_KEY: ${FAMILY_RESEND_API_KEY:-}
       FAMILY_MAIL_FROM: ${FAMILY_MAIL_FROM:-}
+      FAMILY_HEALTH_DEMO_OPEN: ${FAMILY_HEALTH_DEMO_OPEN:-}
+      FAMILY_HEALTH_ENCRYPTION_KEY: ${FAMILY_HEALTH_ENCRYPTION_KEY:-}
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s

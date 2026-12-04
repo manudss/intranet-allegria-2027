@@ -162,7 +162,7 @@ test('refresh with unchanged env vars deploys every existing service explicitly,
   });
   const m = await load({ MODE: 'refresh' });
   await m.refresh();
-  assert.equal(renderCalls(calls, 'PUT', /env-vars/).length, 0, 'no env change needed');
+  assert.equal(renderCalls(calls, 'PUT', /env-vars\/(?!FAMILY_HEALTH)/).length, 0, 'no env change needed (health demo vars aside)');
   assert.equal(renderCalls(calls, 'POST', /\/deploys/).length, 3, 'one explicit deploy per service');
 });
 
@@ -228,7 +228,7 @@ test('refresh with existing mobile service and unchanged env deploys it explicit
   });
   const m = await load({ MODE: 'refresh' });
   await m.refresh();
-  assert.equal(renderCalls(calls, 'PUT', /env-vars/).length, 0, 'no env change needed');
+  assert.equal(renderCalls(calls, 'PUT', /env-vars\/(?!FAMILY_HEALTH)/).length, 0, 'no env change needed (health demo vars aside)');
   assert.equal(renderCalls(calls, 'POST', /\/deploys/).length, 4, 'one explicit deploy per service, mobile included');
   assert.equal(renderCalls(calls, 'POST', /srv-al-pr3-mobile\/deploys/).length, 1);
 });
@@ -285,4 +285,23 @@ test('/preview is the only comment command (account 1); /preview2 is retired', (
   assert.ok(one.includes(String.raw`fromJSON('"\n"')`) && one.includes(String.raw`fromJSON('"\r"')`), 'multiline comments are handled');
   assert.ok(!wf.includes('refresh2-comment') && !/body == '\/preview2'|body == '\/preview2'/.test(wf) && !wf.includes("body == '/preview2'"));
   assert.ok(wf.split('  refresh-comment:')[1].split('  refresh-manual:')[0].includes('render-pr-previews.mjs refresh'));
+});
+
+test('preview API gets the fictional health demo vars, key derived and never the Render API key', async () => {
+  const map = { 'al-pr3-api': svc('al-pr3-api'), 'al-pr3-web': svc('al-pr3-web'), 'al-pr3-site': svc('al-pr3-site') };
+  const calls = mockFetch(async (u) => {
+    if (u.includes('/pulls/3')) return openPr();
+    if (u.includes('api.github.com') && u.includes('/comments')) return json200([]);
+    const fromMap = withServices(map)(u);
+    if (fromMap) return fromMap;
+    if (u.includes('/env-vars')) return json200([]);
+    return json200({});
+  });
+  const m = await load({ MODE: 'refresh' });
+  await m.refresh();
+  const open = renderCalls(calls, 'PUT', /srv-al-pr3-api\/env-vars\/FAMILY_HEALTH_DEMO_OPEN$/);
+  const key = renderCalls(calls, 'PUT', /srv-al-pr3-api\/env-vars\/FAMILY_HEALTH_ENCRYPTION_KEY$/);
+  assert.equal(open.length, 1);
+  assert.equal(key.length, 1);
+  assert.equal(Buffer.from(key[0].body.value, 'base64').length, 32, 'AES-256 key');
 });

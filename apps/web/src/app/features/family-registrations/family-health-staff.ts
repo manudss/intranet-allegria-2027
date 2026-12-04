@@ -33,6 +33,12 @@ interface HealthRow {
       Ouvrez seulement les dossiers nécessaires à votre mission. Ne recopiez aucune donnée médicale
       dans les vues administratives, notifications ou restauration.
     </p>
+    @if (demo()) {
+      <p class="demo-banner" role="note">
+        <strong>Démonstration : données fictives uniquement.</strong> Aucune donnée de santé réelle
+        ne doit être saisie sur cet environnement.
+      </p>
+    }
     @if (error()) {
       <p role="alert">{{ error() }}</p>
     }
@@ -127,7 +133,10 @@ interface HealthRow {
         @for (row of rows(); track row.youthId) {
           <article>
             <h2>{{ row.name }}</h2>
-            <p>{{ row.state | frLabel }} · {{ row.attested ? 'Fiche attestée' : 'Attestation à obtenir' }}</p>
+            <p>
+              {{ row.state | frLabel }} ·
+              {{ row.attested ? 'Fiche attestée' : 'Attestation à obtenir' }}
+            </p>
             <button tuiButton appearance="secondary" (click)="open(row)">
               Ouvrir ce dossier sanitaire
             </button>
@@ -140,6 +149,12 @@ interface HealthRow {
   </app-page-layout>`,
   styles: [
     `
+      .demo-banner {
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.5rem;
+        border: 1px solid #b26a00;
+        background: color-mix(in srgb, #ffb020 22%, transparent);
+      }
       button[tuiButton] {
         max-width: 100%;
         white-space: normal;
@@ -211,8 +226,19 @@ export class FamilyHealthStaffPage implements OnInit {
   } | null>(null);
   private current: HealthRow | null = null;
   protected error = signal('');
+  protected demo = signal(false);
   async ngOnInit() {
     try {
+      const m = await firstValueFrom(
+        this.http.get<{ mode: string }>('/api/family-health/mode'),
+      ).catch(() => null);
+      this.demo.set(m?.mode === 'demo');
+      if (m?.mode === 'closed') {
+        this.error.set(
+          'Collecte sanitaire non activée sur cet environnement (circuit à qualifier). Un administrateur peut l’ouvrir en démonstration.',
+        );
+        return;
+      }
       this.rows.set(await firstValueFrom(this.http.get<HealthRow[]>('/api/family-health')));
       const participant = this.route.snapshot.queryParamMap.get('participant');
       if (participant) {

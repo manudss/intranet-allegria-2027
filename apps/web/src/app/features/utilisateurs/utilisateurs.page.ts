@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { TuiAlertService, TuiCheckbox, TuiNotification } from '@taiga-ui/core';
+import { TuiCheckbox, TuiNotification } from '@taiga-ui/core';
 import { TuiTabs } from '@taiga-ui/kit';
 import { switchMap } from 'rxjs';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
@@ -87,6 +87,10 @@ type AccessRequest = {
       description="Cherchez un bénévole pour lui donner des rôles ou un droit précis. Un rôle ajouté ou retiré s’applique à sa prochaine connexion. Les droits par rôle se règlent dans Paramètres et rôles."
     >
       <button actions tuiButton type="button" iconStart="@tui.plus" (click)="openAdd()">Ajouter un bénévole</button>
+
+      @if (notice(); as n) {
+        <div tuiNotification [appearance]="n.appearance" role="status" (click)="notice.set(null)">{{ n.text }}</div>
+      }
 
       @if (created(); as c) {
         <div tuiNotification appearance="positive" role="status">
@@ -284,7 +288,7 @@ type AccessRequest = {
 })
 export class UtilisateursPage implements OnInit {
   private readonly http = inject(HttpClient);
-  private readonly alerts = inject(TuiAlertService);
+  protected readonly notice = signal<{ text: string; appearance: 'positive' | 'negative' } | null>(null);
   private readonly confirm = inject(ConfirmDialogService);
 
   protected readonly tabIndex = signal(0);
@@ -443,7 +447,7 @@ export class UtilisateursPage implements OnInit {
   }
 
   private notify(text: string, appearance: 'positive' | 'negative'): void {
-    this.alerts.open(text, { appearance }).subscribe();
+    this.notice.set({ text, appearance });
   }
   private ok(text: string, closeDrawer = false): void {
     this.notify(text, 'positive');

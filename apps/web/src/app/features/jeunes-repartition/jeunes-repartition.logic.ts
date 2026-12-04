@@ -103,17 +103,15 @@ export function originLabel(
   return row.groupName ?? 'Sans groupe';
 }
 
-/** Corps de la création d'équipes en masse : le groupe n'est envoyé que s'il est choisi (> 0). */
+/** Corps de la création d'équipes en masse (une équipe n'a pas de délégation). */
 export function bulkCreatePayload(input: {
   count: number;
   baseName: string;
   maxSize: number;
-  groupId: number;
-}): { count: number; baseName: string; maxSize: number; groupId?: number } {
+}): { count: number; baseName: string; maxSize: number } {
   return {
     count: Math.floor(input.count),
     baseName: input.baseName,
     maxSize: Math.floor(input.maxSize) || 12,
-    ...(input.groupId > 0 ? { groupId: input.groupId } : {}),
   };
 }

@@ -310,7 +310,7 @@ export class HostingPlacementService {
   async board(scope: AccessScopeInfo = { all: false, groupIds: [] }): Promise<BoardResponse> {
     const [hostingGroups, teams, memberships, families, assignments] = await Promise.all([
       this.groups.find({ order: { name: 'ASC' } }),
-      this.teams.find({ relations: { group: true, hostingGroup: true }, order: { name: 'ASC' } }),
+      this.teams.find({ relations: { hostingGroup: true }, order: { name: 'ASC' } }),
       this.teamParticipants.find({ relations: { team: true, participant: true } }),
       this.families.find({ relations: { hostingGroup: true }, order: { familyName: 'ASC' } }),
       this.assignments.find({
@@ -325,8 +325,6 @@ export class HostingPlacementService {
     const teamGroup = new Map(teams.map((t) => [t.id, t.hostingGroup?.id ?? null]));
     const familyGroup = new Map(families.map((f) => [f.id, f.hostingGroup?.id ?? null]));
 
-    const showOtherTeams =
-      scope.all || (await this.accessRights.getOption('GROUP_SCOPE_SHOW_OTHER_TEAMS'));
     const visible = await this.accessRights.participantIdsInScope(
       scope,
       memberships.map((m) => m.participant.id),
@@ -363,24 +361,19 @@ export class HostingPlacementService {
     const memberCount = new Map<number, number>();
     for (const m of allMembers) memberCount.set(m.teamId, (memberCount.get(m.teamId) ?? 0) + 1);
 
-    // Hors option « autres équipes » : seules les équipes des groupes du compte (et leurs groupes
-    // d'hébergement) sont listées. L'option n'ouvre que les noms et effectifs d'équipes.
-    const visibleTeams = showOtherTeams
-      ? teams
-      : teams.filter((t) => scope.all || scope.groupIds.includes(t.group?.id ?? -1));
+    // Les équipes de rassemblement ne sont liées à aucune délégation : un compte limité à des
+    // délégations n'en voit aucune (et ne voit que les jeunes de ses délégations).
+    const visibleTeams = scope.all ? teams : [];
     // Les familles (identité, adresse, coordonnées) ne sont JAMAIS renvoyées à un compte limité à des groupes.
     const visibleFamilies = scope.all ? families : [];
     const usedHostingGroups = new Set(visibleTeams.map((t) => t.hostingGroup?.id));
-    const visibleHostingGroups = showOtherTeams
-      ? hostingGroups
-      : hostingGroups.filter((g) => usedHostingGroups.has(g.id));
+    const visibleHostingGroups = scope.all ? hostingGroups : [];
 
     return {
       hostingGroups: visibleHostingGroups.map((g) => ({ id: g.id, name: g.name, notes: g.notes, kind: g.kind, color: g.color })),
       teams: visibleTeams.map((t) => ({
         id: t.id,
         name: t.name,
-        groupName: t.group?.name ?? null,
         hostingGroupId: t.hostingGroup?.id ?? null,
         memberCount: memberCount.get(t.id) ?? 0,
       })),
@@ -483,18 +476,15 @@ export class HostingPlacementService {
 
       const memberships = await manager.getRepository(TeamParticipant).find({
         where: { participant: { id: participant.id } },
-        relations: { team: { hostingGroup: true, group: true } },
+        relations: { team: { hostingGroup: true } },
       });
       const team = memberships.find((m) => m.team.hostingGroup)?.team ?? memberships[0]?.team;
       if (!team) throw new ConflictException("Ce participant n'est dans aucune équipe de rassemblement");
-      // Compte limité à des groupes : le jeune ET son équipe doivent être dans la portée.
+      // Compte limité à des délégations : le jeune doit être dans la portée (l'équipe n'a pas de délégation).
       if (!scope.all) {
         const groupIds = scope.groupIds ?? [];
-        if (
-          !groupIds.includes(participant.group?.id ?? -1) ||
-          !groupIds.includes(team.group?.id ?? -1)
-        ) {
-          throw new ForbiddenException('Ce participant ou son équipe est hors de votre portée.');
+        if (!groupIds.includes(participant.group?.id ?? -1)) {
+          throw new ForbiddenException('Ce participant est hors de votre portée.');
         }
       }
       if (!team.hostingGroup) {
@@ -608,19 +598,10 @@ export class HostingPlacementService {
     return this.teams.manager.transaction(async (manager) => {
       const teams = await manager.getRepository(Team).find({
         where: { hostingGroup: { id: hostingGroupId } },
-        relations: { group: true },
       });
       const selectedTeams = teams.filter((t) => !dto.teamIds || dto.teamIds.includes(t.id));
       const teamIds = selectedTeams.map((t) => t.id);
       if (teamIds.length === 0) return { applied: false, proposals: [], unplaced: [] };
-      // Compte limité à des groupes : toutes les équipes visées doivent être dans la portée
-      // (restreindre avec teamIds sinon). Les jeunes sont contrôlés plus bas.
-      if (!scope.all) {
-        const groupIds = scope.groupIds ?? [];
-        if (selectedTeams.some((t) => !groupIds.includes(t.group?.id ?? -1))) {
-          throw new ForbiddenException('Une équipe de ce groupe est hors de votre portée.');
-        }
-      }
 
       const familiesQb = manager
         .getRepository(HostFamily)

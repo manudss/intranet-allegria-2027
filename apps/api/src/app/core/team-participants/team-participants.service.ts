@@ -28,10 +28,9 @@ export class TeamParticipantsService {
   ): Promise<TeamParticipant> {
     const team = await this.teamsRepository.findOne({
       where: { id: teamId },
-      relations: { group: true },
     });
 
-    if (!team || (!scope.all && !scope.groupIds.includes(team.group?.id ?? -1))) {
+    if (!team) {
       throw new NotFoundException(`Equipe ${teamId} introuvable`);
     }
 
@@ -78,14 +77,13 @@ export class TeamParticipantsService {
   ): Promise<void> {
     const membership = await this.teamParticipantsRepository.findOne({
       where: { team: { id: teamId }, participant: { id: participantId } },
-      relations: { team: { group: true }, participant: { group: true } },
+      relations: { team: true, participant: { group: true } },
     });
 
     if (
       !membership ||
       (!scope.all &&
-        (!scope.groupIds.includes(membership.team.group?.id ?? -1) ||
-          !scope.groupIds.includes(membership.participant.group?.id ?? -1)))
+        !scope.groupIds.includes(membership.participant.group?.id ?? -1))
     ) {
       throw new NotFoundException(
         `Affectation team=${teamId} participant=${participantId} introuvable`,

@@ -72,14 +72,12 @@ export class JeunesRepartitionPage implements OnInit {
   // ── Étape 2 : équipes ─────────────────────────────────────────────────────
   protected readonly allTeams = signal<JeunesRepartitionTeamRow[]>([]);
   protected readonly tSearch = signal('');
-  protected readonly tGroupId = signal<number | null>(null);
   protected readonly tFill = signal<TeamFillFilter>('all');
   protected readonly selectedTeamIds = signal<ReadonlySet<number>>(new Set());
   protected readonly createCount = signal(8);
   protected readonly createBaseName = signal('Équipe');
   protected readonly createMaxSize = signal(12);
   /** Groupe des équipes créées (0 = aucun). Obligatoire pour un compte limité à des groupes. */
-  protected readonly createGroupId = signal(0);
 
   // ── Étape 3 : critères + board ────────────────────────────────────────────
   protected readonly jeunesPerTeam = signal(DEFAULT_PARAMS.jeunesPerTeam);
@@ -227,12 +225,10 @@ export class JeunesRepartitionPage implements OnInit {
 
   protected readonly filteredTeams = computed(() => {
     const q = this.tSearch().trim().toLowerCase();
-    const g = this.tGroupId();
     const fill = this.tFill();
     return this.allTeams().filter(
       (t) =>
         (!q || t.name.toLowerCase().includes(q)) &&
-        (g === null || t.groupId === g) &&
         (fill === 'all' || (fill === 'free' ? t.totalCount < t.maxSize : t.totalCount >= t.maxSize)),
     );
   });
@@ -285,7 +281,6 @@ export class JeunesRepartitionPage implements OnInit {
           count,
           baseName: this.createBaseName(),
           maxSize: this.createMaxSize(),
-          groupId: this.createGroupId(),
         }),
       ),
       (result) => {
@@ -499,10 +494,6 @@ export class JeunesRepartitionPage implements OnInit {
 
   protected readonly groupOptions = computed<SelectOption<number>[]>(() => [
     { value: 0, label: 'Tous' },
-    ...(this.filters()?.groups ?? []).map((g) => ({ value: g.id, label: g.name })),
-  ]);
-  protected readonly createGroupOptions = computed<SelectOption<number>[]>(() => [
-    { value: 0, label: 'Aucun groupe' },
     ...(this.filters()?.groups ?? []).map((g) => ({ value: g.id, label: g.name })),
   ]);
   protected readonly cityOptions = computed<SelectOption<string>[]>(() => [

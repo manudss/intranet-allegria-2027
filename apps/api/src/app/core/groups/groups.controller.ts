@@ -68,10 +68,4 @@ export class GroupsController {
   getParticipants(@Param('id', ParseIntPipe) id: number, @AccessScope() scope: AccessScopeInfo) {
     return this.groupsService.getParticipants(id, scope);
   }
-
-  @ApiOperation({ summary: 'Lister les equipes d un groupe' })
-  @Get(':id/teams')
-  getTeams(@Param('id', ParseIntPipe) id: number, @AccessScope() scope: AccessScopeInfo) {
-    return this.groupsService.getTeams(id, scope);
-  }
 }

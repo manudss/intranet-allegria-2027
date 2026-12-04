@@ -42,8 +42,6 @@ export interface RepartitionTeamRow {
   id: number;
   name: string;
   maxSize: number;
-  groupId: number | null;
-  groupName: string | null;
   jeunesCount: number;
   adultesCount: number;
   totalCount: number;
@@ -170,22 +168,12 @@ export class JeunesRepartitionService {
 
   // ── Étape 2 : équipes ──────────────────────────────────────────────────────
 
-  /**
-   * Compte limité à des groupes : seules les équipes de ses groupes sont listées, sauf si
-   * l'administrateur a activé l'option « voir les autres équipes » (GROUP_SCOPE_SHOW_OTHER_TEAMS).
-   */
-  async searchTeams(
-    query: RepartitionJeunesTeamsQueryDto,
-    scope: AccessScopeInfo = { all: true },
-  ): Promise<RepartitionTeamRow[]> {
-    const showOtherTeams =
-      scope.all || (this.accessRights ? await this.accessRights.getOption('GROUP_SCOPE_SHOW_OTHER_TEAMS') : false);
-    const teams = (
-      await this.teamsRepository.find({
-        relations: { group: true, members: { participant: true } },
-        order: { name: 'ASC' },
-      })
-    ).filter((t) => showOtherTeams || scope.groupIds.includes(t.group?.id ?? -1));
+  /** Les équipes de rassemblement ne sont liées à aucune délégation : toutes sont listées. */
+  async searchTeams(query: RepartitionJeunesTeamsQueryDto): Promise<RepartitionTeamRow[]> {
+    const teams = await this.teamsRepository.find({
+      relations: { members: { participant: true } },
+      order: { name: 'ASC' },
+    });
 
     const search = query.search?.trim().toLowerCase();
     const rows = teams.map((team): RepartitionTeamRow => {
@@ -196,8 +184,6 @@ export class JeunesRepartitionService {
         id: team.id,
         name: team.name,
         maxSize: team.maxSize,
-        groupId: team.group?.id ?? null,
-        groupName: team.group?.name ?? null,
         jeunesCount: jeunes,
         adultesCount: adultes,
         totalCount: members.length,
@@ -206,7 +192,6 @@ export class JeunesRepartitionService {
 
     return rows.filter((row) => {
       if (search && !row.name.toLowerCase().includes(search)) return false;
-      if (query.groupId && row.groupId !== Number(query.groupId)) return false;
       if (query.fill === 'free' && row.totalCount >= row.maxSize) return false;
       if (query.fill === 'full' && row.totalCount < row.maxSize) return false;
       return true;
@@ -217,20 +202,8 @@ export class JeunesRepartitionService {
     dto: BulkCreateTeamsDto,
     scope: AccessScopeInfo = { all: true },
   ): Promise<BulkCreateTeamsResult> {
-    // Compte limité à des groupes : les équipes créées sont rattachées à un de ses groupes.
-    // Sans groupe, une équipe sortirait de toute portée de groupe.
-    const rawGroupId = dto.groupId === undefined || dto.groupId === null ? null : Number(dto.groupId);
-    if (rawGroupId !== null && !Number.isInteger(rawGroupId)) {
-      throw new BadRequestException('Groupe invalide.');
-    }
-    const groupId = rawGroupId;
-    if (!scope.all && (groupId === null || !scope.groupIds.includes(groupId))) {
-      throw new ForbiddenException('Précisez un de vos groupes pour créer des équipes.');
-    }
-    // Portée « tout » : un groupe inexistant est une erreur de saisie (400), pas une erreur serveur.
-    if (groupId !== null && !(await this.groupsRepository.findOne({ where: { id: groupId } }))) {
-      throw new BadRequestException('Groupe inconnu.');
-    }
+    // Les équipes de rassemblement n'ont pas de délégation : un compte limité à des délégations n'en crée pas.
+    if (!scope.all) throw new ForbiddenException('Hors de votre portée.');
     const count = Number(dto.count);
     if (!Number.isInteger(count) || count < 1 || count > 100) {
       throw new BadRequestException('Le nombre d equipes doit etre compris entre 1 et 100.');
@@ -255,7 +228,6 @@ export class JeunesRepartitionService {
         this.teamsRepository.create({
           name: `${baseName} ${nextIndex + i}`,
           maxSize,
-          ...(groupId !== null ? { group: { id: groupId } as Team['group'] } : {}),
         }),
       );
       created.push({ id: team.id, name: team.name, maxSize: team.maxSize });
@@ -265,7 +237,7 @@ export class JeunesRepartitionService {
 
   // ── Étape 3 : proposition automatique ─────────────────────────────────────
 
-  /** Compte limité à des groupes : jeunes ET équipes visés doivent être dans ses groupes. */
+  /** Compte limité à des délégations : les jeunes visés doivent être dans ses délégations (les équipes n'ont pas de délégation). */
   private async assertInScope(scope: AccessScopeInfo, participantIds: number[], teamIds: number[]) {
     if (scope.all) return;
     if (!scope.groupIds.length) throw new ForbiddenException('Hors de votre portée.');
@@ -281,15 +253,7 @@ export class JeunesRepartitionService {
     ) {
       throw new ForbiddenException('Un participant est hors de votre portée.');
     }
-    const ts = teamIds.length
-      ? await this.teamsRepository.find({ where: { id: In(teamIds) }, relations: { group: true } })
-      : [];
-    if (
-      ts.length !== new Set(teamIds).size ||
-      ts.some((t) => !scope.groupIds.includes(t.group?.id ?? -1))
-    ) {
-      throw new ForbiddenException('Une équipe est hors de votre portée.');
-    }
+
   }
 
   async propose(
@@ -311,7 +275,7 @@ export class JeunesRepartitionService {
     });
     const teams = await this.teamsRepository.find({
       where: { id: In(dto.teamIds) },
-      relations: { group: true, members: { participant: { group: true } } },
+      relations: { members: { participant: { group: true } } },
     });
     const selectedTeamIds = new Set(teams.map((t) => t.id));
 

@@ -30,9 +30,6 @@ export class RepartitionTeamsQueryDto {
   @ApiPropertyOptional({ description: 'Filtre par zone/groupe de logement (hosting group)' })
   hostingGroupId?: number;
 
-  @ApiPropertyOptional({ description: 'Filtre par groupe de rassemblement' })
-  groupId?: number;
-
   @ApiPropertyOptional({ enum: ['all', 'free', 'full'], description: 'Remplissage' })
   fill?: 'all' | 'free' | 'full';
 }
@@ -77,8 +74,6 @@ export class ApplyRepartitionDto {
 export interface RepartitionTeamRow {
   id: number;
   name: string;
-  groupId: number | null;
-  groupName: string | null;
   hostingGroupId: number | null;
   hostingGroupName: string | null;
   jeunes: number;

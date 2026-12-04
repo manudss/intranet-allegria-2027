@@ -68,16 +68,15 @@ describe('jeunes-repartition logic', () => {
 });
 
 describe('bulkCreatePayload', () => {
-  it('envoie le groupe choisi', () => {
-    expect(bulkCreatePayload({ count: 3, baseName: 'Équipe', maxSize: 10, groupId: 5 })).toEqual({
+  it('envoie le nombre, le nom et les places', () => {
+    expect(bulkCreatePayload({ count: 3, baseName: 'Équipe', maxSize: 10 })).toEqual({
       count: 3,
       baseName: 'Équipe',
       maxSize: 10,
-      groupId: 5,
     });
   });
-  it('sans groupe, pas de champ groupId ; places par défaut 12', () => {
-    const p = bulkCreatePayload({ count: 2, baseName: 'A', maxSize: 0, groupId: 0 });
+  it('places par défaut 12, sans champ groupId', () => {
+    const p = bulkCreatePayload({ count: 2, baseName: 'A', maxSize: 0 });
     expect(p).toEqual({ count: 2, baseName: 'A', maxSize: 12 });
     expect('groupId' in p).toBe(false);
   });

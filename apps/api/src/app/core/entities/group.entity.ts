@@ -1,6 +1,5 @@
 import { Column, Entity, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { Participant } from './participant.entity';
-import { Team } from './team.entity';
 
 @Entity({ name: 'groups' })
 export class Group {
@@ -22,8 +21,6 @@ export class Group {
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
 
-  @OneToMany(() => Team, (team) => team.group)
-  teams!: Team[];
 
   @OneToMany(() => Participant, (participant) => participant.group)
   participants!: Participant[];

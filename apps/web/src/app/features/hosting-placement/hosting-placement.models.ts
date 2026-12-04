@@ -25,7 +25,6 @@ export interface HostingGroupSummary extends HostingGroup {
 export interface BoardTeam {
   id: number;
   name: string;
-  groupName: string | null;
   hostingGroupId: number | null;
   memberCount: number;
 }

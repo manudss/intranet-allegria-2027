@@ -5,8 +5,8 @@ import { Board } from './hosting-placement.models';
 const board: Board = {
   hostingGroups: [{ id: 1, name: 'A', notes: null }],
   teams: [
-    { id: 10, name: 'T1', groupName: null, hostingGroupId: 1, memberCount: 3 },
-    { id: 11, name: 'T2', groupName: null, hostingGroupId: null, memberCount: 1 },
+    { id: 10, name: 'T1', hostingGroupId: 1, memberCount: 3 },
+    { id: 11, name: 'T2', hostingGroupId: null, memberCount: 1 },
   ],
   members: [
     { participantId: 1, firstName: 'A', lastName: 'B', sex: 'FEMALE', type: 'JEUNE', dateOfBirth: '2012-05-01', teamId: 10, assignmentId: 1, hostFamilyId: 5, assignmentStatus: 'PENDING' },

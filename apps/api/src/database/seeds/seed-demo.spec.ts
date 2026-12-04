@@ -36,4 +36,9 @@ describe('seed demo accounts', () => {
     expect(seed).toContain('Comptes de demo utilisables');
     expect(seed).toContain('animator.1@allegria.local');
   });
+
+  it('seeds a delegation manager demo account scoped to one delegation', () => {
+    expect(seed).toContain("DELEGATION_MANAGER_EMAIL = 'responsable.delegation@allegria.local'");
+    expect(seed).toContain('scopeRows.push({ userId: delegationManagerUser.id');
+  });
 });

@@ -1,8 +1,8 @@
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { form, required, submit } from '@angular/forms/signals';
-import { finalize, forkJoin } from 'rxjs';
-import { Group, GroupPayload, Participant, Team } from '../../models/models';
+import { finalize } from 'rxjs';
+import { Group, GroupPayload, Participant } from '../../models/models';
 import { GroupsApiService } from '../../services/api.services';
 import { ALLEGRIA_2027_EVENT_DATES } from '../../shared/event-date-selector/event-date.config';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
@@ -95,7 +95,6 @@ export class GroupsPage implements OnInit {
   readonly mode = signal<'detail' | 'create' | 'edit'>('detail');
   readonly selected = signal<Group | null>(null);
   readonly participants = signal<Participant[]>([]);
-  readonly teams = signal<Team[]>([]);
   readonly model = signal<GroupPayload>(emptyGroup());
   setNotes(value: string): void {
     this.model.update((m) => ({ ...m, notes: value }));
@@ -122,13 +121,7 @@ export class GroupsPage implements OnInit {
     this.selected.set(x);
     this.mode.set('detail');
     this.drawerOpen.set(true);
-    forkJoin({
-      participants: this.api.getParticipants(x.id),
-      teams: this.api.getTeams(x.id),
-    }).subscribe((v) => {
-      this.participants.set(v.participants);
-      this.teams.set(v.teams);
-    });
+    this.api.getParticipants(x.id).subscribe((participants) => this.participants.set(participants));
   }
   create() {
     this.model.set(emptyGroup());

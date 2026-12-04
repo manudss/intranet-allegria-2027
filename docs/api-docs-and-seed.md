@@ -48,6 +48,6 @@ npm run seed:api:large
 Ensuite ouvre http://localhost:3000/api/docs et teste avec un des comptes de
 demo (mot de passe commun : `demo-only-not-a-secret`) :
 admin@allegria.local (ADMIN), sante@allegria.local, coordination@allegria.local,
-animator.1@allegria.local (benevole, acces Mon espace), logistic.1@allegria.local.
+animator.1@allegria.local (benevole, acces Mon espace), logistic.1@allegria.local, responsable.delegation@allegria.local (responsable de la délégation de Lyon : voit ses participants, pas les équipes de rassemblement).
 Si tu veux, je peux maintenant ajouter des exemples de payload/réponse plus riches par endpoint dans Swagger (@ApiResponse, exemples d’erreurs métier).
 Je peux aussi ajouter un script seed:api:reset (drop + migrate + seed en une commande).

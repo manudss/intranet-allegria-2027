@@ -5,9 +5,6 @@ export class CreateTeamDto {
   @ApiProperty({ example: 'Equipe Saint Luc 01' })
   name!: string;
 
-  @ApiPropertyOptional({ example: 3, nullable: true })
-  groupId?: number | null;
-
   @ApiPropertyOptional({ example: 42, nullable: true })
   primaryAnimatorId?: number | null;
 

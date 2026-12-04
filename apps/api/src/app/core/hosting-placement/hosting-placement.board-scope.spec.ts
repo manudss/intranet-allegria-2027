@@ -6,8 +6,8 @@ const repo = (rows: unknown[]) => ({ find: async () => rows });
 
 function build(showGlobal = false) {
   const teams = [
-    { id: 1, name: 'E1', group: { id: 5, name: 'G5' }, hostingGroup: { id: 10 } },
-    { id: 2, name: 'E2', group: { id: 6, name: 'G6' }, hostingGroup: { id: 11 } },
+    { id: 1, name: 'E1', hostingGroup: { id: 10 } },
+    { id: 2, name: 'E2', hostingGroup: { id: 11 } },
   ];
   const families = [
     { id: 1, familyName: 'Secret', city: 'X', hostingGroup: { id: 10 } },
@@ -31,24 +31,24 @@ function build(showGlobal = false) {
   ) as HostingPlacementService;
 }
 
-describe('board par portée de groupe', () => {
+describe('board par portée de délégation', () => {
   it('toute la portée voit tout', async () => {
     const b = await build().board({ all: true });
     expect(b.members.map((m) => m.participantId)).toEqual([1, 2]);
     expect(b.families).toHaveLength(2);
     expect(b.teams).toHaveLength(2);
   });
-  it('portée groupes : jeunes, équipes et groupes d’hébergement du périmètre, aucune famille', async () => {
+  it('portée délégations : seulement les jeunes de ses délégations, aucune équipe ni famille', async () => {
     const b = await build().board({ all: false, groupIds: [5] });
     expect(b.members.map((m) => m.participantId)).toEqual([1]);
-    expect(b.teams.map((t) => t.id)).toEqual([1]);
-    expect(b.hostingGroups.map((g) => g.id)).toEqual([10]);
+    expect(b.teams).toEqual([]);
+    expect(b.hostingGroups).toEqual([]);
     expect(b.families).toEqual([]);
     expect(JSON.stringify(b)).not.toContain('Secret');
   });
-  it('option « autres équipes » : équipes et groupes d’hébergement globaux, jamais les familles ni les jeunes hors portée', async () => {
+  it('l’option « autres équipes » n’ouvre plus rien : aucune équipe, jamais les familles', async () => {
     const b = await build(true).board({ all: false, groupIds: [5] });
-    expect(b.teams).toHaveLength(2);
+    expect(b.teams).toEqual([]);
     expect(b.families).toEqual([]);
     expect(JSON.stringify(b)).not.toContain('Secret');
     expect(b.members.map((m) => m.participantId)).toEqual([1]);

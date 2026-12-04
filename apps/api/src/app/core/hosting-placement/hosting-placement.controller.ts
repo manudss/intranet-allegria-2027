@@ -18,7 +18,6 @@ import {
   AccessLevelRequired,
   AccessScope,
   AccessScopeInfo,
-  GroupScopeAware,
 } from '../auth/access-module.decorator';
 import { HostingPlacementService } from './hosting-placement.service';
 import {
@@ -42,7 +41,6 @@ export class HostingPlacementController {
 
   @ApiOperation({ summary: 'Vue complète pour le placement : groupes, équipes, familles, jeunes' })
   @AccessModule('HOUSING')
-  @GroupScopeAware()
   @Get('board')
   board(@AccessScope() scope: AccessScopeInfo) {
     return this.service.board(scope);
@@ -128,7 +126,6 @@ export class HostingPlacementController {
   })
   @AccessModule('HOUSING')
   @AccessLevelRequired('EDIT')
-  @GroupScopeAware()
   @Post('placements')
   place(@Body() dto: PlaceParticipantDto, @AccessScope() scope: AccessScopeInfo) {
     return this.service.place(dto, scope);
@@ -137,7 +134,6 @@ export class HostingPlacementController {
   @ApiOperation({ summary: "Retirer un participant de sa famille d'accueil" })
   @AccessModule('HOUSING')
   @AccessLevelRequired('EDIT')
-  @GroupScopeAware()
   @Delete('placements/:participantId')
   unplace(
     @Param('participantId', ParseIntPipe) participantId: number,
@@ -151,7 +147,6 @@ export class HostingPlacementController {
   })
   @AccessModule('HOUSING')
   @AccessLevelRequired('EDIT')
-  @GroupScopeAware()
   @Post('groups/:id/auto-place')
   autoPlace(
     @Param('id', ParseIntPipe) id: number,

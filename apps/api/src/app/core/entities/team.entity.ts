@@ -1,5 +1,4 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
-import { Group } from './group.entity';
 import { ProgramSequenceTrack } from './program-sequence-track.enum';
 import { HostingGroup } from './hosting-group.entity';
 import { TeamParticipant } from './team-participant.entity';
@@ -12,10 +11,6 @@ export class Team {
 
   @Column({ type: 'varchar', length: 150 })
   name!: string;
-
-  @ManyToOne(() => Group, (group) => group.teams, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'group_id' })
-  group!: Group | null;
 
   @ManyToOne(() => Volunteer, (volunteer) => volunteer.primaryForTeams, {
     nullable: true,

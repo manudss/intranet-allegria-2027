@@ -239,7 +239,7 @@ export class TeamBenevolesService {
   /** Étape 1 : équipes de rassemblement avec remplissage (jeunes / adultes / max). */
   async searchRepartitionTeams(query: RepartitionTeamsQueryDto): Promise<RepartitionTeamRow[]> {
     const teams = await this.teamsRepository.find({
-      relations: { group: true, hostingGroup: true, members: { participant: true } },
+      relations: { hostingGroup: true, members: { participant: true } },
       order: { name: 'ASC' },
     });
     const q = (query.search ?? '').trim().toLowerCase();
@@ -252,8 +252,6 @@ export class TeamBenevolesService {
         return {
           id: team.id,
           name: team.name,
-          groupId: team.group?.id ?? null,
-          groupName: team.group?.name ?? null,
           hostingGroupId: team.hostingGroup?.id ?? null,
           hostingGroupName: team.hostingGroup?.name ?? null,
           jeunes,
@@ -266,7 +264,6 @@ export class TeamBenevolesService {
         (row) =>
           (!q || row.name.toLowerCase().includes(q)) &&
           (!query.hostingGroupId || row.hostingGroupId === Number(query.hostingGroupId)) &&
-          (!query.groupId || row.groupId === Number(query.groupId)) &&
           (query.fill !== 'free' || row.free > 0) &&
           (query.fill !== 'full' || row.free === 0),
       );

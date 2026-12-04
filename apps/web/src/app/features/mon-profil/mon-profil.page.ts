@@ -1,6 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { TuiNotification } from '@taiga-ui/core';
+import { SHARED_IMPORTS } from '../../shared/shared-imports';
 
 type Profile = { firstName: string; lastName: string; phone: string | null; email: string | null };
 
@@ -8,32 +10,39 @@ type Profile = { firstName: string; lastName: string; phone: string | null; emai
 @Component({
   selector: 'app-mon-profil',
   standalone: true,
-  imports: [FormsModule],
+  imports: [TuiNotification, ...SHARED_IMPORTS],
   template: `
-    <section class="page prof">
-      <h1>Mon profil</h1>
-      <p class="intro">Gardez vos coordonnées à jour : la coordination s’en sert pour vous joindre.</p>
-      @if (message(); as m) { <p class="prof-msg" [class.prof-err]="m.kind === 'error'" role="status">{{ m.text }}</p> }
+    <app-page-layout title="Mon profil" description="Gardez vos coordonnées à jour : la coordination s’en sert pour vous joindre.">
+      @if (message(); as m) {
+        <div tuiNotification [appearance]="m.kind === 'error' ? 'negative' : 'positive'" role="status">{{ m.text }}</div>
+      }
       @if (profile(); as p) {
         <form class="prof-form" (ngSubmit)="save()">
-          <label>Prénom <input name="fn" [(ngModel)]="p.firstName" required autocomplete="given-name" /></label>
-          <label>Nom <input name="ln" [(ngModel)]="p.lastName" required autocomplete="family-name" /></label>
-          <label>Téléphone <input name="ph" [(ngModel)]="p.phone" autocomplete="tel" /></label>
-          <label>Email de contact <input type="email" name="em" [(ngModel)]="p.email" autocomplete="email" /></label>
-          <button type="submit" [disabled]="busy()">Enregistrer</button>
+          <tui-textfield iconStart="@tui.user">
+            <label for="mp-prenom" tuiLabel>Prénom</label>
+            <input tuiInput id="mp-prenom" name="fn" [(ngModel)]="p.firstName" required autocomplete="given-name" />
+          </tui-textfield>
+          <tui-textfield iconStart="@tui.user">
+            <label for="mp-nom" tuiLabel>Nom</label>
+            <input tuiInput id="mp-nom" name="ln" [(ngModel)]="p.lastName" required autocomplete="family-name" />
+          </tui-textfield>
+          <tui-textfield iconStart="@tui.phone">
+            <label for="mp-tel" tuiLabel>Téléphone</label>
+            <input tuiInput id="mp-tel" name="ph" [(ngModel)]="p.phone" autocomplete="tel" />
+          </tui-textfield>
+          <tui-textfield iconStart="@tui.mail">
+            <label for="mp-email" tuiLabel>E-mail de contact</label>
+            <input tuiInput id="mp-email" type="email" name="em" [(ngModel)]="p.email" autocomplete="email" />
+          </tui-textfield>
+          <button tuiButton type="submit" [disabled]="busy()">Enregistrer</button>
         </form>
       } @else if (missing()) {
         <p>Aucune fiche bénévole n’est liée à votre compte. Demandez à un administrateur de la lier.</p>
       }
-    </section>
+    </app-page-layout>
   `,
   styles: `
-    .prof-form { display: grid; gap: .75rem; max-width: 28rem; }
-    .prof-form label { display: grid; gap: .25rem; }
-    .prof-msg { padding: .5rem .75rem; border-radius: .5rem; background: #e8f5ec; }
-    .prof-name { font-weight: 600; margin: 0; }
-    .prof-hint { margin: 0; color: #666; font-size: .875rem; }
-    .prof-err { background: #fdecea; }
+    .prof-form { display: grid; gap: 1rem; max-width: 28rem; }
   `,
 })
 export class MonProfilPage implements OnInit {

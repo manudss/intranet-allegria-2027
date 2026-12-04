@@ -71,7 +71,6 @@ const build = (data: { participants?: unknown[]; teams?: unknown[] } = {}) => {
     repos.participants as never,
     repos.teams as never,
     repos.teamParticipants as never,
-    repos.groups as never,
   );
   return { service, repos, manager };
 };
@@ -189,15 +188,6 @@ describe('JeunesRepartitionService', () => {
       }
     });
 
-    it('portée « tout » : groupe inexistant ou non entier = 400, pas d erreur serveur', async () => {
-      const { service, repos } = build({});
-      await expect(service.bulkCreateTeams({ count: 1, groupId: 999 })).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.bulkCreateTeams({ count: 1, groupId: Number.NaN })).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.bulkCreateTeams({ count: 1, groupId: 5.5 })).rejects.toBeInstanceOf(BadRequestException);
-      expect(repos.teams.save).not.toHaveBeenCalled();
-      const ok = await service.bulkCreateTeams({ count: 1, groupId: 5 });
-      expect(ok.created).toHaveLength(1);
-    });
   });
 
   describe('propose', () => {

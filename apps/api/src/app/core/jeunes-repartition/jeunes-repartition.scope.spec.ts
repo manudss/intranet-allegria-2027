@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { JeunesRepartitionService } from './jeunes-repartition.service';
 
-const team = (id: number, groupId: number) => ({ id, name: 'T' + id, maxSize: 10, group: { id: groupId, name: 'G' + groupId }, members: [] });
-const part = (id: number, groupId: number) => ({ id, group: { id: groupId } });
+// Régression, décembre 2026 (règle d'Emmanuel) : les équipes de rassemblement ne sont
+// rattachées à aucune délégation — la répartition ne filtre plus rien par groupe,
+// et les identifiants inconnus sont refusés.
+const team = (id: number) => ({ id, name: 'T' + id, maxSize: 10, members: [] });
+const part = (id: number) => ({ id });
 
-function build(showGlobal = false) {
-  const teams = [team(1, 5), team(2, 6)];
-  const parts = [part(1, 5), part(2, 6)];
+function build() {
+  const teams = [team(1), team(2)];
+  const parts = [part(1), part(2)];
   const pick = (rows: any[]) => ({
     find: async (o?: any) => {
       const ids = o?.where?.id?._value;
@@ -14,32 +17,29 @@ function build(showGlobal = false) {
     },
   });
   return new (JeunesRepartitionService as any)(
-    pick(parts), pick(teams), pick([]), pick([]), { getOption: async () => showGlobal },
+    pick(parts),
+    pick(teams),
+    pick([]),
   ) as JeunesRepartitionService;
 }
 
-describe('répartition jeunes par portée de groupe', () => {
-  it('équipes : seules celles du périmètre par défaut', async () => {
-    const rows = await build().searchTeams({} as any, { all: false, groupIds: [5] });
-    expect(rows.map((r) => r.id)).toEqual([1]);
-  });
-  it('équipes : globales seulement avec l’option admin', async () => {
-    const rows = await build(true).searchTeams({} as any, { all: false, groupIds: [5] });
+describe('répartition jeunes : aucun lien équipe/délégation', () => {
+  it('équipes : toutes listées, sans filtre de délégation', async () => {
+    const rows = await build().searchTeams({} as any);
     expect(rows.map((r) => r.id)).toEqual([1, 2]);
   });
-  it('équipes : portée groupes vide, aucune', async () => {
-    expect(await build().searchTeams({} as any, { all: false, groupIds: [] })).toEqual([]);
-  });
-  it('apply refuse un jeune ou une équipe hors portée', async () => {
+  it('apply refuse un participant ou une équipe inconnu', async () => {
     const svc = build();
-    await expect(svc.apply({ assignments: [{ participantId: 2, teamId: 1 }] } as any, { all: false, groupIds: [5] })).rejects.toThrow();
-    await expect(svc.apply({ assignments: [{ participantId: 1, teamId: 2 }] } as any, { all: false, groupIds: [5] })).rejects.toThrow();
-  });
-  it('propose refuse hors portée et sans portée', async () => {
-    const svc = build();
-    await expect(svc.propose({ participantIds: [2], teamIds: [1] } as any, { all: false, groupIds: [5] })).rejects.toThrow();
     await expect(
-      svc.propose({ participantIds: [1], teamIds: [1] } as any, { all: false, groupIds: [] }),
+      svc.apply({ assignments: [{ participantId: 3, teamId: 1 }] } as any),
     ).rejects.toThrow();
+    await expect(
+      svc.apply({ assignments: [{ participantId: 1, teamId: 3 }] } as any),
+    ).rejects.toThrow();
+  });
+  it('propose refuse un identifiant inconnu', async () => {
+    const svc = build();
+    await expect(svc.propose({ participantIds: [3], teamIds: [1] } as any)).rejects.toThrow();
+    await expect(svc.propose({ participantIds: [1], teamIds: [3] } as any)).rejects.toThrow();
   });
 });

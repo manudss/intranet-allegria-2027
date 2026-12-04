@@ -1353,7 +1353,6 @@ async function run(): Promise<void> {
 
         const team = teamRepository.create({
           name: teamNameFrom(group, i, globalTeamIndex),
-          group,
           primaryAnimator: primary,
           secondaryAnimator: secondary,
           maxSize,

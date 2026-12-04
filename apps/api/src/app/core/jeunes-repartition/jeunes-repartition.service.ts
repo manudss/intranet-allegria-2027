@@ -1,10 +1,8 @@
-import type { AccessScopeInfo } from '../auth/access-module.decorator';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { AccessRightsService } from '../access-rights/access-rights.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import type { AccessScopeInfo } from '../auth/access-module.decorator';
 import {
-  Group,
   MejAgeGroup,
   Participant,
   PersonType,
@@ -42,8 +40,6 @@ export interface RepartitionTeamRow {
   id: number;
   name: string;
   maxSize: number;
-  groupId: number | null;
-  groupName: string | null;
   jeunesCount: number;
   adultesCount: number;
   totalCount: number;
@@ -58,32 +54,28 @@ export class JeunesRepartitionService {
     private readonly teamsRepository: Repository<Team>,
     @InjectRepository(TeamParticipant)
     private readonly teamParticipantsRepository: Repository<TeamParticipant>,
-    @InjectRepository(Group)
-    private readonly groupsRepository: Repository<Group>,
-      private readonly accessRights?: AccessRightsService,
   ) {}
 
   // ── Étape 1 : participants ────────────────────────────────────────────────
 
-  async repartitionFilters(
-    scope: AccessScopeInfo = { all: true },
-  ): Promise<JeunesRepartitionFilters> {
-    const participants = (
-      await this.participantsRepository.find({
-        where: [
-          { type: PersonType.JEUNE, status: ParticipantRegistrationStatus.CONFIRMED },
-          { type: PersonType.ANIMATEUR, status: ParticipantRegistrationStatus.CONFIRMED },
-        ],
-        relations: { group: true },
-      })
-    ).filter((p) => scope.all || scope.groupIds.includes(p.group?.id ?? -1));
+  async repartitionFilters(scope: AccessScopeInfo = { all: true }): Promise<JeunesRepartitionFilters> {
+    const participants = await this.participantsRepository.find({
+      where: [
+        { type: PersonType.JEUNE, status: ParticipantRegistrationStatus.CONFIRMED },
+        { type: PersonType.ANIMATEUR, status: ParticipantRegistrationStatus.CONFIRMED },
+      ],
+      relations: { group: true },
+    });
+
+    // Portée groupes (sélection de badges) : listes limitées aux participants du périmètre.
+    const visible = participants.filter((p) => scope.all || scope.groupIds.includes(p.group?.id ?? -1));
 
     const groups = new Map<number, string>();
     const cities = new Set<string>();
     const dioceses = new Set<string>();
     const ageGroups = new Set<MejAgeGroup>();
 
-    for (const p of participants) {
+    for (const p of visible) {
       if (p.group) groups.set(p.group.id, p.group.name);
       if (p.city) cities.add(p.city);
       const diocese = p.diocese ?? p.group?.diocese;
@@ -105,21 +97,21 @@ export class JeunesRepartitionService {
     query: RepartitionParticipantsQueryDto,
     scope: AccessScopeInfo = { all: true },
   ): Promise<RepartitionParticipantsResult> {
-    const participants = (
-      await this.participantsRepository.find({
-        where: [
-          { type: PersonType.JEUNE, status: ParticipantRegistrationStatus.CONFIRMED },
-          { type: PersonType.ANIMATEUR, status: ParticipantRegistrationStatus.CONFIRMED },
-        ],
-        relations: { group: true, teamMemberships: { team: true } },
-      })
-    ).filter((p) => scope.all || scope.groupIds.includes(p.group?.id ?? -1));
+    const participants = await this.participantsRepository.find({
+      where: [
+        { type: PersonType.JEUNE, status: ParticipantRegistrationStatus.CONFIRMED },
+        { type: PersonType.ANIMATEUR, status: ParticipantRegistrationStatus.CONFIRMED },
+      ],
+      relations: { group: true, teamMemberships: { team: true } },
+    });
 
     const search = query.search?.trim().toLowerCase();
     const assignment = query.assignment ?? 'all';
 
     const rows = participants
       .filter((p) => {
+        // Portée groupes (sélection de badges) : seuls les participants du périmètre.
+        if (!scope.all && !scope.groupIds.includes(p.group?.id ?? -1)) return false;
         if (query.type && query.type !== 'all' && p.type !== query.type) return false;
         if (query.ageGroup && p.mejAgeGroup !== query.ageGroup) return false;
         if (query.sex && p.sex !== query.sex) return false;
@@ -171,21 +163,13 @@ export class JeunesRepartitionService {
   // ── Étape 2 : équipes ──────────────────────────────────────────────────────
 
   /**
-   * Compte limité à des groupes : seules les équipes de ses groupes sont listées, sauf si
-   * l'administrateur a activé l'option « voir les autres équipes » (GROUP_SCOPE_SHOW_OTHER_TEAMS).
+   * Toutes les équipes, quel que soit le compte : elles ne sont rattachées à aucune délégation.
    */
-  async searchTeams(
-    query: RepartitionJeunesTeamsQueryDto,
-    scope: AccessScopeInfo = { all: true },
-  ): Promise<RepartitionTeamRow[]> {
-    const showOtherTeams =
-      scope.all || (this.accessRights ? await this.accessRights.getOption('GROUP_SCOPE_SHOW_OTHER_TEAMS') : false);
-    const teams = (
-      await this.teamsRepository.find({
-        relations: { group: true, members: { participant: true } },
-        order: { name: 'ASC' },
-      })
-    ).filter((t) => showOtherTeams || scope.groupIds.includes(t.group?.id ?? -1));
+  async searchTeams(query: RepartitionJeunesTeamsQueryDto): Promise<RepartitionTeamRow[]> {
+    const teams = await this.teamsRepository.find({
+      relations: { members: { participant: true } },
+      order: { name: 'ASC' },
+    });
 
     const search = query.search?.trim().toLowerCase();
     const rows = teams.map((team): RepartitionTeamRow => {
@@ -196,8 +180,6 @@ export class JeunesRepartitionService {
         id: team.id,
         name: team.name,
         maxSize: team.maxSize,
-        groupId: team.group?.id ?? null,
-        groupName: team.group?.name ?? null,
         jeunesCount: jeunes,
         adultesCount: adultes,
         totalCount: members.length,
@@ -206,31 +188,13 @@ export class JeunesRepartitionService {
 
     return rows.filter((row) => {
       if (search && !row.name.toLowerCase().includes(search)) return false;
-      if (query.groupId && row.groupId !== Number(query.groupId)) return false;
       if (query.fill === 'free' && row.totalCount >= row.maxSize) return false;
       if (query.fill === 'full' && row.totalCount < row.maxSize) return false;
       return true;
     });
   }
 
-  async bulkCreateTeams(
-    dto: BulkCreateTeamsDto,
-    scope: AccessScopeInfo = { all: true },
-  ): Promise<BulkCreateTeamsResult> {
-    // Compte limité à des groupes : les équipes créées sont rattachées à un de ses groupes.
-    // Sans groupe, une équipe sortirait de toute portée de groupe.
-    const rawGroupId = dto.groupId === undefined || dto.groupId === null ? null : Number(dto.groupId);
-    if (rawGroupId !== null && !Number.isInteger(rawGroupId)) {
-      throw new BadRequestException('Groupe invalide.');
-    }
-    const groupId = rawGroupId;
-    if (!scope.all && (groupId === null || !scope.groupIds.includes(groupId))) {
-      throw new ForbiddenException('Précisez un de vos groupes pour créer des équipes.');
-    }
-    // Portée « tout » : un groupe inexistant est une erreur de saisie (400), pas une erreur serveur.
-    if (groupId !== null && !(await this.groupsRepository.findOne({ where: { id: groupId } }))) {
-      throw new BadRequestException('Groupe inconnu.');
-    }
+  async bulkCreateTeams(dto: BulkCreateTeamsDto): Promise<BulkCreateTeamsResult> {
     const count = Number(dto.count);
     if (!Number.isInteger(count) || count < 1 || count > 100) {
       throw new BadRequestException('Le nombre d equipes doit etre compris entre 1 et 100.');
@@ -255,7 +219,6 @@ export class JeunesRepartitionService {
         this.teamsRepository.create({
           name: `${baseName} ${nextIndex + i}`,
           maxSize,
-          ...(groupId !== null ? { group: { id: groupId } as Team['group'] } : {}),
         }),
       );
       created.push({ id: team.id, name: team.name, maxSize: team.maxSize });
@@ -266,40 +229,26 @@ export class JeunesRepartitionService {
   // ── Étape 3 : proposition automatique ─────────────────────────────────────
 
   /** Compte limité à des groupes : jeunes ET équipes visés doivent être dans ses groupes. */
-  private async assertInScope(scope: AccessScopeInfo, participantIds: number[], teamIds: number[]) {
-    if (scope.all) return;
-    if (!scope.groupIds.length) throw new ForbiddenException('Hors de votre portée.');
+  private async assertExists(participantIds: number[], teamIds: number[]) {
     const ps = participantIds.length
-      ? await this.participantsRepository.find({
-          where: { id: In(participantIds) },
-          relations: { group: true },
-        })
+      ? await this.participantsRepository.find({ where: { id: In(participantIds) } })
       : [];
-    if (
-      ps.length !== new Set(participantIds).size ||
-      ps.some((p) => !scope.groupIds.includes(p.group?.id ?? -1))
-    ) {
-      throw new ForbiddenException('Un participant est hors de votre portée.');
+    if (ps.length !== new Set(participantIds).size) {
+      throw new ForbiddenException('Un participant est introuvable.');
     }
     const ts = teamIds.length
-      ? await this.teamsRepository.find({ where: { id: In(teamIds) }, relations: { group: true } })
+      ? await this.teamsRepository.find({ where: { id: In(teamIds) } })
       : [];
-    if (
-      ts.length !== new Set(teamIds).size ||
-      ts.some((t) => !scope.groupIds.includes(t.group?.id ?? -1))
-    ) {
-      throw new ForbiddenException('Une équipe est hors de votre portée.');
+    if (ts.length !== new Set(teamIds).size) {
+      throw new ForbiddenException('Une équipe est introuvable.');
     }
   }
 
-  async propose(
-    dto: ProposeRepartitionDto,
-    scope: AccessScopeInfo = { all: true },
-  ): Promise<ProposeRepartitionResult> {
+  async propose(dto: ProposeRepartitionDto): Promise<ProposeRepartitionResult> {
     if (!dto.participantIds?.length)
       throw new BadRequestException('Aucun participant selectionne.');
     if (!dto.teamIds?.length) throw new BadRequestException('Aucune equipe selectionnee.');
-    await this.assertInScope(scope, dto.participantIds, dto.teamIds);
+    await this.assertExists(dto.participantIds, dto.teamIds);
 
     const params = normalizeParams(dto.params);
     const granularity = dto.params?.geoGranularity ?? 'group';
@@ -311,7 +260,7 @@ export class JeunesRepartitionService {
     });
     const teams = await this.teamsRepository.find({
       where: { id: In(dto.teamIds) },
-      relations: { group: true, members: { participant: { group: true } } },
+      relations: { members: { participant: { group: true } } },
     });
     const selectedTeamIds = new Set(teams.map((t) => t.id));
 
@@ -360,17 +309,13 @@ export class JeunesRepartitionService {
 
   // ── Étape 3 : application ──────────────────────────────────────────────────
 
-  async apply(
-    dto: ApplyJeunesRepartitionDto,
-    scope: AccessScopeInfo = { all: true },
-  ): Promise<ApplyJeunesRepartitionResult> {
+  async apply(dto: ApplyJeunesRepartitionDto): Promise<ApplyJeunesRepartitionResult> {
     if (!dto.assignments?.length) return { applied: 0 };
 
     const participantIds = [...new Set(dto.assignments.map((a) => a.participantId))];
     const teamIds = [
       ...new Set(dto.assignments.map((a) => a.teamId).filter((id): id is number => id !== null)),
     ];
-    await this.assertInScope(scope, participantIds, teamIds);
 
     return this.participantsRepository.manager.transaction(async (manager) => {
       const participants = await manager.find(Participant, {

@@ -1,17 +1,20 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { AccessScopeInfo } from '../auth/access-module.decorator';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import { Group, Participant, ProgramSequenceTrack, Team, TeamParticipant, Volunteer } from '../entities';
+import { Repository } from 'typeorm';
+import { Participant, ProgramSequenceTrack, Team, TeamParticipant, Volunteer } from '../entities';
 import { CreateTeamDto, UpdateTeamDto } from './teams.types';
 
+/**
+ * Equipes de rassemblement : aucune appartenance a une delegation. L'acces est
+ * decide uniquement par la matrice de droits (module GATHERING_TEAMS, portee ALL) ;
+ * un compte limite a sa delegation ne voit pas les equipes (regle validee par Emmanuel,
+ * decembre 2026) : les participants sont volontairement disperses dans toutes les equipes.
+ */
 @Injectable()
 export class TeamsService {
   constructor(
     @InjectRepository(Team)
     private readonly teamsRepository: Repository<Team>,
-    @InjectRepository(Group)
-    private readonly groupsRepository: Repository<Group>,
     @InjectRepository(Volunteer)
     private readonly volunteersRepository: Repository<Volunteer>,
     @InjectRepository(Participant)
@@ -20,18 +23,9 @@ export class TeamsService {
     private readonly teamParticipantsRepository: Repository<TeamParticipant>,
   ) {}
 
-  private assertGroupAllowed(scope: AccessScopeInfo, groupId?: number | null) {
-    if (scope.all) return;
-    if (groupId == null || !scope.groupIds.includes(Number(groupId))) {
-      throw new ForbiddenException('Groupe hors de votre périmètre');
-    }
-  }
-
-  async create(dto: CreateTeamDto, scope: AccessScopeInfo = { all: true }): Promise<Team> {
-    this.assertGroupAllowed(scope, dto.groupId);
+  async create(dto: CreateTeamDto): Promise<Team> {
     const team = this.teamsRepository.create({
       name: dto.name,
-      group: dto.groupId ? await this.groupsRepository.findOneBy({ id: dto.groupId }) : null,
       primaryAnimator: dto.primaryAnimatorId
         ? await this.volunteersRepository.findOneBy({ id: dto.primaryAnimatorId })
         : null,
@@ -46,40 +40,28 @@ export class TeamsService {
     return this.teamsRepository.save(team);
   }
 
-  findAll(scope: AccessScopeInfo = { all: true }): Promise<Team[]> {
-    if (!scope.all && scope.groupIds.length === 0) return Promise.resolve([]);
+  findAll(): Promise<Team[]> {
     return this.teamsRepository.find({
-      where: scope.all ? undefined : { group: { id: In(scope.groupIds) } },
-      relations: { group: true, primaryAnimator: true, secondaryAnimator: true },
+      relations: { primaryAnimator: true, secondaryAnimator: true },
       order: { name: 'ASC' },
     });
   }
 
-  async findOne(id: number, scope: AccessScopeInfo = { all: true }): Promise<Team> {
+  async findOne(id: number): Promise<Team> {
     const team = await this.teamsRepository.findOne({
       where: { id },
-      relations: { group: true, primaryAnimator: true, secondaryAnimator: true },
+      relations: { primaryAnimator: true, secondaryAnimator: true },
     });
 
-    if (!team || (!scope.all && !scope.groupIds.includes(team.group?.id ?? -1))) {
+    if (!team) {
       throw new NotFoundException(`Equipe ${id} introuvable`);
     }
 
     return team;
   }
 
-  async update(
-    id: number,
-    dto: UpdateTeamDto,
-    scope: AccessScopeInfo = { all: true },
-  ): Promise<Team> {
-    const team = await this.findOne(id, scope);
-    if (Object.prototype.hasOwnProperty.call(dto, 'groupId'))
-      this.assertGroupAllowed(scope, dto.groupId);
-
-    if (Object.prototype.hasOwnProperty.call(dto, 'groupId')) {
-      team.group = dto.groupId ? await this.groupsRepository.findOneBy({ id: dto.groupId }) : null;
-    }
+  async update(id: number, dto: UpdateTeamDto): Promise<Team> {
+    const team = await this.findOne(id);
 
     if (Object.prototype.hasOwnProperty.call(dto, 'primaryAnimatorId')) {
       team.primaryAnimator = dto.primaryAnimatorId
@@ -103,16 +85,13 @@ export class TeamsService {
     return this.teamsRepository.save(team);
   }
 
-  async remove(id: number, scope: AccessScopeInfo = { all: true }): Promise<void> {
-    const team = await this.findOne(id, scope);
+  async remove(id: number): Promise<void> {
+    const team = await this.findOne(id);
     await this.teamsRepository.remove(team);
   }
 
-  async getParticipants(
-    teamId: number,
-    scope: AccessScopeInfo = { all: true },
-  ): Promise<Participant[]> {
-    await this.findOne(teamId, scope);
+  async getParticipants(teamId: number): Promise<Participant[]> {
+    await this.findOne(teamId);
 
     const teamParticipants = await this.teamParticipantsRepository.find({
       where: { team: { id: teamId } },
@@ -126,10 +105,7 @@ export class TeamsService {
     }
 
     return this.participantsRepository.find({
-      where: participantIds.map((id) => ({
-        id,
-        ...(scope.all ? {} : { group: { id: In(scope.groupIds) } }),
-      })),
+      where: participantIds.map((id) => ({ id })),
       order: { lastName: 'ASC', firstName: 'ASC' },
     });
   }

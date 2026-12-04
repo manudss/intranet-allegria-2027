@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { InjectRepository } from '@nestjs/typeorm';
 import type { AccessScopeInfo } from '../auth/access-module.decorator';
 import { In, Repository } from 'typeorm';
-import { Group, Participant, Team } from '../entities';
+import { Group, Participant } from '../entities';
 import { CreateGroupDto, UpdateGroupDto } from './groups.types';
 
 @Injectable()
@@ -12,8 +12,6 @@ export class GroupsService {
     private readonly groupsRepository: Repository<Group>,
     @InjectRepository(Participant)
     private readonly participantsRepository: Repository<Participant>,
-    @InjectRepository(Team)
-    private readonly teamsRepository: Repository<Team>,
   ) {}
 
   private assertInScope(scope: AccessScopeInfo, id: number) {
@@ -93,12 +91,4 @@ export class GroupsService {
     });
   }
 
-  getTeams(groupId: number, scope: AccessScopeInfo = { all: true }): Promise<Team[]> {
-    this.assertInScope(scope, groupId);
-    return this.teamsRepository.find({
-      where: { group: { id: groupId } },
-      relations: { group: true, primaryAnimator: true, secondaryAnimator: true },
-      order: { name: 'ASC' },
-    });
-  }
 }

@@ -5,9 +5,6 @@ import { RoleGuard } from '../auth/role.guard';
 import {
   AccessModule,
   AccessLevelRequired,
-  AccessScope,
-  AccessScopeInfo,
-  GroupScopeAware,
 } from '../auth/access-module.decorator';
 import { JeunesRepartitionService } from './jeunes-repartition.service';
 import {
@@ -33,10 +30,9 @@ export class JeunesRepartitionController {
       'Répartition jeunes : listes de valeurs des filtres (groupes, villes, diocèses, tranches)',
   })
   @AccessModule('GATHERING_TEAMS')
-  @GroupScopeAware()
   @Get('filters')
-  filters(@AccessScope() scope: AccessScopeInfo) {
-    return this.service.repartitionFilters(scope);
+  filters() {
+    return this.service.repartitionFilters();
   }
 
   @ApiOperation({
@@ -45,24 +41,19 @@ export class JeunesRepartitionController {
       'Confidentialité mineurs : le nom des jeunes n est jamais renvoyé.',
   })
   @AccessModule('GATHERING_TEAMS')
-  @GroupScopeAware()
   @Get('participants')
-  participants(
-    @Query() query: RepartitionParticipantsQueryDto,
-    @AccessScope() scope: AccessScopeInfo,
-  ) {
-    return this.service.searchParticipants(query, scope);
+  participants(@Query() query: RepartitionParticipantsQueryDto) {
+    return this.service.searchParticipants(query);
   }
 
   @ApiOperation({
     summary:
-      'Étape 2 : équipes de rassemblement avec remplissage (recherche, groupe, places libres)',
+      'Étape 2 : équipes de rassemblement avec remplissage (recherche, places libres)',
   })
   @AccessModule('GATHERING_TEAMS')
-  @GroupScopeAware()
   @Get('teams')
-  teams(@Query() query: RepartitionJeunesTeamsQueryDto, @AccessScope() scope: AccessScopeInfo) {
-    return this.service.searchTeams(query, scope);
+  teams(@Query() query: RepartitionJeunesTeamsQueryDto) {
+    return this.service.searchTeams(query);
   }
 
   @ApiOperation({
@@ -70,10 +61,9 @@ export class JeunesRepartitionController {
   })
   @AccessModule('GATHERING_TEAMS')
   @AccessLevelRequired('EDIT')
-  @GroupScopeAware()
   @Post('teams/bulk-create')
-  bulkCreateTeams(@Body() dto: BulkCreateTeamsDto, @AccessScope() scope: AccessScopeInfo) {
-    return this.service.bulkCreateTeams(dto, scope);
+  bulkCreateTeams(@Body() dto: BulkCreateTeamsDto) {
+    return this.service.bulkCreateTeams(dto);
   }
 
   @ApiOperation({
@@ -83,10 +73,9 @@ export class JeunesRepartitionController {
   })
   @AccessModule('GATHERING_TEAMS')
   @AccessLevelRequired('VIEW')
-  @GroupScopeAware()
   @Post('propose')
-  propose(@Body() dto: ProposeRepartitionDto, @AccessScope() scope: AccessScopeInfo) {
-    return this.service.propose(dto, scope);
+  propose(@Body() dto: ProposeRepartitionDto) {
+    return this.service.propose(dto);
   }
 
   @ApiOperation({
@@ -94,9 +83,8 @@ export class JeunesRepartitionController {
   })
   @AccessModule('GATHERING_TEAMS')
   @AccessLevelRequired('EDIT')
-  @GroupScopeAware()
   @Post('apply')
-  apply(@Body() dto: ApplyJeunesRepartitionDto, @AccessScope() scope: AccessScopeInfo) {
-    return this.service.apply(dto, scope);
+  apply(@Body() dto: ApplyJeunesRepartitionDto) {
+    return this.service.apply(dto);
   }
 }

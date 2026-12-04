@@ -1,0 +1,20 @@
+.home { display: grid; gap: 1.5rem; max-width: 64rem; }
+.home-hero h1 { margin: 0; }
+.home-lead { margin: .25rem 0 0; color: var(--tui-text-secondary, #666); }
+.home-note { color: var(--tui-text-secondary, #666); }
+.home-priority { display: grid; gap: .75rem; padding: 1.25rem; border-radius: 1rem; background: var(--tui-background-accent-1, #eef3ff); }
+.home-priority h2 { margin: 0; }
+.home-tasks { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.home-task { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; border-radius: .75rem; background: #fff; color: inherit; text-decoration: none; min-height: 48px; }
+.home-task:hover, .home-task:focus-visible { outline: 2px solid currentColor; }
+.home-count { display: inline-grid; place-items: center; min-width: 2rem; height: 2rem; border-radius: 1rem; background: #1f4fd8; color: #fff; font-weight: 700; }
+.home-ok { margin: 0; font-weight: 600; }
+.home-shift { display: grid; gap: .15rem; padding: .75rem 1rem; border-radius: .75rem; background: #fff; }
+.home-cards { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+@media (min-width: 768px) { .home-cards { grid-template-columns: repeat(2, 1fr); } }
+.home-card { padding: 1rem 1.25rem; border: 1px solid var(--tui-border-normal, #ddd); border-radius: 1rem; }
+.home-card h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.home-card ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.home-card a { display: inline-block; min-height: 32px; }
+.home-figures { grid-template-columns: repeat(2, 1fr); }
+.home-figures strong { font-size: 1.5rem; margin-right: .25rem; }

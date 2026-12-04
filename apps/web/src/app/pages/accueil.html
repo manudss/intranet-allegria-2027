@@ -1,4 +1,77 @@
-<section class="page">
-  <h1>Accueil</h1>
-  <p>Vue générale du rassemblement Alegria 2027 (à implémenter).</p>
+<section class="page home">
+  <header class="home-hero">
+    <h1>{{ greeting() }}</h1>
+    <p class="home-lead">Voici ce qui vous attend aujourd’hui.</p>
+  </header>
+
+  @if (failed()) {
+    <p class="home-note" role="status">L’accueil n’a pas pu se charger. Le menu reste disponible.</p>
+  } @else if (!data()) {
+    <p class="home-note" role="status">Chargement…</p>
+  } @else {
+    @if (data(); as d) {
+      <section class="home-priority" aria-labelledby="home-todo">
+        <h2 id="home-todo">À faire maintenant</h2>
+        @if (d.tasks.length) {
+          <ul class="home-tasks">
+            @for (t of d.tasks; track t.key) {
+              <li>
+                <a [routerLink]="t.path" class="home-task">
+                  <span class="home-count">{{ t.count }}</span>
+                  <span>{{ t.label }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="home-ok">Rien en attente pour vous. Merci pour votre engagement !</p>
+        }
+
+        @if (d.nextShift; as s) {
+          <div class="home-shift">
+            <strong>Votre prochain créneau</strong>
+            <span>{{ s.title }}</span>
+            <span>{{ s.startAt | date: 'EEEE d MMMM, HH:mm' : undefined : 'fr' }}@if (s.location) { · {{ s.location }} }</span>
+          </div>
+        }
+      </section>
+
+      <div class="home-cards">
+        @if (d.news.length) {
+          <section class="home-card" aria-labelledby="home-news">
+            <h2 id="home-news">Nouveautés</h2>
+            <ul>
+              @for (n of d.news; track n.key) {
+                <li><a [routerLink]="n.path">{{ n.label }}</a></li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (d.figures.length) {
+          <section class="home-card" aria-labelledby="home-figures">
+            <h2 id="home-figures">Chiffres clés</h2>
+            <ul class="home-figures">
+              @for (f of d.figures; track f.key) {
+                <li>
+                  <a [routerLink]="f.path"><strong>{{ f.value }}</strong> <span>{{ f.label }}</span></a>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (shortcuts().length) {
+          <section class="home-card" aria-labelledby="home-shortcuts">
+            <h2 id="home-shortcuts">Raccourcis</h2>
+            <ul>
+              @for (s of shortcuts(); track s.path) {
+                <li><a [routerLink]="s.path">{{ s.label }}</a></li>
+              }
+            </ul>
+          </section>
+        }
+      </div>
+    }
+  }
 </section>

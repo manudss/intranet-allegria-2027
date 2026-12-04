@@ -20,6 +20,7 @@ import { VolunteerAuditLogsModule } from './volunteer-audit-logs/volunteer-audit
 import { OperationalDashboardModule } from './operational-dashboard/operational-dashboard.module';
 import { PublicRegistrationsModule } from './public-registrations/public-registrations.module';
 import { ProgramModule } from './program/program.module';
+import { HomeModule } from './home/home.module';
 import { MySpaceModule } from './my-space/my-space.module';
 import { VolunteerHostingModule } from './volunteer-hosting/volunteer-hosting.module';
 import { JeunesRepartitionModule } from './jeunes-repartition/jeunes-repartition.module';
@@ -33,6 +34,7 @@ import { GatheringTransportsModule } from './gathering-transports/gathering-tran
 @Module({
   imports: [
     AuthModule,
+    HomeModule,
     FamilyRegistrationModule,
     GroupsModule,
     ParticipantsModule,

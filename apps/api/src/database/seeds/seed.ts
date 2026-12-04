@@ -306,6 +306,9 @@ const hostFamilyStatuses = [
   HostFamilyStatus.INACTIVE,
 ];
 
+const DELEGATION_MANAGER_EMAIL = 'responsable.delegation@allegria.local';
+const DELEGATION_MANAGER_GROUP_NAME = 'Délégation de Lyon';
+
 const ROLE_CODES = {
   admin: 'ADMIN',
   scanner: 'SCANNER',
@@ -956,13 +959,22 @@ async function run(): Promise<void> {
       });
     }
 
+    // Compte de demo d'un responsable de delegation (nom fictif, meme mot de passe de demo) :
+    // il voit les participants de sa delegation (Lyon), jamais les equipes de rassemblement.
+    baseUsers.push({
+      email: DELEGATION_MANAGER_EMAIL,
+      passwordHash: demoPasswordHash,
+      isActive: true,
+    });
+
     const users = await userRepository.save(
       baseUsers.map((user) => userRepository.create(user)),
       { chunk: 1000 },
     );
     const [adminUser, healthUser, coordinatorUser, ...remainingUsers] = users;
     const animatorUsers = remainingUsers.slice(0, profile.volunteers);
-    const logisticUsers = remainingUsers.slice(profile.volunteers);
+    const logisticUsers = remainingUsers.slice(profile.volunteers, remainingUsers.length - 1);
+    const delegationManagerUser = remainingUsers[remainingUsers.length - 1];
 
     const userRoles: UserRole[] = [];
     pushRole(userRoles, adminUser, ROLE_CODES.admin);
@@ -1002,6 +1014,9 @@ async function run(): Promise<void> {
     for (const scannerUser of scannerUsers) {
       pushRole(userRoles, scannerUser, ROLE_CODES.scanner);
     }
+
+    pushRole(userRoles, delegationManagerUser, ROLE_CODES.animator);
+    pushRole(userRoles, delegationManagerUser, ROLE_CODES.volunteers);
 
     await userRoleRepository.save(userRoles, { chunk: 1000 });
 
@@ -1095,6 +1110,11 @@ async function run(): Promise<void> {
         }
       }
     }
+    const demoDelegationGroup = groups.find((g) => g.name === DELEGATION_MANAGER_GROUP_NAME);
+    if (demoDelegationGroup?.id != null) {
+      scopeRows.push({ userId: delegationManagerUser.id, groupId: demoDelegationGroup.id });
+    }
+
     for (let i = 0; i < scopeRows.length; i += 500) {
       const scopeChunk = scopeRows.slice(i, i + 500);
       const valuesSql = scopeChunk
@@ -2286,6 +2306,7 @@ async function run(): Promise<void> {
     console.log('- groupes.sans-agenda@allegria.local, groupes.responsable@allegria.local (groupes de rassemblement sans droit agenda ; le second limite a ses groupes)');
     console.log('- coordination@allegria.local (coordination)');
     console.log(
+      `- ${DELEGATION_MANAGER_EMAIL} (responsable de ${DELEGATION_MANAGER_GROUP_NAME} : participants de sa delegation, pas les equipes de rassemblement)`,
       '- animator.1@allegria.local, animator.2@allegria.local, ... (benevoles lies a leur fiche, acces Mon espace)',
     );
     console.log(

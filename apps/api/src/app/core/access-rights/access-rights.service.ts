@@ -500,6 +500,154 @@ export class AccessRightsService {
     return this.listOptions();
   }
 
+  // ---------------------------------------------------------------- Demandes d'accès
+
+  /** Une personne demande un droit sur un module (niveau Voir par défaut). Une seule demande en attente par module. */
+  async createAccessRequest(
+    input: { module: string; level?: string; pagePath?: string; reason?: string },
+    user: { id: number },
+  ) {
+    if (!ACCESS_MODULE_CODES.includes(input?.module)) throw new BadRequestException('Module inconnu.');
+    const level = input.level ?? 'VIEW';
+    if (!isAccessLevel(level)) throw new BadRequestException('Niveau invalide.');
+    const reason = String(input.reason ?? '').trim().slice(0, 1000) || null;
+    const pagePath = String(input.pagePath ?? '').trim().slice(0, 200) || null;
+    const [existing] = await this.dataSource.query(
+      `SELECT id FROM access_requests WHERE user_id = $1 AND module = $2 AND status = 'PENDING'`,
+      [user.id, input.module],
+    );
+    if (existing) return { id: existing.id, alreadyPending: true };
+    const [row] = await this.dataSource.query(
+      `INSERT INTO access_requests (user_id, module, level, page_path, reason)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [user.id, input.module, level, pagePath, reason],
+    );
+    return { id: row.id, alreadyPending: false };
+  }
+
+  /** Mes demandes (suivi côté demandeur). */
+  listMyAccessRequests(userId: number) {
+    return this.dataSource.query(
+      `SELECT id, module, level, status, decision, "createdAt", decided_at AS "decidedAt"
+         FROM access_requests WHERE user_id = $1 ORDER BY id DESC LIMIT 50`,
+      [userId],
+    );
+  }
+
+  /** Rôles dont la matrice contient au moins ce niveau sur le module (ADMIN jamais proposé). */
+  async rolesGranting(module: string, level: string): Promise<{ code: string; label: string }[]> {
+    const min = LEVEL_RANK[level as AccessLevel] ?? 1;
+    const levels = (['VIEW', 'EDIT', 'MANAGE'] as const).filter((l) => LEVEL_RANK[l] >= min);
+    return this.dataSource.query(
+      `SELECT DISTINCT r.code, r.label FROM access_rules a JOIN roles r ON r.code = a.subject_key
+        WHERE a.subject_kind = 'ROLE' AND a.module = $1 AND a.level = ANY($2) AND r.code <> 'ADMIN'
+        ORDER BY r.code`,
+      [module, levels],
+    );
+  }
+
+  /** Demandes pour l'administrateur, avec les rôles proposés. */
+  async listAccessRequests(status: string | undefined) {
+    const st = status === 'ALL' ? null : ['APPROVED', 'REFUSED'].includes(status ?? '') ? status : 'PENDING';
+    const rows: {
+      id: number; user_id: number; email: string; first_name: string | null; last_name: string | null;
+      module: string; level: string; page_path: string | null; reason: string | null; status: string;
+      decision: string | null; decision_role: string | null; createdAt: string;
+    }[] = await this.dataSource.query(
+      `SELECT r.id, r.user_id, u.email, v."firstName" AS first_name, v."lastName" AS last_name,
+              r.module, r.level, r.page_path, r.reason, r.status, r.decision, r.decision_role, r."createdAt"
+         FROM access_requests r JOIN users u ON u.id = r.user_id
+         LEFT JOIN LATERAL (SELECT "firstName", "lastName" FROM volunteers WHERE user_id = u.id ORDER BY id LIMIT 1) v ON true
+        WHERE ($1::text IS NULL OR r.status = $1) ORDER BY r.id DESC LIMIT 200`,
+      [st],
+    );
+    const out = [];
+    for (const r of rows) {
+      out.push({
+        id: r.id,
+        userId: r.user_id,
+        email: r.email,
+        name: [r.first_name, r.last_name].filter(Boolean).join(' ') || null,
+        module: r.module,
+        level: r.level,
+        pagePath: r.page_path,
+        reason: r.reason,
+        status: r.status,
+        decision: r.decision,
+        decisionRole: r.decision_role,
+        createdAt: r.createdAt,
+        suggestedRoles: r.status === 'PENDING' ? await this.rolesGranting(r.module, r.level) : [],
+      });
+    }
+    return out;
+  }
+
+  private async pendingRequest(id: number) {
+    const [req] = await this.dataSource.query(`SELECT * FROM access_requests WHERE id = $1`, [id]);
+    if (!req) throw new NotFoundException('Demande introuvable.');
+    if (req.status !== 'PENDING') throw new BadRequestException('Cette demande est déjà traitée.');
+    return req as { id: number; user_id: number; module: string; level: string; reason: string | null };
+  }
+
+  private async closeRequest(
+    id: number,
+    status: 'APPROVED' | 'REFUSED',
+    decision: string,
+    actor: Actor,
+    role: string | null,
+    note?: string,
+  ) {
+    await this.dataSource.query(
+      `UPDATE access_requests SET status = $2, decision = $3, decision_role = $4, decision_note = $5,
+              decided_by = $6, decided_at = now() WHERE id = $1`,
+      [id, status, decision, role, String(note ?? '').trim().slice(0, 500) || null, actor?.id ?? null],
+    );
+  }
+
+  /** Accorde le droit seul : exception individuelle, sans date de fin (choix d'Emmanuel). */
+  async approveRequestWithOverride(id: number, actor: Actor, note?: string) {
+    const req = await this.pendingRequest(id);
+    await this.createOverride(
+      {
+        userId: req.user_id,
+        module: req.module,
+        level: req.level,
+        scope: 'ALL',
+        reason: `Demande d'accès n°${id}${req.reason ? ` : ${req.reason}` : ''}`.slice(0, 500),
+        expiresAt: null,
+      },
+      actor,
+    );
+    await this.closeRequest(id, 'APPROVED', 'OVERRIDE', actor, null, note);
+    await this.log(actor, 'REQUEST_APPROVED_OVERRIDE', { id, userId: req.user_id, module: req.module, level: req.level });
+    return { ok: true };
+  }
+
+  /** Accorde en ajoutant un rôle qui contient déjà ce droit (parmi les rôles proposés). */
+  async approveRequestWithRole(id: number, roleCode: string, actor: Actor, note?: string) {
+    const req = await this.pendingRequest(id);
+    const allowed = await this.rolesGranting(req.module, req.level);
+    if (!allowed.some((r) => r.code === roleCode))
+      throw new BadRequestException('Ce rôle ne contient pas le droit demandé.');
+    await this.dataSource.query(
+      `INSERT INTO user_roles (user_id, role_id)
+       SELECT $1, id FROM roles WHERE code = $2
+       ON CONFLICT DO NOTHING`,
+      [req.user_id, roleCode],
+    );
+    await this.closeRequest(id, 'APPROVED', 'ROLE', actor, roleCode, note);
+    await this.log(actor, 'REQUEST_APPROVED_ROLE', { id, userId: req.user_id, roleCode });
+    this.invalidate();
+    return { ok: true, note: 'Le nouveau rôle s’applique à la prochaine connexion de la personne.' };
+  }
+
+  async refuseRequest(id: number, actor: Actor, note?: string) {
+    const req = await this.pendingRequest(id);
+    await this.closeRequest(id, 'REFUSED', 'REFUSED', actor, null, note);
+    await this.log(actor, 'REQUEST_REFUSED', { id, userId: req.user_id, module: req.module });
+    return { ok: true };
+  }
+
   private async log(actor: Actor, action: string, detail: unknown) {
     await this.dataSource.query(
       `INSERT INTO access_rule_logs (actor_user_id, actor_email, action, detail) VALUES ($1, $2, $3, $4)`,

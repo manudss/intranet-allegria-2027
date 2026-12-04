@@ -1,6 +1,7 @@
 import { AccessModule } from './access-module.decorator';
 import { RoleGuard } from './role.guard';
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -9,6 +10,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -116,6 +118,69 @@ export class UsersController {
   async searchFilters(@Req() request: { user?: { id: number; roles: string[] } }) {
     await this.assertSearchAuthority(request.user);
     return this.usersService.searchFilters();
+  }
+
+  @ApiOperation({ summary: 'Page Utilisateurs : bénévoles et comptes, avec recherche (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Get('admin/people')
+  listPeople(@Query('q') q?: string) {
+    return this.usersService.listPeople(q?.slice(0, 80));
+  }
+
+  @ApiOperation({ summary: 'Ajouter un bénévole, avec compte si un email est donné (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Post('admin/volunteers')
+  addVolunteer(
+    @Body() body: { firstName?: string; lastName?: string; email?: string; phone?: string; createAccount?: boolean },
+  ) {
+    return this.usersService.addVolunteer(body ?? {});
+  }
+
+  @ApiOperation({ summary: "Créer le compte d'une fiche bénévole (ADMIN)" })
+  @AccessModule('ADMIN')
+  @Post('admin/volunteers/:id/account')
+  createAccountFor(@Param('id', ParseIntPipe) id: number, @Body() body: { email?: string }) {
+    return this.usersService.createAccountFor(id, body?.email);
+  }
+
+  @ApiOperation({ summary: 'Candidatures bénévoles à valider (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Get('admin/applications')
+  applications() {
+    return this.usersService.listApplications();
+  }
+
+  @ApiOperation({ summary: 'Valider une candidature : fiche, compte et rôle animateur (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Post('admin/applications/:id/approve')
+  approveApplication(@Param('id', ParseIntPipe) id: number) {
+    return this.usersService.approveApplication(id);
+  }
+
+  @ApiOperation({ summary: 'Refuser une candidature (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Post('admin/applications/:id/reject')
+  rejectApplication(@Param('id', ParseIntPipe) id: number) {
+    return this.usersService.rejectApplication(id);
+  }
+
+  @ApiOperation({ summary: 'Fiches bénévoles sans compte, pour un lien (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Get('admin/volunteers')
+  linkableVolunteers(@Query('q') q?: string) {
+    return this.usersService.searchLinkableVolunteers(q?.slice(0, 80) ?? '');
+  }
+
+  @ApiOperation({ summary: 'Lier ou délier un compte et une fiche bénévole (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Put(':id/volunteer')
+  linkVolunteer(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { volunteerId: number | null },
+  ) {
+    const v = body?.volunteerId;
+    if (v !== null && !Number.isInteger(v)) throw new BadRequestException('volunteerId invalide.');
+    return this.usersService.linkVolunteer(id, v ?? null);
   }
 
   @ApiOperation({ summary: 'Recuperer un utilisateur par id' })

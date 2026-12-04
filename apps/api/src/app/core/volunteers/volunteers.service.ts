@@ -118,18 +118,24 @@ export class VolunteersService {
   }
 
   /**
-   * Mise à jour par le bénévole lui-même : seuls le téléphone et l'email
+   * Mise à jour par le bénévole lui-même : seuls le prénom, le nom, le téléphone et l'email
    * sont modifiables, le reste reste géré par la coordination.
    */
   async updateOwnProfile(
     userId: number,
-    dto: { phone?: string | null; email?: string | null },
+    dto: { firstName?: string; lastName?: string; phone?: string | null; email?: string | null },
   ): Promise<Volunteer> {
     const volunteer = await this.findByUserId(userId);
     if (!volunteer) {
       throw new NotFoundException('Aucun profil bénévole rattaché à cet utilisateur');
     }
 
+    for (const key of ['firstName', 'lastName'] as const) {
+      if (dto[key] === undefined) continue;
+      const value = String(dto[key] ?? '').trim();
+      if (!value || value.length > 120) throw new BadRequestException('Le nom et le prénom sont obligatoires (120 caractères au plus)');
+      volunteer[key] = value;
+    }
     if (dto.phone !== undefined) {
       volunteer.phone = this.normalizeOwnPhone(dto.phone);
     }

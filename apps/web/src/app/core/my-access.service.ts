@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { catchError, of } from 'rxjs';
+import { Injectable, Injector, computed, inject, signal } from '@angular/core';
+import { Observable, catchError, filter, map, of, take, timer, race } from 'rxjs';
+import { toObservable } from '@angular/core/rxjs-interop';
 
 export type AccessLevelCode = 'VIEW' | 'EDIT' | 'MANAGE';
 
@@ -20,6 +21,7 @@ const RANK: Record<AccessLevelCode, number> = { VIEW: 1, EDIT: 2, MANAGE: 3 };
 @Injectable({ providedIn: 'root' })
 export class MyAccessService {
   private readonly http = inject(HttpClient);
+  private readonly injector = inject(Injector);
   private readonly grants = signal<MyGrant[] | null>(null);
   readonly loaded = computed(() => this.grants() !== null);
   private requested = false;
@@ -37,6 +39,19 @@ export class MyAccessService {
       .subscribe((me) => {
         if (me) this.grants.set(me.grants ?? []);
       });
+  }
+
+  /**
+   * Attend le chargement des droits (8 s au plus). Renvoie faux si l'API ne répond pas : la garde
+   * retombe alors sur les rôles, le serveur reste seul juge.
+   */
+  whenLoaded(): Observable<boolean> {
+    this.load();
+    if (this.loaded()) return of(true);
+    return race(
+      toObservable(this.loaded, { injector: this.injector }).pipe(filter(Boolean), take(1)),
+      timer(8000).pipe(map(() => false)),
+    );
   }
 
   /** Vrai si le compte a au moins ce niveau sur le module (toute portée). */

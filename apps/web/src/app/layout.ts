@@ -140,7 +140,7 @@ export class Layout {
       (path) => {
         // Droits pas encore chargés ou page sans module évident : on garde le lien (le serveur tranche).
         const module = MENU_MODULES[path];
-        return !module || !this.myAccess.loaded() || this.myAccess.can(module, 'VIEW');
+        return !module || !this.myAccess.loaded() ? null : this.myAccess.can(module, 'VIEW');
       },
     ),
   );

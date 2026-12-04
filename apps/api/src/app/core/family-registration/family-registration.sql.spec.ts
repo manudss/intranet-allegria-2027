@@ -34,6 +34,9 @@ describe('Family registration SQL, fictitious database only', () => {
     await pg.exec(
       "CREATE TABLE groups(id serial PRIMARY KEY, name varchar NOT NULL, diocese varchar); INSERT INTO groups(name, diocese) VALUES('Délégation fictive','Lyon')",
     );
+    await pg.exec(
+      "CREATE TABLE participants(id int PRIMARY KEY, type text, volunteer_id int); CREATE TABLE volunteers(id int PRIMARY KEY, user_id int); CREATE TABLE roles(id int PRIMARY KEY, code text); CREATE TABLE user_roles(user_id int, role_id int, PRIMARY KEY(user_id, role_id)); INSERT INTO roles VALUES(1,'ANIMATOR')",
+    );
     const repository = {
       create: (v: unknown) => v,
       save: async (v: { id?: number }) => {

@@ -10,7 +10,8 @@ export interface PageHelp {
 }
 
 export const PAGE_HELP: Readonly<Record<string, PageHelp>> = {
-  accueil: { purpose: "Vue d'ensemble de votre rôle et raccourcis vers vos pages.", shell: true },
+  // Pas de phrase sous le titre : le bandeau de l'accueil suffit.
+  accueil: { purpose: "Vue d'ensemble de votre rôle et raccourcis vers vos pages." },
   rassemblement: { purpose: 'Les délégations, leurs arrivées et leurs départs.' },
   'groupes-rassemblement': {
     purpose:

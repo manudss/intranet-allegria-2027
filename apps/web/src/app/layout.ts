@@ -1,4 +1,4 @@
-import { Component, ElementRef, TemplateRef, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, TemplateRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import {
@@ -14,6 +14,15 @@ import {
 } from '@angular/router';
 import { TuiButton, TuiDialogService, TuiIcon } from '@taiga-ui/core';
 import { GLOSSARY, tourFor } from './shared/help-content';
+import {
+  MenuEntry,
+  NAV_GROUPS,
+  PageEntry,
+  filterMenu,
+  filterPages,
+  routeRolesByPath,
+  searchablePages,
+} from './layout-menu';
 import { filter, finalize, map, startWith } from 'rxjs';
 import { AuthService } from './core/auth.service';
 import { AppearanceToggle } from '@mej-allegria/appearance';
@@ -22,18 +31,6 @@ import { PAGE_HELP } from './shared/page-help';
 import { TuiNavigation } from '@taiga-ui/layout';
 import { NgTemplateOutlet } from "@angular/common";
 import { TuiAvatar, TuiChevron, TuiFade } from "@taiga-ui/kit";
-
-type MenuItem = {
-  label: string;
-  path: string;
-  icon: string;
-};
-
-type MenuGroup = {
-  label: string;
-  icon: string;
-  items: MenuItem[];
-};
 
 @Component({
   selector: 'app-layout',
@@ -54,6 +51,10 @@ type MenuGroup = {
   ],
   templateUrl: './layout.html',
   styleUrl: './layout.scss',
+  host: {
+    '(document:keydown.control.k)': 'onGotoShortcut($event)',
+    '(document:keydown.meta.k)': 'onGotoShortcut($event)',
+  },
 })
 export class Layout {
   protected readonly auth = inject(AuthService);
@@ -122,77 +123,69 @@ export class Layout {
       .subscribe();
   }
 
-  protected readonly navGroups: MenuGroup[] = [
-    {
-      label: 'Vue générale',
-      icon: '@tui.layout-dashboard',
-      items: [
-        { label: 'Accueil', path: '/accueil', icon: '@tui.house' },
-        { label: 'Glossaire', path: '/glossaire', icon: '@tui.book-open' },
-      ],
-    },
-    {
-      label: 'Inscriptions et personnes',
-      icon: '@tui.users',
-      items: [
-        { label: 'Délégations', path: '/rassemblement', icon: '@tui.calendar' },
-        { label: 'Participants', path: '/participants', icon: '@tui.users' },
-        { label: 'Notes sur les participants', path: '/suivi-notes', icon: '@tui.message-square' },
-        {label:'Dossiers sanitaires',path:'/dossiers-sanitaires',icon:'@tui.heart-pulse'},
-        { label: 'Inscriptions familles', path: '/inscriptions-familles', icon: '@tui.clipboard-list' },
-        { label: 'Équipes de rassemblement', path: '/equipes', icon: '@tui.users-round' },
-        { label: 'Répartition jeunes', path: '/equipes/repartition', icon: '@tui.shuffle' },
-        { label: "Familles d'accueil", path: '/familles', icon: '@tui.home' },
-        { label: 'Bénévoles', path: '/benevoles', icon: '@tui.user-check' },
-        { label: 'Répartition bénévoles', path: '/benevoles/repartition', icon: '@tui.users-round' },
-      ],
-    },
-    {
-      label: 'Organisation et logistique',
-      icon: '@tui.briefcase-business',
-      items: [
-        { label: 'Équipes opérationnelles', path: '/equipes-operationnelles', icon: '@tui.users' },
-        { label: 'Missions bénévoles', path: '/missions-benevoles', icon: '@tui.clipboard-list' },
-        { label: 'Transports', path: '/transports', icon: '@tui.bus' },
-        { label: 'Restauration : besoins', path: '/restauration-besoins', icon: '@tui.utensils' },
-        { label: 'Hébergement', path: '/hebergement', icon: '@tui.building' },
-      ],
-    },
-    {
-      label: 'Jour J et pilotage',
-      icon: '@tui.activity',
-      items: [
-        { label: 'Agenda et ordonnancement', path: '/programme', icon: '@tui.calendar-clock' },
-        { label: 'Groupes de rassemblement', path: '/groupes-rassemblement', icon: '@tui.layers' },
-        { label: 'Lieux', path: '/lieux', icon: '@tui.map-pin' },
-        { label: 'Suivi des accès', path: '/acces/suivi', icon: '@tui.scan-line' },
-        { label: 'Tableau de bord Jour J', path: '/jour-j', icon: '@tui.activity' },
-        { label: 'Incidents et demandes', path: '/incidents', icon: '@tui.triangle-alert' },
-        { label: 'Consignes et documents', path: '/consignes-docs', icon: '@tui.file-text' },
-      ],
-    },
-    {
-      label: "Contrôle d'accès",
-      icon: '@tui.scan-line',
-      items: [
-        {label:'Badges et impression',path:'/acces/impression',icon:'@tui.printer'},
-        { label: 'Stock des badges', path: '/acces/badges', icon: '@tui.credit-card' },
-        { label: 'Attribution et remplacement', path: '/acces/attribution', icon: '@tui.repeat' },
-        { label: 'Autorisations de scan', path: '/acces/habilitations', icon: '@tui.shield-check' },
-        { label: 'Configuration du contrôle', path: '/acces/configuration', icon: '@tui.settings' },
-        { label: 'Journal des accès', path: '/acces/journal', icon: '@tui.file-text' },
-      ],
-    },
-    {
-      label: 'Administration',
-      icon: '@tui.settings',
-      items: [
-        { label: 'Paramètres et rôles', path: '/parametres-roles', icon: '@tui.settings' },
-        { label: 'Journal bénévoles', path: '/journal-benevoles', icon: '@tui.file-text' },
-        { label: 'Données et exports', path: '/donnees-exports', icon: '@tui.database' },
-      ],
-    },
-  ];
+  protected readonly navGroups = NAV_GROUPS;
+
+  /** Rôles requis par chemin, lus dans la config des routes : même règle que roleGuard. */
+  private readonly rolesByPath = routeRolesByPath(this.router.config);
+
+  /** Menu filtré par rôles : groupe sans page autorisée masqué, groupe réduit à une page en lien direct. */
+  protected readonly menuEntries = computed<MenuEntry[]>(() =>
+    filterMenu(NAV_GROUPS, this.rolesByPath, (roles) => this.auth.hasAnyRole(roles)),
+  );
+
+  /** Recherche « Aller à… » sur les pages autorisées, y compris hors menu (Glossaire…). */
+  protected readonly gotoQuery = signal('');
+  protected readonly gotoIndex = signal(0);
+  protected readonly gotoResults = computed<PageEntry[]>(() =>
+    filterPages(searchablePages(this.router.config), this.gotoQuery(), (roles) =>
+      this.auth.hasAnyRole(roles),
+    ),
+  );
+
+  private readonly gotoTemplate = viewChild<TemplateRef<unknown>>('gotoDialog');
+
+  /** Ctrl+K / Cmd+K ouvre la recherche « Aller à… ». */
+  protected onGotoShortcut(event: Event): void {
+    event.preventDefault();
+    this.openGoto();
+  }
+
+  /** Ouvre « Aller à… » : recherche clavier d'une page autorisée, au menu ou non. */
+  protected openGoto(): void {
+    const template = this.gotoTemplate();
+    if (!template) return;
+    this.gotoQuery.set('');
+    this.gotoIndex.set(0);
+    const shell = this.host.nativeElement.querySelector<HTMLElement>('.allegria-shell');
+    shell?.setAttribute('inert', '');
+    this.dialogs
+      .open(template, { label: 'Aller à…', size: 's' })
+      .pipe(finalize(() => shell?.removeAttribute('inert')))
+      .subscribe();
+    setTimeout(() => document.querySelector<HTMLInputElement>('.goto-input')?.focus());
+  }
+
+  protected onGotoKeydown(event: KeyboardEvent, observer: { complete: () => void }): void {
+    const results = this.gotoResults();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.gotoIndex.set(Math.min(this.gotoIndex() + 1, results.length - 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.gotoIndex.set(Math.max(this.gotoIndex() - 1, 0));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const page = results[this.gotoIndex()];
+      if (page) this.chooseGoto(page, observer);
+    }
+  }
+
+  protected chooseGoto(page: PageEntry, observer: { complete: () => void }): void {
+    observer.complete();
+    this.closeMobileMenu();
+    void this.router.navigateByUrl(page.path);
+  }
+
 
   protected logout(): void {
     this.auth.logout();

@@ -96,3 +96,8 @@ progress[data-c='r'] { color: #d52f57; }
 .home-shortcuts a { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; background: #f7f7f9; color: #222; font-weight: 600; font-size: .8rem; text-decoration: none; min-height: 40px; }
 .home-shortcuts a:hover, .home-shortcuts a:focus-visible { outline: 2px solid #d52f57; }
 .home-sc-ico { color: #d52f57; display: inline-flex; }
+
+/* Petits ajustements : libellés des tuiles non coupés par l'icône, noms de groupes sur une ligne. */
+.home-kpi small { padding-right: 38px; }
+@media (max-width: 600px) { .home-kpi-ico { width: 26px; height: 26px; top: 8px; right: 8px; } .home-kpi small { padding-right: 30px; font-size: .7rem; } }
+.home-row { grid-template-columns: minmax(6rem, 12rem) 1fr auto; }

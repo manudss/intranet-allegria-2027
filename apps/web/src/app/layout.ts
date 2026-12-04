@@ -19,12 +19,14 @@ import {
   NAV_GROUPS,
   PageEntry,
   filterMenu,
+  MENU_MODULES,
   filterPages,
   routeRolesByPath,
   searchablePages,
 } from './layout-menu';
 import { filter, finalize, map, startWith } from 'rxjs';
 import { AuthService } from './core/auth.service';
+import { MyAccessService } from './core/my-access.service';
 import { AppearanceToggle } from '@mej-allegria/appearance';
 import { LoadingSkeletonComponent } from './shared/loading-skeleton.component';
 import { PAGE_HELP } from './shared/page-help';
@@ -59,6 +61,7 @@ import { TuiAvatar, TuiChevron, TuiFade } from "@taiga-ui/kit";
 export class Layout {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly myAccess = inject(MyAccessService);
   private readonly titleService = inject(Title);
 
   protected readonly currentPageTitle = toSignal(
@@ -130,7 +133,16 @@ export class Layout {
 
   /** Menu filtré par rôles : groupe sans page autorisée masqué, groupe réduit à une page en lien direct. */
   protected readonly menuEntries = computed<MenuEntry[]>(() =>
-    filterMenu(NAV_GROUPS, this.rolesByPath, (roles) => this.auth.hasAnyRole(roles)),
+    filterMenu(
+      NAV_GROUPS,
+      this.rolesByPath,
+      (roles) => this.auth.hasAnyRole(roles),
+      (path) => {
+        // Droits pas encore chargés ou page sans module évident : on garde le lien (le serveur tranche).
+        const module = MENU_MODULES[path];
+        return !module || !this.myAccess.loaded() || this.myAccess.can(module, 'VIEW');
+      },
+    ),
   );
 
   /** Recherche « Aller à… » sur les pages autorisées, y compris hors menu (Glossaire…). */
@@ -192,6 +204,7 @@ export class Layout {
   }
 
   constructor() {
+    this.myAccess.load();
     effect(() => {
       const currentPageTitle = this.currentPageTitle();
 

@@ -154,6 +154,27 @@ export function routeRolesByPath(routes: RouteLike[]): Map<string, string[]> {
   return map;
 }
 
+/**
+ * Module de droits (matrice d'accès) de chaque page du menu, quand il est évident. Sert seulement à
+ * masquer une page dont le compte n'a aucun droit de lecture : le serveur reste seul juge.
+ */
+export const MENU_MODULES: Record<string, string> = {
+  '/inscriptions-familles': 'PARTICIPANTS',
+  '/participants': 'PARTICIPANTS',
+  '/suivi-notes': 'PERSON_NOTES',
+  '/equipes': 'GATHERING_TEAMS',
+  '/equipes/repartition': 'GATHERING_TEAMS',
+  '/groupes-rassemblement': 'GATHERING_GROUPS',
+  '/familles': 'HOST_FAMILIES',
+  '/hebergement': 'HOUSING',
+  '/transports': 'TRANSPORT',
+  '/benevoles': 'VOLUNTEER_DIRECTORY',
+  '/equipes-operationnelles': 'OPERATIONAL_TEAMS',
+  '/lieux': 'PLACES',
+  '/restauration-besoins': 'CATERING',
+  '/dossiers-sanitaires': 'HEALTH',
+};
+
 function canSee(roles: string[] | undefined, hasAnyRole: (roles: string[]) => boolean): boolean {
   return !roles || roles.length === 0 || hasAnyRole(roles);
 }
@@ -167,10 +188,13 @@ export function filterMenu(
   groups: MenuGroup[],
   rolesByPath: Map<string, string[]>,
   hasAnyRole: (roles: string[]) => boolean,
+  hasModuleRight: (path: string) => boolean = () => true,
 ): MenuEntry[] {
   const entries: MenuEntry[] = [];
   for (const group of groups) {
-    const items = group.items.filter((item) => canSee(rolesByPath.get(item.path), hasAnyRole));
+    const items = group.items.filter(
+      (item) => canSee(rolesByPath.get(item.path), hasAnyRole) && hasModuleRight(item.path),
+    );
     if (items.length === 0) continue;
     if (items.length === 1 && group.items.length > 1) {
       entries.push({ kind: 'link', label: items[0].label, icon: items[0].icon, path: items[0].path });

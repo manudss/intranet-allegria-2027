@@ -77,6 +77,14 @@ describe('filterMenu (droits, même règle que roleGuard)', () => {
     expect(items).toHaveLength(32);
   });
 
+  it('masque une page sans droit de lecture sur son module, même si le rôle passe', () => {
+    const allRoles = ['ADMIN', 'COORDINATOR', 'HEALTH', 'ANIMATOR', 'VOLUNTEERS', 'LOGISTICS', 'VIEWER', 'CATERING', 'BADGE_MANAGER'];
+    const entries = filterMenu(NAV_GROUPS, rolesByPath, withRoles(allRoles), (path) => path !== '/hebergement');
+    const paths = entries.flatMap((e) => (e.kind === 'group' ? e.items.map((i) => i.path) : [e.path]));
+    expect(paths).not.toContain('/hebergement');
+    expect(paths).toContain('/familles');
+  });
+
   it("l'admin démo (ADMIN seul) ne voit ni Santé (HEALTH) ni Restauration (CATERING)", () => {
     const entries = filterMenu(NAV_GROUPS, rolesByPath, withRoles(['ADMIN']));
     const labels = entries.map((entry) => entry.label);

@@ -2,6 +2,7 @@ import { DEFAULT_ACCESS_RULES } from '../../app/core/access-rights/access-defaul
 import { PROPOSED_VOLUNTEER_TEAM_TYPES } from '../volunteer-team-types.data';
 import { buildFamilyDemo } from './family-demo-seed';
 import { seedFamilyScenarios } from './family-scenarios-seed';
+import { seedFamilyHealth } from './family-health-seed';
 import { registrationPdf } from '../../app/core/family-registration/registration-pdf';
 import { digest } from '../../app/core/family-registration/family-registration.service';
 import 'dotenv/config';
@@ -2244,6 +2245,12 @@ async function run(): Promise<void> {
     }
 
     await participantHealthRepository.save(participantHealthToCreate, { chunk: 1000 });
+
+    const familyHealthCount = await seedFamilyHealth(
+      dataSource,
+      participants.filter((p) => p.type === 'JEUNE').map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName })),
+    );
+    console.log(`Dossiers sanitaires fictifs (chiffres avec la cle de l'environnement): ${familyHealthCount}`);
 
     await seedProgram(dataSource, users, savedVolunteerTeams, placeIndex);
 

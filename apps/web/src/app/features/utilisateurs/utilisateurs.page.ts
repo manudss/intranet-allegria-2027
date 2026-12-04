@@ -89,7 +89,7 @@ type AccessRequest = {
       <button actions tuiButton type="button" iconStart="@tui.plus" (click)="openAdd()">Ajouter un bénévole</button>
 
       @if (notice(); as n) {
-        <div tuiNotification [appearance]="n.appearance" role="status" (click)="notice.set(null)">{{ n.text }}</div>
+        <div tuiNotification [appearance]="n.appearance" role="status">{{ n.text }}</div>
       }
 
       @if (created(); as c) {

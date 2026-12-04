@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
+import { createHmac } from 'node:crypto';
 // Orchestrates the per-PR Render services (api, web admin, public site, and the mobile PWA
 // when the PR branch contains apps/mobile) from a TRUSTED
 // GitHub Actions workflow (pull_request_target, or issue_comment / workflow_dispatch which
@@ -33,6 +34,17 @@ if (!/^[\w.-]+\/[\w.-]+$/.test(repoFull)) throw new Error('GITHUB_REPOSITORY inv
 const RENDER = 'https://api.render.com/v1';
 const names = { api: `al-pr${pr}-api`, web: `al-pr${pr}-web`, site: `al-pr${pr}-site`, mobile: `al-pr${pr}-mobile` };
 const MARK = '<!-- render-previews -->';
+
+// Demo health circuit (fictional data only, decision of Emmanuel 4 Dec 2026): previews open the
+// staff health pages. The throwaway AES key is derived from the Render API key, so it is stable
+// across deploys, never written in the repo and never logged.
+function healthDemoVars() {
+  const key = createHmac('sha256', String(e.RENDER_API_KEY ?? 'dry-run')).update(`allegria-health-demo:pr${pr}`).digest('base64');
+  return [
+    { key: 'FAMILY_HEALTH_DEMO_OPEN', value: 'fictional-only' },
+    { key: 'FAMILY_HEALTH_ENCRYPTION_KEY', value: key },
+  ];
+}
 
 async function render(method, path, body) {
   if (DRY) { console.log('[dry]', method, path, body ? JSON.stringify(body).replace(/postgres[^"]*/g, '<db>') : ''); return {}; }
@@ -169,6 +181,7 @@ async function refresh() {
         { key: 'DB_SSL', value: 'true' },
         { key: 'CORS_ORIGIN', value: [guess(names.web), guess(names.site), ...(hasMobile ? [guess(names.mobile)] : [])].join(',') },
         { key: 'NODE_VERSION', value: '24' },
+        ...healthDemoVars(),
       ],
       serviceDetails: {
         runtime: 'node', plan: 'free', region: 'frankfurt', healthCheckPath: '/health',
@@ -218,6 +231,7 @@ async function refresh() {
       { key: 'DATABASE_URL', value: e.NEON_DB_URL },
       { key: 'DATABASE_URL_DIRECT', value: e.NEON_DB_URL_DIRECT },
       { key: 'CORS_ORIGIN', value: corsValue },
+      ...healthDemoVars(),
     ]);
     await explicitDeploy(api.id);
   }

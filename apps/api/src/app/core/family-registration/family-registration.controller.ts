@@ -197,7 +197,7 @@ export class FamilyRegistrationController {
     @Param('id') id: string,
   ) {
     this.service.youth(await this.service.get(await this.owner(r)), id);
-    return this.health.declaration();
+    return await this.health.declaration();
   }
   @Get('youths/:id/health') async healthGet(@Req() r: Request, @Param('id') id: string) {
     return this.health.get(await this.owner(r), id);
@@ -532,6 +532,10 @@ export class CateringNeedsController {
     res.setHeader('Cache-Control', 'no-store');
     return this.health.catering();
   }
+  /** 'demo' | 'approved' | 'closed' : lets the page show the fictional-data banner. */
+  @Get('mode') async mode() {
+    return { mode: await this.health.mode() };
+  }
 }
 
 @UseInterceptors(PrivateResponseInterceptor)
@@ -550,6 +554,9 @@ export class FamilyHealthStaffController {
     const y = this.families.youth(await this.families.get(family), youth);
     const ok = await this.accessRights.participantIdsInScope(scope, [y.participantId]);
     if (!ok.size) throw new NotFoundException('Dossier introuvable');
+  }
+  @Get('mode') async mode() {
+    return { mode: await this.health.mode() };
   }
   @Get() async list(@AccessScope() scope: AccessScopeInfo) {
     const rows = await this.health.staffList();
@@ -585,7 +592,7 @@ export class FamilyHealthStaffController {
       { ...f, contact: data.contact },
       this.families.youth(f, youth),
       data.health,
-      this.health.declaration().text || '',
+      (await this.health.declaration()).text || '',
     );
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'attachment; filename="fiche-sanitaire.pdf"');

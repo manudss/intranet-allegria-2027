@@ -170,10 +170,7 @@ export class AccessRightsService {
    * sa fiche comme pour les coéquipiers. Une équipe SANS type est valide et visible ; seul un type
    * ARCHIVÉ l'exclut (teamTypeCodesForUser, lui, ne liste que des types existants).
    */
-  async volunteerIdsForScopes(
-    userId: number,
-    scopes: ('SELF' | 'OWN_TEAM')[],
-  ): Promise<number[]> {
+  async volunteerIdsForScopes(userId: number, scopes: ('SELF' | 'OWN_TEAM')[]): Promise<number[]> {
     const own: { id: number }[] = await this.dataSource.query(
       `SELECT id FROM volunteers WHERE user_id = $1`,
       [userId],
@@ -474,7 +471,7 @@ export class AccessRightsService {
   }
 
   /** Interrupteurs d'administration. Inconnu ou absent = désactivé (refus par défaut). */
-  static readonly OPTION_KEYS = ['GROUP_SCOPE_SHOW_OTHER_TEAMS'] as const;
+  static readonly OPTION_KEYS = ['GROUP_SCOPE_SHOW_OTHER_TEAMS', 'HEALTH_DEMO_CLOSED'] as const;
 
   async getOption(key: string): Promise<boolean> {
     const rows: { enabled: boolean }[] = await this.dataSource.query(

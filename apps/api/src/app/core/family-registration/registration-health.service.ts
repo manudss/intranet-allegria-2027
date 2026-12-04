@@ -6,8 +6,10 @@ import {
   verifySignatureCode,
 } from './signature-code';
 import {
+  familyDemoHealthEnv,
   familyPreviewEnabled,
   familyPreviewHealthEnabled,
+  HEALTH_DEMO_CLOSED_OPTION,
   PREVIEW_FAMILY_EMAIL,
 } from './family-preview';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
@@ -82,42 +84,76 @@ export class RegistrationHealthService {
     private readonly config: ConfigService,
     private readonly families: FamilyRegistrationService,
   ) {}
-  enabled() {
-    if (familyPreviewEnabled(this.config))
-      return (
-        familyPreviewHealthEnabled(this.config) &&
-        Buffer.from(this.config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY', ''), 'base64')
-          .length === 32
-      );
-    return (
+  private realCircuitConfigured() {
+    return !!(
       this.config.get('FAMILY_HEALTH_APPROVAL_REFERENCE') &&
       this.config.get('FAMILY_HEALTH_ENCRYPTION_KEY') &&
       this.config.get('FAMILY_HEALTH_DECLARATION_VERSION') &&
       this.config.get('FAMILY_HEALTH_DECLARATION_TEXT')
     );
   }
-  declaration() {
-    this.key();
+  private keyValid() {
+    return (
+      Buffer.from(this.config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY', ''), 'base64').length ===
+      32
+    );
+  }
+  /** Admin switch (access_options HEALTH_DEMO_CLOSED): absent = open while the environment is a demo. */
+  private async demoClosedByAdmin() {
+    const rows: { enabled: boolean }[] = await this.db.query(
+      'SELECT enabled FROM access_options WHERE key = $1',
+      [HEALTH_DEMO_CLOSED_OPTION],
+    );
+    return rows[0]?.enabled === true;
+  }
+  /**
+   * Demo mode: fictional data only. Needs the environment opt-in (never set on production) and a
+   * throwaway encryption key from the environment. An admin can close it. Never overrides the
+   * approved production circuit nor the PR-specific previews.
+   */
+  async demoOpen() {
+    return (
+      !familyPreviewEnabled(this.config) &&
+      !this.realCircuitConfigured() &&
+      familyDemoHealthEnv(this.config) &&
+      this.keyValid() &&
+      !(await this.demoClosedByAdmin())
+    );
+  }
+  /** What the staff pages show: 'demo' (fictional data), 'approved' (real circuit) or 'closed'. */
+  async mode(): Promise<'demo' | 'approved' | 'closed'> {
+    if (!(await this.enabled())) return 'closed';
+    return familyPreviewHealthEnabled(this.config) || (await this.demoOpen()) ? 'demo' : 'approved';
+  }
+  async enabled() {
+    if (familyPreviewEnabled(this.config))
+      return familyPreviewHealthEnabled(this.config) && this.keyValid();
+    if (this.realCircuitConfigured()) return true;
+    return this.demoOpen();
+  }
+  async declaration() {
+    await this.key();
+    const demo = familyPreviewHealthEnabled(this.config) || (await this.demoOpen());
     return {
-      version: familyPreviewHealthEnabled(this.config)
+      version: demo
         ? 'demo-fiction-1'
         : this.config.get<string>('FAMILY_HEALTH_DECLARATION_VERSION'),
-      text: familyPreviewHealthEnabled(this.config)
+      text: demo
         ? 'DÉMONSTRATION : données fictives uniquement. Cette attestation de test ne vaut ni collecte qualifiée ni prise en charge réelle.'
         : this.config.get<string>('FAMILY_HEALTH_DECLARATION_TEXT'),
     };
   }
-  private key() {
-    if (!this.enabled())
+  private async key() {
+    if (!(await this.enabled()))
       throw new ForbiddenException(
-        'Collecte sanitaire numérique non activée : circuit à qualifier.',
+        'Collecte sanitaire numérique non activée sur cet environnement : circuit à qualifier.',
       );
     const key = Buffer.from(this.config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY', ''), 'base64');
     if (key.length !== 32) throw new ForbiddenException('Configuration sanitaire incomplète');
     return key;
   }
   async get(familyId: string, youthId: string) {
-    this.key();
+    await this.key();
     this.families.youth(await this.families.get(familyId), youthId);
     const [row] = await this.db.query(
       'SELECT envelope,"signatureValid" FROM registration_health WHERE family_id=$1 AND "youthId"=$2',
@@ -127,7 +163,7 @@ export class RegistrationHealthService {
       const sample = await this.demoSample(familyId, youthId);
       return sample || structuredClone(EMPTY_HEALTH);
     }
-    const data = unseal(row.envelope, this.key(), familyId + ':' + youthId);
+    const data = unseal(row.envelope, await this.key(), familyId + ':' + youthId);
     if (!row.signatureValid) {
       data.signature = null;
       delete data.signedPayload;
@@ -145,12 +181,12 @@ export class RegistrationHealthService {
       [familyId, youthId],
     );
     const data = row?.signatureValid
-      ? unseal(row.envelope, this.key(), familyId + ':' + youthId)
+      ? unseal(row.envelope, await this.key(), familyId + ':' + youthId)
       : current;
-    return healthPdf(family, youth, data, String(this.declaration().text));
+    return healthPdf(family, youth, data, String((await this.declaration()).text));
   }
   async preview(familyId: string, youthId: string, raw: unknown, planned?: unknown) {
-    this.key();
+    await this.key();
     const family = await this.families.get(familyId),
       youth = this.families.youth(family, youthId),
       h = validatedHealth(raw);
@@ -161,10 +197,10 @@ export class RegistrationHealthService {
           appearance: await signatureAppearance(p.appearance),
         }
       : undefined;
-    return healthPdf(family, youth, h, String(this.declaration().text), mark);
+    return healthPdf(family, youth, h, String((await this.declaration()).text), mark);
   }
   async save(familyId: string, youthId: string, revision: number, raw: unknown) {
-    const key = this.key(),
+    const key = await this.key(),
       family = await this.families.get(familyId);
     this.families.editable(this.families.youth(family, youthId));
     const clean = validatedHealth(raw),
@@ -231,9 +267,9 @@ export class RegistrationHealthService {
     requestCode = false,
   ) {
     const p = plainObject(raw),
-      key = this.key();
+      key = await this.key();
     if (
-      p.version !== this.declaration().version ||
+      p.version !== (await this.declaration()).version ||
       p.accepted !== true ||
       typeof p.name !== 'string' ||
       !p.name.trim() ||
@@ -272,7 +308,7 @@ export class RegistrationHealthService {
           answers: before.answers,
           presence: before.presence || {},
           foodAllergens: before.foodAllergens,
-          declaration: this.declaration(),
+          declaration: await this.declaration(),
           sourcePdfDigest: await healthPdfSourceDigest(),
         },
         proposal,
@@ -317,8 +353,8 @@ export class RegistrationHealthService {
         answers: h.answers,
         presence: h.presence || {},
         foodAllergens: h.foodAllergens,
-        declarationVersion: this.declaration().version,
-        declaration: this.declaration().text,
+        declarationVersion: (await this.declaration()).version,
+        declaration: (await this.declaration()).text,
       });
       h.signature = {
         name: String(p.name).trim(),
@@ -330,7 +366,7 @@ export class RegistrationHealthService {
       };
       delete h.signedPdf;
       delete h.documentDigest;
-      const bytes = await healthPdf(family, y, h, String(this.declaration().text));
+      const bytes = await healthPdf(family, y, h, String((await this.declaration()).text));
       h.signedPdf = Buffer.from(bytes).toString('base64');
       h.documentDigest = digest(Buffer.from(bytes));
       h.revision++;
@@ -367,7 +403,7 @@ export class RegistrationHealthService {
       : null;
   }
   async catering() {
-    const key = this.key();
+    const key = await this.key();
     const rows = await this.db.query(
       `SELECT h.family_id,h."youthId",h.envelope FROM registration_health_submissions h JOIN registration_families f ON f.id=h.family_id WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(f.dossier->'youths') y WHERE y->>'id'=h."youthId"::text AND y->>'state' IN ('SUBMITTED','VALIDATED','CONFIRMED'))`,
     );
@@ -383,7 +419,7 @@ export class RegistrationHealthService {
     };
   }
   async staffList() {
-    this.key();
+    await this.key();
     const rows = await this.db.query(
       `SELECT f.id,f.dossier,h."youthId",true AS "signatureValid",h."submittedAt" AS "updatedAt" FROM registration_health_submissions h JOIN registration_families f ON f.id=h.family_id ORDER BY h."submittedAt" DESC`,
     );
@@ -440,9 +476,9 @@ export class RegistrationHealthService {
       'SELECT envelope FROM registration_health_submissions WHERE family_id=$1 AND "youthId"=$2',
       [family, youth],
     );
-    this.key();
+    await this.key();
     const data = row
-      ? unseal(row.envelope, this.key(), family + ':' + youth)
+      ? unseal(row.envelope, await this.key(), family + ':' + youth)
       : await this.demoSample(family, youth);
     if (!data) throw new BadRequestException('Aucune fiche sanitaire transmise');
     const snapshot = data.signedPayload ? JSON.parse(data.signedPayload) : null;

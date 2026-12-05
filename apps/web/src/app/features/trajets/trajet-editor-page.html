@@ -49,7 +49,7 @@
           } @else {
             <span class="muted">Tracez au moins deux points pour calculer la durée.</span>
           }
-          <span class="muted">Estimation à vol d'oiseau le long du tracé. Ce n'est pas un itinéraire sécurisé : chaque passage est à valider à pied.</span>
+          @if (snapped()) { <span class="muted">Longueur du tracé sur les rues. Ce n'est pas un itinéraire sécurisé : chaque passage est à valider à pied.</span> } @else { <span class="muted">Estimation à vol d'oiseau le long du tracé. Ce n'est pas un itinéraire sécurisé : chaque passage est à valider à pied.</span> }
         </div>
       </section>
 
@@ -57,15 +57,16 @@
         <div class="toolbar" role="group" aria-label="Outils du tracé">
           <button tuiButton size="s" type="button" appearance="outline" (click)="startFromPlaces()" [disabled]="fromPlaceId() === null || toPlaceId() === null">Partir du départ et de l'arrivée</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="undo()" [disabled]="!points().length">Annuler le dernier point</button>
+          <button tuiButton size="s" type="button" [appearance]="mode() === 'remove' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'remove'" (click)="toggleRemoveMode()" [disabled]="!points().length">Supprimer un point</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="clear()" [disabled]="!points().length">Effacer le tracé</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="snapToStreets()" [disabled]="points().length < 2 || snapping()">{{ snapping() ? 'Calcul…' : 'Caler sur les rues' }}</button>
-          @if (beforeSnap()) { <button tuiButton size="s" type="button" appearance="outline" (click)="revertSnap()">Revenir au tracé à la main</button> }
+          @if (snapped()) { <button tuiButton size="s" type="button" appearance="outline" (click)="revertSnap()">Revenir au tracé à la main</button> }
           <button tuiButton size="s" type="button" [appearance]="mode() === 'post' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'post'" (click)="togglePostMode()">Poser un poste de bénévoles</button>
           <button tuiButton size="s" type="button" [appearance]="mode() === 'vigilance' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'vigilance'" (click)="toggleVigilanceMode()">Poser un point de vigilance</button>
         </div>
         <p class="muted hint">
-          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else if (mode() === 'post') { Cliquez sur la carte pour poser le poste de bénévoles. } @else { Cliquez sur la carte pour ajouter un point au tracé, glissez un point pour le déplacer. }
-          {{ points().length }} point{{ points().length > 1 ? 's' : '' }}.
+          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else if (mode() === 'post') { Cliquez sur la carte pour poser le poste de bénévoles. } @else if (mode() === 'remove') { Cliquez sur un point du tracé pour le supprimer. } @else { Cliquez sur la carte pour ajouter un point de passage, glissez un point pour le déplacer. }
+          {{ points().length }} point{{ points().length > 1 ? 's' : '' }}@if (snapped()) { , ligne calée sur les rues (recalculée à chaque changement) }.
         </p>
         <div #mapHost class="map" role="application" aria-label="Carte : tracé du trajet"></div>
       </section>

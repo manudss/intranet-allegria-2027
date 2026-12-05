@@ -48,6 +48,8 @@ export interface TrajetItem {
   toPlaceId: number;
   toPlaceName: string | null;
   geometry: { type: 'LineString'; coordinates: LonLat[] } | null;
+  /** Points de passage éditables quand le tracé est calé sur les rues ; null = tracé à la main. */
+  waypoints: LonLat[] | null;
   steps: string[];
   vigilances: TrajetVigilance[];
   posts: TrajetPost[];
@@ -74,6 +76,7 @@ export interface TrajetPayload {
   toPlaceId: number;
   status: TrajetStatus;
   coordinates: LonLat[] | null;
+  waypoints: LonLat[] | null;
   steps: string[];
   vigilances: TrajetVigilance[];
   posts: TrajetPost[];

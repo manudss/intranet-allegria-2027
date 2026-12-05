@@ -17,6 +17,21 @@ function toGeometry(coordinates: [number, number][] | null | undefined): TrajetG
   return { type: 'LineString', coordinates };
 }
 
+const MAX_WAYPOINTS = 25;
+
+function toWaypoints(waypoints: [number, number][] | null | undefined): [number, number][] | null {
+  if (!waypoints) return null;
+  for (const p of waypoints) {
+    const ok =
+      Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
+      Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+    if (!ok) throw new BadRequestException('Points de passage invalides : chaque point est [longitude, latitude].');
+  }
+  if (waypoints.length < 2) throw new BadRequestException('Un tracé calé demande au moins deux points de passage.');
+  if (waypoints.length > MAX_WAYPOINTS) throw new BadRequestException(`${MAX_WAYPOINTS} points de passage au plus.`);
+  return waypoints;
+}
+
 @Injectable()
 export class TrajetsService {
   constructor(
@@ -35,6 +50,7 @@ export class TrajetsService {
       toPlaceId: t.toPlaceId,
       toPlaceName: t.toPlace?.name ?? null,
       geometry: t.geometry,
+      waypoints: t.waypoints ?? null,
       steps: t.steps ?? [],
       vigilances: t.vigilances ?? [],
       posts: t.posts ?? [],
@@ -96,6 +112,7 @@ export class TrajetsService {
     t.toPlaceId = dto.toPlaceId;
     if (dto.status !== undefined) t.status = dto.status;
     if (dto.coordinates !== undefined) t.geometry = toGeometry(dto.coordinates);
+    if (dto.waypoints !== undefined) t.waypoints = toWaypoints(dto.waypoints);
     if (dto.steps !== undefined) t.steps = dto.steps.map((s) => s.trim()).filter(Boolean);
     if (dto.vigilances !== undefined) {
       t.vigilances = dto.vigilances.map((v) => ({
@@ -121,7 +138,7 @@ export class TrajetsService {
   async create(dto: SaveTrajetDto) {
     await this.assertPlaces(dto.fromPlaceId, dto.toPlaceId);
     const t = this.trajets.create({
-      status: TrajetStatus.DRAFT, steps: [], vigilances: [], posts: [], geometry: null, walkSpeedKmh: 3, marginMinutes: 10, notes: null,
+      status: TrajetStatus.DRAFT, steps: [], vigilances: [], posts: [], geometry: null, waypoints: null, walkSpeedKmh: 3, marginMinutes: 10, notes: null,
     });
     this.apply(t, dto);
     const saved = await this.trajets.save(t);

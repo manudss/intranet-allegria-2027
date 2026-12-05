@@ -71,6 +71,14 @@ export class Trajet {
   @Column({ type: 'jsonb', nullable: true })
   geometry!: TrajetGeometry | null;
 
+  /**
+   * Points de passage éditables quand le tracé est calé sur les rues : la géométrie suit les rues
+   * entre eux et est recalculée quand on déplace ou supprime un point. null = tracé à la main
+   * (les points de la géométrie sont alors les points éditables).
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  waypoints!: [number, number][] | null;
+
   /** Étapes écrites, dans l'ordre : « comment aller de l'un à l'autre ». */
   @Column({ type: 'jsonb', default: () => `'[]'` })
   steps!: string[];

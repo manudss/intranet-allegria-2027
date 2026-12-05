@@ -146,7 +146,7 @@ export async function insertTrajetsDemo(dataSource: DataSource): Promise<{ creat
     }));
     await repo.save(
       repo.create({
-        name: seed.name, fromPlaceId: from.id, toPlaceId: to.id, status: seed.status, geometry,
+        name: seed.name, fromPlaceId: from.id, toPlaceId: to.id, status: seed.status, geometry, waypoints: null,
         steps: seed.steps, vigilances, posts, walkSpeedKmh: speed, marginMinutes: margin,
         distanceM: m.distanceM, walkMinutes: m.walkMinutes, durationMinutes: m.durationMinutes, notes: null,
       }),

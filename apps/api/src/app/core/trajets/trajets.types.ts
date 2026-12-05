@@ -55,6 +55,14 @@ export class SaveTrajetDto {
   @IsOptional() @IsArray() @ArrayMaxSize(2000)
   coordinates?: [number, number][] | null;
 
+  @ApiPropertyOptional({
+    description: 'Points de passage [longitude, latitude] d\'un tracé calé sur les rues (2 à 25), recalculés entre eux. null ou absent : tracé à la main.',
+    example: [[4.3872, 45.4397], [4.3901, 45.4372]],
+    nullable: true,
+  })
+  @IsOptional() @IsArray() @ArrayMaxSize(25)
+  waypoints?: [number, number][] | null;
+
   @ApiPropertyOptional({ type: [String] })
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(300, { each: true })
   steps?: string[];

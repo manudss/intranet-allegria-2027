@@ -39,6 +39,10 @@ export class ProgramSequence {
   @Column({ name: 'room_id', type: 'int', nullable: true })
   roomId!: number | null;
 
+  /** Trajet lié : le créneau est un déplacement (étiquette « trajet »). Un trajet peut servir à plusieurs créneaux. */
+  @Column({ name: 'trajet_id', type: 'int', nullable: true })
+  trajetId!: number | null;
+
   @Column({ type: 'varchar', length: 200 })
   title!: string;
 

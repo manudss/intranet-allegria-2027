@@ -28,6 +28,7 @@
     "seed:api:small": "tsx apps/api/src/database/seeds/seed.ts --profile=small",
     "seed:api:large": "tsx apps/api/src/database/seeds/seed.ts --profile=large",
     "seed:places": "tsx apps/api/src/database/seeds/places-demo-seed.ts",
+    "seed:trajets": "tsx apps/api/src/database/seeds/trajets-demo-seed.ts",
     "seed:document-library": "tsx apps/api/src/database/seeds/document-library-demo-seed.ts",
     "seed:preview-demo": "node scripts/seed-preview-demo.mjs",
     "mobile:config": "node scripts/write-web-config.mjs mobile",

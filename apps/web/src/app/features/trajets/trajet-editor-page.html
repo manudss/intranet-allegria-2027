@@ -1,0 +1,131 @@
+<app-page-layout [title]="id() === null ? 'Nouveau trajet' : 'Trajet : ' + name()" description="Tracez le trajet à la main sur la carte. Les bénévoles pourront l'adapter, puis le valider après une reconnaissance à pied.">
+  <div class="editor">
+    <a routerLink="/trajets" class="back">← Tous les trajets</a>
+
+    <div class="grid">
+      <section class="form" aria-label="Informations du trajet">
+        <tui-textfield>
+          <label tuiLabel for="tr-name">Nom du trajet</label>
+          <input tuiInput id="tr-name" [ngModel]="name()" (ngModelChange)="name.set($event)" maxlength="150" autocomplete="off" />
+        </tui-textfield>
+
+        <label class="field" for="tr-from">Départ
+          <select id="tr-from" [ngModel]="fromPlaceId()" (ngModelChange)="fromPlaceId.set($event); onPlaceChange()">
+            <option [ngValue]="null">Choisir un lieu</option>
+            @for (p of places(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
+          </select>
+        </label>
+        <label class="field" for="tr-to">Arrivée
+          <select id="tr-to" [ngModel]="toPlaceId()" (ngModelChange)="toPlaceId.set($event); onPlaceChange()">
+            <option [ngValue]="null">Choisir un lieu</option>
+            @for (p of places(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
+          </select>
+        </label>
+        @if (fromPlaceId() !== null && fromPlaceId() === toPlaceId()) {
+          <p class="warn" role="alert">Le départ et l'arrivée doivent être deux lieux différents.</p>
+        }
+
+        <label class="field" for="tr-status">Avancement
+          <select id="tr-status" [ngModel]="status()" (ngModelChange)="status.set($event)">
+            @for (s of statuses; track s) { <option [ngValue]="s">{{ statusLabel[s] }}</option> }
+          </select>
+        </label>
+
+        <div class="row">
+          <tui-textfield>
+            <label tuiLabel for="tr-speed">Allure (km/h)</label>
+            <input tuiInput id="tr-speed" type="number" min="0.5" max="10" step="0.5" [ngModel]="speed()" (ngModelChange)="speed.set(+$event)" />
+          </tui-textfield>
+          <tui-textfield>
+            <label tuiLabel for="tr-margin">Marge (min)</label>
+            <input tuiInput id="tr-margin" type="number" min="0" max="120" step="5" [ngModel]="margin()" (ngModelChange)="margin.set(+$event)" />
+          </tui-textfield>
+        </div>
+
+        <div class="summary" aria-live="polite">
+          <strong>{{ distanceText() }}</strong>
+          @if (metrics().durationMinutes !== null) {
+            <span>Marche {{ metrics().walkMinutes }} min, avec marge <strong>{{ metrics().durationMinutes }} min</strong></span>
+          } @else {
+            <span class="muted">Tracez au moins deux points pour calculer la durée.</span>
+          }
+          <span class="muted">Estimation à vol d'oiseau le long du tracé. Ce n'est pas un itinéraire sécurisé : chaque passage est à valider à pied.</span>
+        </div>
+      </section>
+
+      <section class="map-col" aria-label="Carte du tracé">
+        <div class="toolbar" role="group" aria-label="Outils du tracé">
+          <button tuiButton size="s" type="button" appearance="outline" (click)="startFromPlaces()" [disabled]="fromPlaceId() === null || toPlaceId() === null">Partir du départ et de l'arrivée</button>
+          <button tuiButton size="s" type="button" appearance="outline" (click)="undo()" [disabled]="!points().length">Annuler le dernier point</button>
+          <button tuiButton size="s" type="button" appearance="outline" (click)="clear()" [disabled]="!points().length">Effacer le tracé</button>
+          <button tuiButton size="s" type="button" appearance="outline" (click)="snapToStreets()" [disabled]="points().length < 2 || snapping()">{{ snapping() ? 'Calcul…' : 'Caler sur les rues' }}</button>
+          @if (beforeSnap()) { <button tuiButton size="s" type="button" appearance="outline" (click)="revertSnap()">Revenir au tracé à la main</button> }
+          <button tuiButton size="s" type="button" [appearance]="mode() === 'post' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'post'" (click)="togglePostMode()">Poser un poste de bénévoles</button>
+          <button tuiButton size="s" type="button" [appearance]="mode() === 'vigilance' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'vigilance'" (click)="toggleVigilanceMode()">Poser un point de vigilance</button>
+        </div>
+        <p class="muted hint">
+          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else if (mode() === 'post') { Cliquez sur la carte pour poser le poste de bénévoles. } @else { Cliquez sur la carte pour ajouter un point au tracé, glissez un point pour le déplacer. }
+          {{ points().length }} point{{ points().length > 1 ? 's' : '' }}.
+        </p>
+        <div #mapHost class="map" role="application" aria-label="Carte : tracé du trajet"></div>
+      </section>
+    </div>
+
+    <section aria-label="Étapes">
+      <h3>Étapes</h3>
+      @for (s of steps(); track $index) {
+        <div class="step">
+          <input class="plain" [attr.aria-label]="'Étape ' + ($index + 1)" [ngModel]="s" (ngModelChange)="patchStep($index, $event)" maxlength="300" />
+          <button tuiButton size="s" type="button" appearance="flat" (click)="removeStep($index)">Retirer</button>
+        </div>
+      }
+      <button tuiButton size="s" type="button" appearance="outline" (click)="addStep()">Ajouter une étape</button>
+    </section>
+
+    <section aria-label="Points de vigilance">
+      <h3>Points de vigilance</h3>
+      @if (!vigilances().length) { <p class="muted">Aucun. Traversée, feu, passage étroit : posez-les sur la carte.</p> }
+      @for (v of vigilances(); track $index) {
+        <div class="step">
+          <input class="plain" [attr.aria-label]="'Nom du point de vigilance ' + ($index + 1)" [ngModel]="v.label" (ngModelChange)="patchVigilance($index, 'label', $event)" maxlength="120" />
+          <input class="plain" [attr.aria-label]="'Consigne du point de vigilance ' + ($index + 1)" placeholder="Consigne" [ngModel]="v.note ?? ''" (ngModelChange)="patchVigilance($index, 'note', $event)" maxlength="500" />
+          <button tuiButton size="s" type="button" appearance="flat" (click)="removeVigilance($index)">Retirer</button>
+        </div>
+      }
+    </section>
+
+    <section aria-label="Postes de bénévoles">
+      <h3>Postes de bénévoles @if (posts().length) { <span class="muted">({{ totalVolunteers() }} bénévole{{ totalVolunteers() > 1 ? 's' : '' }})</span> }</h3>
+      @if (!posts().length) { <p class="muted">Aucun. Posez un poste sur la carte là où il faut des bénévoles (traversée, carrefour, départ, arrivée).</p> }
+      @for (v of posts(); track $index) {
+        <div class="step">
+          <input class="plain" [attr.aria-label]="'Nom du poste ' + ($index + 1)" [ngModel]="v.label" (ngModelChange)="patchPost($index, 'label', $event)" maxlength="120" />
+          <input class="plain num" type="number" min="1" max="50" [attr.aria-label]="'Nombre de bénévoles du poste ' + ($index + 1)" [ngModel]="v.volunteersNeeded" (ngModelChange)="patchPost($index, 'volunteersNeeded', $event)" />
+          <input class="plain" [attr.aria-label]="'Consigne du poste ' + ($index + 1)" placeholder="Consigne" [ngModel]="v.instruction ?? ''" (ngModelChange)="patchPost($index, 'instruction', $event)" maxlength="500" />
+          <button tuiButton size="s" type="button" appearance="flat" (click)="removePost($index)">Retirer</button>
+        </div>
+      }
+    </section>
+
+    <section aria-label="Notes">
+      <tui-textfield>
+        <label tuiLabel for="tr-notes">Notes</label>
+        <input tuiInput id="tr-notes" [ngModel]="notes()" (ngModelChange)="notes.set($event)" maxlength="2000" autocomplete="off" />
+      </tui-textfield>
+    </section>
+
+    @if (sequences()?.length) {
+      <section aria-label="Créneaux liés">
+        <h3>Créneaux du planning qui utilisent ce trajet</h3>
+        <ul>
+          @for (s of sequences(); track s.id) { <li>{{ s.eventDate }} {{ s.startTime }} : {{ s.title }} ({{ s.durationMinutes }} min)</li> }
+        </ul>
+      </section>
+    }
+
+    <div class="actions">
+      <button tuiButton size="m" type="button" (click)="save()" [disabled]="!canSave()">Enregistrer</button>
+      @if (message()) { <span [class.warn]="failed()" role="status">{{ message() }}</span> }
+    </div>
+  </div>
+</app-page-layout>

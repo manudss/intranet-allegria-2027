@@ -58,7 +58,10 @@ export const NAV_GROUPS: MenuGroup[] = [
   {
     label: 'Logistique',
     icon: '@tui.map-pin',
-    items: [{ label: 'Lieux', path: '/lieux', icon: '@tui.map-pin' }],
+    items: [
+      { label: 'Lieux', path: '/lieux', icon: '@tui.map-pin' },
+      { label: 'Trajets', path: '/trajets', icon: '@tui.route' },
+    ],
   },
   {
     label: 'Restauration',

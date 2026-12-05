@@ -212,6 +212,8 @@ export interface ProgramSequenceDayView extends ProgramSequenceView {
 export interface ProgramSequenceView {
   id: number;
   placeId?: number | null;
+  /** Trajet lié (créneau étiqueté « trajet »), null sinon. */
+  trajetId?: number | null;
   roomId?: number | null;
   eventDate: string;
   location: string;

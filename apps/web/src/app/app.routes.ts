@@ -212,6 +212,16 @@ export const appRoutes: Route[] = [
         loadComponent: () => import('./features/places/place-unlinked-page').then((m) => m.PlaceUnlinkedPageComponent),
       },
       {
+        path: 'trajets',
+        title: 'Trajets',
+        loadComponent: () => import('./features/trajets/trajets-page').then((m) => m.TrajetsPageComponent),
+      },
+      {
+        path: 'trajets/:id',
+        title: 'Trajet',
+        loadComponent: () => import('./features/trajets/trajet-editor-page').then((m) => m.TrajetEditorPageComponent),
+      },
+      {
         path: 'lieux/:id',
         title: 'Fiche lieu',
         loadComponent: () => import('./features/places/place-fiche-page').then((m) => m.PlaceFichePageComponent),

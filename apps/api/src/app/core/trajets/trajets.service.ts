@@ -47,6 +47,12 @@ export class TrajetsService {
     };
   }
 
+  /** Lieux pour le sélecteur et la carte du tracé : nom et point GPS seulement. */
+  async placeChoices() {
+    const rows = await this.places.find({ where: { isActive: true }, order: { name: 'ASC' } });
+    return rows.map((p) => ({ id: p.id, name: p.name, latitude: p.latitude, longitude: p.longitude }));
+  }
+
   async list() {
     const rows = await this.trajets.find({ relations: { fromPlace: true, toPlace: true }, order: { name: 'ASC' } });
     const counts = await this.sequences

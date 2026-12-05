@@ -25,6 +25,12 @@ export class TrajetsController {
     return this.service.list();
   }
 
+  @ApiOperation({ summary: 'Lieux actifs (nom et GPS) pour choisir le départ et l\'arrivée' })
+  @Get('places')
+  places() {
+    return this.service.placeChoices();
+  }
+
   @ApiOperation({ summary: 'Un trajet : tracé, étapes, vigilances, créneaux liés' })
   @Get(':id')
   get(@Param('id', ParseIntPipe) id: number) {

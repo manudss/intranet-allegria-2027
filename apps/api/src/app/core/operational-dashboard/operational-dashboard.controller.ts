@@ -51,6 +51,13 @@ export class OperationalDashboardController {
     return this.service.getWhoDoesWhat(req.user, query);
   }
 
+  @ApiOperation({ summary: 'Chronologie du jour par lieu' })
+  @AccessModule('DASHBOARD')
+  @Get('timeline')
+  getTimeline(@Req() req: UserRequest, @Query() query: DashboardQueryDto) {
+    return this.service.getTimeline(req.user, query);
+  }
+
   @ApiOperation({ summary: 'Liste des tâches à faire (missions / shifts sans effectif confirmé)' })
   @AccessModule('DASHBOARD')
   @Get('todo')

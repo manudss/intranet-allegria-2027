@@ -47,11 +47,9 @@
   <!-- ── Bloc de filtres commun à toutes les vues ───────────────────────── -->
   <section class="filters filter-block" aria-label="Filtres">
     <div class="filter-item filter-item--date">
-      <span class="filter-label">Jour</span>
       <app-event-date-selector
         class="filter-input"
-        label="Date"
-        hint="Choisissez une date de preparation, de rassemblement ou de rangement."
+        label="Jour"
         [config]="eventDateConfig"
         [required]="true"
         [value]="selectedDate()"

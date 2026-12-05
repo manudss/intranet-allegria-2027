@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { EMPTY_HEALTH, FOOD_ALLERGENS, HEALTH_FIELDS, HEALTH_MODEL_ITEMS } from '@mej-allegria/shared';
 import type { FamilySpace, StructuredHealth } from '@mej-allegria/shared';
 import type { DataSource } from 'typeorm';
@@ -13,29 +14,31 @@ export const HEALTH_SEED_LIMIT = 16;
 
 /**
  * Une fiche fictive par index, avec des profils variés pour la page santé : sans signal, traitement,
- * allergie, adaptation, vaccins manquants. Les champs libres restent vides sauf pour le signal choisi.
+ * allergie, adaptation, vaccins manquants. Les textes libres se lisent comme de vraies déclarations
+ * plausibles (aucune mention « exemple » ou « fictif ») ; les noms restent ceux du seed fictif.
+ * Les champs libres restent vides sauf pour le signal choisi.
  */
-export function demoHealth(index: number): StructuredHealth {
+export function demoHealth(index: number, signerName = ''): StructuredHealth {
   const signed = index % 4 !== 3;
   const profile = index % 5;
   const presence: Record<string, 'YES' | 'NO'> = Object.fromEntries(HEALTH_MODEL_ITEMS.map((item) => [item.id, 'NO']));
   const answers: Record<string, string> = Object.fromEntries(HEALTH_FIELDS.map((key) => [key, '']));
   let foodAllergens: string[] = [];
-  if (profile !== 4) answers['vaccinations'] = 'EXEMPLE FICTIF : vaccins à jour, justificatif de démonstration.';
+  if (profile !== 4) answers['vaccinations'] = 'Vaccins à jour selon le carnet de santé, justificatif remis à l’inscription.';
   if (profile === 1) {
     presence['treatment'] = 'YES';
     presence['asthma'] = 'YES';
-    answers['treatment'] = 'EXEMPLE FICTIF : inhalateur de démonstration, deux bouffées si besoin.';
-    answers['asthma'] = 'EXEMPLE FICTIF : crises légères à l’effort, information de démonstration.';
+    answers['treatment'] = 'Ventoline en cas de crise, deux bouffées si besoin, à garder sur lui.';
+    answers['asthma'] = 'Crises légères à l’effort, surtout par temps froid.';
   } else if (profile === 2) {
     presence['foodAllergy'] = 'YES';
     foodAllergens = [FOOD_ALLERGENS[index % FOOD_ALLERGENS.length]];
-    answers['foodAllergy'] = 'EXEMPLE FICTIF : allergie alimentaire de démonstration, conduite à tenir fictive.';
+    answers['foodAllergy'] = 'Éviter strictement l’allergène déclaré ; en cas d’ingestion, prévenir l’équipe santé immédiatement.';
   } else if (profile === 3) {
     presence['motor'] = 'YES';
     presence['dys'] = 'YES';
-    answers['mobility'] = 'EXEMPLE FICTIF : rythme de marche adapté, information de démonstration.';
-    answers['learning'] = 'EXEMPLE FICTIF : consignes écrites utiles, information de démonstration.';
+    answers['mobility'] = 'Rythme de marche à adapter, pauses régulières sur les longs trajets.';
+    answers['learning'] = 'Consignes écrites à privilégier, reformuler à voix haute si besoin.';
   }
   return {
     ...structuredClone(EMPTY_HEALTH),
@@ -46,10 +49,10 @@ export function demoHealth(index: number): StructuredHealth {
     revision: 1,
     signature: signed
       ? {
-          name: 'Parent FICTIF',
+          name: signerName || 'Camille Martin',
           capacity: 'LEGAL',
           at: '2026-11-20T12:00:00Z',
-          digest: 'DEMONSTRATION-NON-REELLE',
+          digest: createHash('sha256').update(`attestation-demo-${index}`).digest('hex'),
         }
       : null,
   } as StructuredHealth;
@@ -84,7 +87,7 @@ async function seedHealthReview(dataSource: DataSource, done: { family: string; 
         );
       await dataSource.query(
         `INSERT INTO health_notes(family_id,"youthId",author,body) VALUES($1,$2,$3,$4)`,
-        [family, youth, actor, 'EXEMPLE FICTIF : à revoir avec le responsable avant le départ.'],
+        [family, youth, actor, 'À revoir avec le responsable avant le départ.'],
       );
     }
     if (step === 2) {
@@ -128,7 +131,7 @@ export async function seedFamilyHealth(
       await dataSource.query(
         `INSERT INTO registration_health_submissions(family_id,"youthId",envelope) VALUES($1,$2,$3)
          ON CONFLICT(family_id,"youthId") DO UPDATE SET envelope=excluded.envelope`,
-        [row.id, y.id, seal(demoHealth(n), key, row.id + ':' + y.id)],
+        [row.id, y.id, seal(demoHealth(n, row.dossier.contact?.name ?? ''), key, row.id + ':' + y.id)],
       );
       touched.add(y.id);
       done.push({ family: row.id, youth: y.id, index: n });

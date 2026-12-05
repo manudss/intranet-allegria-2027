@@ -341,34 +341,41 @@ const ACTION_LABELS: Record<string, string> = {
         }
       </ul>
       <button tuiButton (click)="download()">Télécharger la fiche complète</button>
-      <section>
-        <h3>Compléments de la fiche web</h3>
-        <dl>
-          @for (field of extraFields; track field[0]) {
-            @if (detail()!.health.answers[field[0]]) {
-              <dt>{{ field[1] }}</dt>
-              <dd>{{ detail()!.health.answers[field[0]] }}</dd>
-            }
-          }
-        </dl>
-        <p>Les compléments sont des déclarations de la famille. Un champ vide ne vaut pas Non.</p>
-      </section>
-      @for (p of pages; track p.title; let pageIndex = $index) {
+      @if (hasExtraFields()) {
         <section>
-          <h3>{{ p.title }}</h3>
+          <h3>Compléments de la fiche web</h3>
           <dl>
-            @for (f of p.fields; track f[0]) {
-              <dt>{{ f[1] }}</dt>
-              <dd>{{ detail()!.health.answers[f[0]] || 'Non renseigné' }}</dd>
-            }
-            @for (item of modelItems; track item.id) {
-              @if (item.page === pageIndex) {
-                <dt>Choix explicite : {{ item.label }}</dt>
-                <dd>{{ presenceLabel(detail()!.health.presence?.[item.id]) }}</dd>
+            @for (field of extraFields; track field[0]) {
+              @if (detail()!.health.answers[field[0]]) {
+                <dt>{{ field[1] }}</dt>
+                <dd>{{ detail()!.health.answers[field[0]] }}</dd>
               }
             }
           </dl>
+          <p>Les compléments sont des déclarations de la famille. Un champ vide ne vaut pas Non.</p>
         </section>
+      }
+      @for (p of pages; track p.title; let pageIndex = $index) {
+        @if (pageHasContent(pageIndex)) {
+          <details open>
+            <summary>{{ p.title }}</summary>
+            <dl>
+              @for (f of p.fields; track f[0]) {
+                @if (detail()!.health.answers[f[0]]; as answer) {
+                  <dt>{{ f[1] }}</dt>
+                  <dd>{{ answer }}</dd>
+                }
+              }
+              @for (item of pageYesItems(pageIndex); track item.id) {
+                <dt>Choix explicite : {{ item.label }}</dt>
+                <dd>Oui</dd>
+              }
+            </dl>
+            @if (pageNoLabels(pageIndex); as noLabels) {
+              @if (noLabels) { <p class="muted">Déclaré non : {{ noLabels }}.</p> }
+            }
+          </details>
+        }
       }
 
             <button tuiButton type="button" (click)="download()">Télécharger la fiche complète</button>
@@ -455,6 +462,36 @@ export class FamilyHealthStaffPage implements OnInit, OnDestroy {
   ];
   protected presenceLabel(value?: string) {
     return value === 'YES' ? 'Oui' : value === 'NO' ? 'Non' : 'Non renseigné';
+  }
+
+  protected hasExtraFields(): boolean {
+    const d = this.detail();
+    return !!d && this.extraFields.some(([key]) => !!d.health.answers[key]);
+  }
+
+  protected pageItems(pageIndex: number) {
+    return this.modelItems.filter((i) => i.page === pageIndex);
+  }
+  protected pageYesItems(pageIndex: number) {
+    const d = this.detail();
+    return this.pageItems(pageIndex).filter((i) => d?.health.presence?.[i.id] === 'YES');
+  }
+  protected pageNoLabels(pageIndex: number): string {
+    const d = this.detail();
+    return this.pageItems(pageIndex)
+      .filter((i) => d?.health.presence?.[i.id] === 'NO')
+      .map((i) => i.label)
+      .join(', ');
+  }
+  protected pageHasContent(pageIndex: number): boolean {
+    const d = this.detail();
+    if (!d) return false;
+    const p = this.pages[pageIndex];
+    return (
+      p.fields.some(([key]) => !!d.health.answers[key]) ||
+      this.pageYesItems(pageIndex).length > 0 ||
+      this.pageNoLabels(pageIndex).length > 0
+    );
   }
 
   protected board = signal<HealthBoard | null>(null);

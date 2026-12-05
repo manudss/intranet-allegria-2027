@@ -99,6 +99,7 @@
 
   <nav class="view-switch" role="tablist" aria-label="Vue">
     <button type="button" role="tab" class="view-btn" [class.active]="view() === 'overview'" [attr.aria-selected]="view() === 'overview'" (click)="setView('overview')">Vue d'ensemble</button>
+    <button type="button" role="tab" class="view-btn" [class.active]="view() === 'timeline'" [attr.aria-selected]="view() === 'timeline'" (click)="setView('timeline')">Chronologie</button>
     <button type="button" role="tab" class="view-btn" [class.active]="view() === 'details'" [attr.aria-selected]="view() === 'details'" (click)="setView('details')">Détails complets</button>
   </nav>
 
@@ -334,6 +335,81 @@
         </article>
       </div>
     </div>
+  </section>
+  }
+
+  @if (view() === 'timeline') {
+  <section class="timeline" data-testid="timeline">
+    @if (loadingTimeline() && !silentRefresh()) {
+    <app-jour-j-skeleton shape="timeline" />
+    } @else if (timeline(); as tl) {
+    @if (tl.places.length === 0) {
+    <p class="muted" data-testid="timeline-empty">Aucun créneau pour cette date avec ces filtres.</p>
+    } @else {
+    <p class="muted">
+      Un lieu par ligne, un créneau par bloc. Vert : complet. Orange : partiel. Rouge : sans effectif confirmé. Bleu : en cours.
+    </p>
+    <div class="tl-scroll">
+      <div class="tl">
+        <div class="tl-head">
+          @for (h of timelineHours(); track h) {
+          <i [style.left.%]="timelinePercent(h)">{{ h }}h</i>
+          }
+        </div>
+        @for (place of tl.places; track place.location) {
+        <div class="tl-row">
+          <b class="tl-place">{{ place.location }}</b>
+          <div class="tl-lane">
+            @for (s of place.shifts; track s.shiftId) {
+            <button
+              type="button"
+              class="tl-blk"
+              [ngClass]="timelineBlockClass(s)"
+              [class.tl-blk--selected]="selectedTimelineShiftId() === s.shiftId"
+              [style.left]="timelineBlockStyle(s).left"
+              [style.width]="timelineBlockStyle(s).width"
+              [attr.aria-pressed]="selectedTimelineShiftId() === s.shiftId"
+              [title]="s.missionTitle"
+              (click)="selectTimelineShift(s.shiftId)"
+            >
+              {{ s.missionTitle }}
+            </button>
+            }
+            @if (timelineNowPercent(); as now) {
+            <u class="tl-now" [style.left.%]="now"></u>
+            }
+          </div>
+        </div>
+        }
+      </div>
+    </div>
+    @if (selectedTimelineShift(); as sel) {
+    <div class="tl-detail" data-testid="timeline-detail">
+      <div>
+        <b>{{ sel.location }} · {{ sel.shift.missionTitle }}</b>
+        <small>
+          {{ sel.shift.startAt | date: 'HH:mm' }} à {{ sel.shift.endAt | date: 'HH:mm' }}
+          @if (sel.shift.teamName) { · {{ sel.shift.teamName }} } · {{ sel.shift.confirmedCount }} confirmé(s), {{ sel.shift.activeCount }} affecté(s)@if (sel.shift.capacity !== null) {, capacité {{ sel.shift.capacity }}}
+        </small>
+      </div>
+      <div class="tl-detail-actions">
+        @if (canWrite() && sel.shift.status === 'TODO') {
+        <button
+          type="button"
+          tuiButton
+          size="xs"
+          appearance="secondary"
+          (click)="changeShiftStatus(sel.shift.missionId, sel.shift.shiftId, shiftStatus.IN_PROGRESS)"
+        >
+          Démarrer le créneau
+        </button>
+        }
+        <button type="button" class="link-btn" (click)="setView('details'); setTab('who')">Voir les bénévoles</button>
+      </div>
+    </div>
+    }
+    }
+    }
   </section>
   }
 

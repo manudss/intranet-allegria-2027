@@ -17,6 +17,7 @@ import {
   DashboardLocationRow,
   DashboardQueryDto,
   DashboardTeamSummary,
+  DashboardTimeline,
   DashboardTodoList,
   DashboardWhoDoesWhatItem,
   DashboardWhoDoesWhatQueryDto,
@@ -518,6 +519,71 @@ export class OperationalDashboardService {
   }
 
   // ─── Vue "À faire" ──────────────────────────────────────────────────────────
+
+  /** Chronologie du jour : les shifts du jour regroupés par lieu, avec les filtres du tableau de bord. */
+  async getTimeline(actingUser: SessionUser, query: DashboardQueryDto): Promise<DashboardTimeline> {
+    const scope = await this.resolveScope(actingUser);
+    const day = this.parseDay(query.date);
+    const qb = this.shiftsRepo
+      .createQueryBuilder('s')
+      .innerJoin('s.mission', 'm')
+      .leftJoin('m.volunteerTeam', 'vt')
+      .select('s.id', 'shiftId')
+      .addSelect('m.id', 'missionId')
+      .addSelect('m.title', 'missionTitle')
+      .addSelect('vt.name', 'teamName')
+      .addSelect('s.startAt', 'startAt')
+      .addSelect('s.endAt', 'endAt')
+      .addSelect('s.status', 'status')
+      .addSelect('s.capacity', 'capacity')
+      .addSelect('COALESCE(s.location, m.location)', 'location')
+      .addSelect(
+        `(SELECT COUNT(*)::int FROM volunteer_shift_assignments vsa WHERE vsa.shift_id = s.id AND vsa.status != 'CANCELLED')`,
+        'activeCount',
+      )
+      .addSelect(
+        `(SELECT COUNT(*)::int FROM volunteer_shift_assignments vsa WHERE vsa.shift_id = s.id AND vsa.status = 'CONFIRMED')`,
+        'confirmedCount',
+      )
+      .where('DATE(s.startAt) <= :day AND DATE(s.endAt) >= :day', { day })
+      .andWhere("s.status != 'CANCELLED'")
+      .orderBy('s.startAt', 'ASC');
+    this.applyScopeFilter(qb, scope, 'm', 'vt');
+    this.applyDashboardFilters(qb, query, 'm', 'vt', true);
+    const rows = await qb.getRawMany<{
+      shiftId: number;
+      missionId: number;
+      missionTitle: string;
+      teamName: string | null;
+      startAt: string;
+      endAt: string;
+      status: string;
+      capacity: number | null;
+      location: string | null;
+      activeCount: number;
+      confirmedCount: number;
+    }>();
+    const byPlace = new Map<string, DashboardTimeline['places'][number]>();
+    for (const r of rows) {
+      const key = r.location?.trim() || 'Sans lieu';
+      const place = byPlace.get(key) ?? { location: key, shifts: [] };
+      place.shifts.push({
+        shiftId: r.shiftId,
+        missionId: r.missionId,
+        missionTitle: r.missionTitle,
+        teamName: r.teamName ?? null,
+        startAt: r.startAt,
+        endAt: r.endAt,
+        status: r.status,
+        capacity: r.capacity ?? null,
+        activeCount: r.activeCount ?? 0,
+        confirmedCount: r.confirmedCount ?? 0,
+      });
+      byPlace.set(key, place);
+    }
+    const places = [...byPlace.values()].sort((a, b) => a.location.localeCompare(b.location, 'fr'));
+    return { date: day, places };
+  }
 
   async getTodoList(actingUser: SessionUser, query: DashboardQueryDto): Promise<DashboardTodoList> {
     const scope = await this.resolveScope(actingUser);

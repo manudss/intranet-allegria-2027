@@ -196,3 +196,26 @@ export interface DashboardTodoList {
   withoutConfirmedStaff: DashboardTodoShift[];
   optionalIncomplete: DashboardTodoMission[];
 }
+
+export interface DashboardTimelineShift {
+  shiftId: number;
+  missionId: number;
+  missionTitle: string;
+  teamName: string | null;
+  startAt: string;
+  endAt: string;
+  status: string;
+  capacity: number | null;
+  activeCount: number;
+  confirmedCount: number;
+}
+
+export interface DashboardTimelinePlace {
+  location: string;
+  shifts: DashboardTimelineShift[];
+}
+
+export interface DashboardTimeline {
+  date: string;
+  places: DashboardTimelinePlace[];
+}

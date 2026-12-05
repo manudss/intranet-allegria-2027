@@ -6,6 +6,8 @@ import { AuthService } from '../core/auth.service';
 import {
   DashboardGlobalSummary,
   DashboardShiftsByStatus,
+  DashboardTimeline,
+  DashboardTimelineShift,
   DashboardTodoList,
   DashboardWhoDoesWhatResult,
   VolunteerTeam,
@@ -64,6 +66,29 @@ const team: VolunteerTeam = {
   isActive: true,
 };
 
+const emptyTimeline: DashboardTimeline = { date: '2027-10-31', places: [] };
+
+function tlShift(
+  shiftId: number,
+  start: string,
+  end: string,
+  confirmedCount: number,
+  status = 'TODO',
+): DashboardTimelineShift {
+  return {
+    shiftId,
+    missionId: 1,
+    missionTitle: 'Accueil',
+    teamName: 'Accueil',
+    startAt: `2027-10-31T${start}:00`,
+    endAt: `2027-10-31T${end}:00`,
+    status,
+    capacity: 4,
+    activeCount: 4,
+    confirmedCount,
+  };
+}
+
 function makeDashApiMock(overrides?: object) {
   return {
     getGlobalSummary: vi.fn(() => of(globalSummary)),
@@ -71,6 +96,7 @@ function makeDashApiMock(overrides?: object) {
     getLocationsSummary: vi.fn(() => of([])),
     getWhoDoesWhat: vi.fn(() => of(emptyWho)),
     getTodoList: vi.fn(() => of(emptyTodo)),
+    getTimeline: vi.fn(() => of(emptyTimeline)),
     ...overrides,
   };
 }
@@ -466,6 +492,82 @@ describe('JourJ, vue d\'ensemble et filtres', () => {
     expect(component.teamFillClass(0, 4)).toBe('fill-bad');
     expect(component.teamFillClass(2, 4)).toBe('fill-warn');
     expect(component.teamFillClass(4, 4)).toBe('fill-ok');
+  });
+});
+
+describe('JourJ, chronologie', () => {
+  const timeline: DashboardTimeline = {
+    date: '2027-10-31',
+    places: [
+      {
+        location: 'Hall (exemple)',
+        shifts: [tlShift(1, '09:00', '11:00', 0), tlShift(2, '11:00', '13:00', 2)],
+      },
+    ],
+  };
+
+  it('charge la chronologie avec les filtres de la page', async () => {
+    const { component, dashApiMock } = await setup({ getTimeline: vi.fn(() => of(timeline)) });
+    component.setTeamType('7');
+    expect(dashApiMock.getTimeline).toHaveBeenCalled();
+    expect(component.timeline()?.places).toHaveLength(1);
+  });
+
+  it('colore les créneaux selon l\'effectif confirmé', async () => {
+    const { component } = await setup();
+    expect(component.timelineBlockClass(tlShift(1, '09:00', '11:00', 0))).toBe('tl-blk--danger');
+    expect(component.timelineBlockClass(tlShift(1, '09:00', '11:00', 2))).toBe('tl-blk--warn');
+    expect(component.timelineBlockClass(tlShift(1, '09:00', '11:00', 4))).toBe('tl-blk--ok');
+    expect(component.timelineBlockClass(tlShift(1, '09:00', '11:00', 4, 'IN_PROGRESS'))).toBe(
+      'tl-blk--progress',
+    );
+  });
+
+  it('place les blocs dans la plage horaire (8 h à 20 h par défaut)', async () => {
+    const { component } = await setup({ getTimeline: vi.fn(() => of(timeline)) });
+    expect(component.timelineHours()[0]).toBe(8);
+    expect(component.timelineHours().at(-1)).toBe(20);
+    const style = component.timelineBlockStyle(tlShift(1, '14:00', '17:00', 0));
+    expect(parseFloat(style.left)).toBeCloseTo(50, 1);
+    expect(parseFloat(style.width)).toBeCloseTo(25, 1);
+  });
+
+  it('élargit la plage si un créneau commence avant 8 h', async () => {
+    const early: DashboardTimeline = {
+      date: '2027-10-31',
+      places: [{ location: 'Parvis (exemple)', shifts: [tlShift(1, '06:30', '09:00', 1)] }],
+    };
+    const { component } = await setup({ getTimeline: vi.fn(() => of(early)) });
+    expect(component.timelineHours()[0]).toBe(6);
+  });
+
+  it('affiche les lieux, sélectionne un créneau puis le désélectionne', async () => {
+    const { fixture, component } = await setup({ getTimeline: vi.fn(() => of(timeline)) });
+    component.setView('timeline');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.tl-blk').length).toBe(2);
+    component.selectTimelineShift(1);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="timeline-detail"]')).not.toBeNull();
+    component.selectTimelineShift(1);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="timeline-detail"]')).toBeNull();
+  });
+
+  it('indique quand il n\'y a aucun créneau', async () => {
+    const { fixture, component } = await setup();
+    component.setView('timeline');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="timeline-empty"]')).not.toBeNull();
+  });
+
+  it('signale l\'échec de chargement de la chronologie', async () => {
+    const { component } = await setup({
+      getTimeline: vi.fn(() => throwError(() => new Error('500'))),
+    });
+    expect(component.failedLabels()).toContain('chronologie');
   });
 });
 

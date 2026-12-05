@@ -291,6 +291,58 @@ describe('OperationalDashboardService', () => {
     });
   });
 
+  describe('getTimeline', () => {
+    const row = (shiftId: number, location: string | null, startAt: string) => ({
+      shiftId,
+      missionId: 1,
+      missionTitle: 'Accueil',
+      teamName: 'Accueil',
+      startAt,
+      endAt: '2027-07-24T12:00:00Z',
+      status: 'TODO',
+      capacity: 5,
+      location,
+      activeCount: 3,
+      confirmedCount: 2,
+    });
+
+    it('regroupe les shifts par lieu, triés par nom', async () => {
+      const shiftsRepo = {
+        createQueryBuilder: vi.fn(() =>
+          makeMockQb(undefined, [
+            row(1, 'Parvis', '2027-07-24T08:00:00Z'),
+            row(2, 'Hall', '2027-07-24T09:00:00Z'),
+            row(3, 'Parvis', '2027-07-24T10:00:00Z'),
+            row(4, null, '2027-07-24T10:00:00Z'),
+          ]),
+        ),
+      };
+      const svc = makeService({ shiftsRepo: shiftsRepo as never });
+      const result = await svc.getTimeline(adminUser, { date: '2027-07-24' });
+      expect(result.date).toBe('2027-07-24');
+      expect(result.places.map((p) => p.location)).toEqual(['Hall', 'Parvis', 'Sans lieu']);
+      expect(result.places[1].shifts).toHaveLength(2);
+      expect(result.places[0].shifts[0].confirmedCount).toBe(2);
+    });
+
+    it('applique équipe, type et lieu', async () => {
+      const qb = makeMockQb(undefined, []);
+      const svc = makeService({
+        shiftsRepo: { createQueryBuilder: vi.fn(() => qb) } as never,
+      });
+      await svc.getTimeline(adminUser, {
+        date: '2027-07-24',
+        volunteerTeamId: 3,
+        teamTypeId: 4,
+        placeId: 5,
+      });
+      const sql = qb.andWhere.mock.calls.map((c) => String(c[0])).join(' ');
+      expect(sql).toContain('volunteer_team_id');
+      expect(sql).toContain('type_id');
+      expect(sql).toContain('place_id');
+    });
+  });
+
   describe('RBAC — scope filter', () => {
     it("applique 1=0 si l'utilisateur n'a aucun rôle ni équipe", async () => {
       const noScopeUser = { id: 99, email: 'nobody@test.com', roles: [] };

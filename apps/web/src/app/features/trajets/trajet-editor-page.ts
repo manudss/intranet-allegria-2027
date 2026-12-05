@@ -63,9 +63,10 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
   readonly status = signal<TrajetStatus>('DRAFT');
   readonly points = signal<LonLat[]>([]);
   readonly steps = signal<string[]>([]);
-  /** Parallèle à steps : true = étape automatique (nom de rue), recalculée avec le tracé ; false = modifiée à la main.
+  /** Parallèle à steps : indice du tronçon pour une étape automatique (nom de rue, recalculée avec le tracé),
+   *  null = modifiée à la main. L'indice garantit la numérotation partagée avec les points de la carte.
    *  Flag de session seulement : après un rechargement, toutes les étapes enregistrées sont considérées manuelles. */
-  readonly stepAuto = signal<boolean[]>([]);
+  readonly stepAuto = signal<(number | null)[]>([]);
   readonly vigilances = signal<TrajetVigilance[]>([]);
   readonly posts = signal<TrajetPost[]>([]);
   readonly snapping = signal(false);
@@ -150,7 +151,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     this.snapped.set(wps !== null && geo.length >= 2);
     this.snappedCoords.set(this.snapped() ? geo : null);
     this.steps.set(t.steps ?? []);
-    this.stepAuto.set((t.steps ?? []).map(() => false));
+    this.stepAuto.set((t.steps ?? []).map(() => null));
     this.snappedLegs.set(null);
     this.selected.set(null);
     this.vigilances.set(t.vigilances ?? []);
@@ -283,7 +284,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
       this.snapped.set(false);
       this.snappedCoords.set(null);
       this.snappedLegs.set(null);
-      this.stepAuto.update((a) => a.map(() => false));
+      this.stepAuto.update((a) => a.map(() => null));
       this.selected.set(null);
       this.redraw(false);
       return;
@@ -356,7 +357,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     this.snapped.set(false);
     this.snappedCoords.set(null);
     this.snappedLegs.set(null);
-    this.stepAuto.update((a) => a.map(() => false));
+    this.stepAuto.update((a) => a.map(() => null));
     this.selected.set(null);
     this.redraw(false);
   }
@@ -420,7 +421,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     this.snapped.set(false);
     this.snappedCoords.set(null);
     this.snappedLegs.set(null);
-    this.stepAuto.update((a) => a.map(() => false));
+    this.stepAuto.update((a) => a.map(() => null));
     this.selected.set(null);
     this.message.set('Tracé à la main : la ligne relie les points à vol d\'oiseau.');
     this.redraw(false);
@@ -442,12 +443,12 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
 
   addStep(): void {
     this.steps.update((s) => [...s, '']);
-    this.stepAuto.update((a) => [...a, false]);
+    this.stepAuto.update((a) => [...a, null]);
   }
 
   patchStep(i: number, value: string): void {
     this.steps.update((s) => s.map((x, j) => (j === i ? value : x)));
-    this.stepAuto.update((a) => a.map((x, j) => (j === i ? false : x)));
+    this.stepAuto.update((a) => a.map((x, j) => (j === i ? null : x)));
   }
 
   removeStep(i: number): void {
@@ -458,24 +459,13 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
 
   /** Indice du tronçon (leg) d'une étape automatique : son rang parmi les étapes auto, null si elle est manuelle. */
   stepLeg(i: number): number | null {
-    const auto = this.stepAuto();
-    if (!auto[i]) return null;
-    let k = 0;
-    for (let j = 0; j < i; j++) if (auto[j]) k++;
-    return k;
+    return this.stepAuto()[i] ?? null;
   }
 
   /** Inverse de stepLeg : l'indice de l'étape automatique d'un tronçon, null s'il n'y en a pas. */
   private stepIndexForLeg(leg: number): number | null {
-    const auto = this.stepAuto();
-    let k = 0;
-    for (let j = 0; j < auto.length; j++) {
-      if (auto[j]) {
-        if (k === leg) return j;
-        k++;
-      }
-    }
-    return null;
+    const idx = this.stepAuto().indexOf(leg);
+    return idx === -1 ? null : idx;
   }
 
   /** Badge « Auto · n » d'une étape automatique : n = numéro du point de départ du tronçon sur la carte. */
@@ -484,7 +474,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     return leg === null ? null : `Auto · ${leg + 1}`;
   }
 
-  readonly hasAutoSteps = computed(() => this.stepAuto().some((a) => a));
+  readonly hasAutoSteps = computed(() => this.stepAuto().some((a) => a !== null));
 
   /**
    * Étapes automatiques : une par tronçon, avec le nom de rue renvoyé par le calcul. Les étapes auto
@@ -495,24 +485,24 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     const oldSteps = this.steps();
     const oldAuto = this.stepAuto();
     const steps: string[] = [];
-    const auto: boolean[] = [];
+    const auto: (number | null)[] = [];
     let k = 0;
     for (let i = 0; i < oldSteps.length; i++) {
-      if (oldAuto[i]) {
+      if (oldAuto[i] !== null && oldAuto[i] !== undefined) {
         if (k < names.length) {
           steps.push(names[k]);
-          auto.push(true);
+          auto.push(k);
           k++;
         }
         // sinon : tronçon disparu, l'étape automatique est retirée
       } else {
         steps.push(oldSteps[i]);
-        auto.push(false);
+        auto.push(null);
       }
     }
     while (k < names.length) {
       steps.push(names[k]);
-      auto.push(true);
+      auto.push(k);
       k++;
     }
     this.steps.set(steps);

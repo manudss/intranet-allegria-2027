@@ -60,6 +60,9 @@ export async function deploy(e, fetcher = fetch) {
     { key: 'DATABASE_URL_DIRECT', value: e.PREVIEW_DB_URL_DIRECT },
     { key: 'DB_SSL', value: 'true' },
     { key: 'PREVIEW_DEPLOYMENT', value: 'true' },
+    // Dossiers sanitaires de demonstration ouverts sur la preview jetable (donnees FICTIVES uniquement),
+    // comme sur la preview du 1er compte. Jamais pose en production. La cle de chiffrement reste aleatoire.
+    { key: 'FAMILY_HEALTH_DEMO_OPEN', value: 'fictional-only' },
     // Phase de creation de l'interface (decision d'Emmanuel du 24 nov. 2026, message WhatsApp de 21h11) :
     // sur cette preview jetable, le mode demonstration (famille fictive, sante numerique de demonstration,
     // exemples visibles du personnel) est ouvert pour pouvoir tester, donnees FICTIVES uniquement. Cle de

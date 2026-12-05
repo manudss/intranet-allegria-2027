@@ -69,6 +69,7 @@ test('opens the PR49 demo mode with fictional-only flags and an owner-only mail 
   assert.equal(get('FAMILY_PREVIEW_MAIL_TO'), 'emmanueldesaintsteban@gmail.com');
   assert.equal(get('FAMILY_HEALTH_ENCRYPTION_KEY').length, 44);
   assert.equal(get('FAMILY_HEALTH_APPROVAL_REFERENCE'), undefined);
+  assert.equal(get('FAMILY_HEALTH_DEMO_OPEN'), 'fictional-only');
 });
 
 test('image-only mode never creates a service and only redeploys an existing free image service', async () => {

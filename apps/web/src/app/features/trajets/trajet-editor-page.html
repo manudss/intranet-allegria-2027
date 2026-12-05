@@ -9,27 +9,13 @@
           <input tuiInput id="tr-name" [ngModel]="name()" (ngModelChange)="name.set($event)" maxlength="150" autocomplete="off" />
         </tui-textfield>
 
-        <label class="field" for="tr-from">Départ
-          <select id="tr-from" [ngModel]="fromPlaceId()" (ngModelChange)="fromPlaceId.set($event); onPlaceChange()">
-            <option [ngValue]="null">Choisir un lieu</option>
-            @for (p of places(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
-          </select>
-        </label>
-        <label class="field" for="tr-to">Arrivée
-          <select id="tr-to" [ngModel]="toPlaceId()" (ngModelChange)="toPlaceId.set($event); onPlaceChange()">
-            <option [ngValue]="null">Choisir un lieu</option>
-            @for (p of places(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
-          </select>
-        </label>
+        <app-place-select label="Départ" [placeId]="fromPlaceId()" [roomId]="null" [showRoom]="false" (selectionChange)="fromPlaceId.set($event.placeId); onPlaceChange()" />
+        <app-place-select label="Arrivée" [placeId]="toPlaceId()" [roomId]="null" [showRoom]="false" (selectionChange)="toPlaceId.set($event.placeId); onPlaceChange()" />
         @if (fromPlaceId() !== null && fromPlaceId() === toPlaceId()) {
           <p class="warn" role="alert">Le départ et l'arrivée doivent être deux lieux différents.</p>
         }
 
-        <label class="field" for="tr-status">Avancement
-          <select id="tr-status" [ngModel]="status()" (ngModelChange)="status.set($event)">
-            @for (s of statuses; track s) { <option [ngValue]="s">{{ statusLabel[s] }}</option> }
-          </select>
-        </label>
+        <app-select-field label="Avancement" icon="@tui.flag" [options]="statusOptions" [value]="status()" (valueChange)="status.set($event ?? 'DRAFT')" />
 
         <div class="row">
           <tui-textfield>
@@ -74,9 +60,11 @@
 
     <section aria-label="Étapes">
       <h3>Étapes</h3>
+      @if (hasAutoSteps()) { <p class="muted">Les étapes « auto » prennent le nom de rue de chaque tronçon et suivent le tracé. Une étape modifiée à la main n'est plus touchée ; retirer un point retire l'étape auto du tronçon.</p> }
       @for (s of steps(); track $index) {
-        <div class="step">
-          <input class="plain" [attr.aria-label]="'Étape ' + ($index + 1)" [ngModel]="s" (ngModelChange)="patchStep($index, $event)" maxlength="300" />
+        <div class="step row-select" id="step-row-{{ $index }}" role="button" tabindex="0" [class.selected]="selected()?.kind === 'step' && selected()?.index === $index" (click)="select('step', $index, false)" (keydown.enter)="select('step', $index, false)">
+          @if (stepBadge($index); as b) { <span class="badge auto" title="Étape automatique : elle suit le tracé, sauf si vous la modifiez">{{ b }}</span> }
+          <input class="plain" [attr.aria-label]="'Étape ' + ($index + 1)" [ngModel]="s" (ngModelChange)="patchStep($index, $event)" (focus)="select('step', $index, false)" maxlength="300" />
           <button tuiButton size="s" type="button" appearance="flat" (click)="removeStep($index)">Retirer</button>
         </div>
       }
@@ -87,9 +75,10 @@
       <h3>Points de vigilance</h3>
       @if (!vigilances().length) { <p class="muted">Aucun. Traversée, feu, passage étroit : posez-les sur la carte.</p> }
       @for (v of vigilances(); track $index) {
-        <div class="step">
-          <input class="plain" [attr.aria-label]="'Nom du point de vigilance ' + ($index + 1)" [ngModel]="v.label" (ngModelChange)="patchVigilance($index, 'label', $event)" maxlength="120" />
-          <input class="plain" [attr.aria-label]="'Consigne du point de vigilance ' + ($index + 1)" placeholder="Consigne" [ngModel]="v.note ?? ''" (ngModelChange)="patchVigilance($index, 'note', $event)" maxlength="500" />
+        <div class="step row-select" id="vigilance-row-{{ $index }}" role="button" tabindex="0" [class.selected]="selected()?.kind === 'vigilance' && selected()?.index === $index" (click)="select('vigilance', $index, false)" (keydown.enter)="select('vigilance', $index, false)">
+          <span class="badge vig">{{ $index + 1 }}</span>
+          <input class="plain" [attr.aria-label]="'Nom du point de vigilance ' + ($index + 1)" [ngModel]="v.label" (ngModelChange)="patchVigilance($index, 'label', $event)" (focus)="select('vigilance', $index, false)" maxlength="120" />
+          <input class="plain" [attr.aria-label]="'Consigne du point de vigilance ' + ($index + 1)" placeholder="Consigne" [ngModel]="v.note ?? ''" (ngModelChange)="patchVigilance($index, 'note', $event)" (focus)="select('vigilance', $index, false)" maxlength="500" />
           <button tuiButton size="s" type="button" appearance="flat" (click)="removeVigilance($index)">Retirer</button>
         </div>
       }
@@ -99,20 +88,18 @@
       <h3>Postes de bénévoles @if (posts().length) { <span class="muted">({{ totalVolunteers() }} bénévole{{ totalVolunteers() > 1 ? 's' : '' }})</span> }</h3>
       @if (!posts().length) { <p class="muted">Aucun. Posez un poste sur la carte là où il faut des bénévoles (traversée, carrefour, départ, arrivée).</p> }
       @for (v of posts(); track $index) {
-        <div class="step">
-          <input class="plain" [attr.aria-label]="'Nom du poste ' + ($index + 1)" [ngModel]="v.label" (ngModelChange)="patchPost($index, 'label', $event)" maxlength="120" />
-          <input class="plain num" type="number" min="1" max="50" [attr.aria-label]="'Nombre de bénévoles du poste ' + ($index + 1)" [ngModel]="v.volunteersNeeded" (ngModelChange)="patchPost($index, 'volunteersNeeded', $event)" />
-          <input class="plain" [attr.aria-label]="'Consigne du poste ' + ($index + 1)" placeholder="Consigne" [ngModel]="v.instruction ?? ''" (ngModelChange)="patchPost($index, 'instruction', $event)" maxlength="500" />
+        <div class="step row-select" id="post-row-{{ $index }}" role="button" tabindex="0" [class.selected]="selected()?.kind === 'post' && selected()?.index === $index" (click)="select('post', $index, false)" (keydown.enter)="select('post', $index, false)">
+          <span class="badge post">{{ $index + 1 }}</span>
+          <input class="plain" [attr.aria-label]="'Nom du poste ' + ($index + 1)" [ngModel]="v.label" (ngModelChange)="patchPost($index, 'label', $event)" (focus)="select('post', $index, false)" maxlength="120" />
+          <input class="plain num" type="number" min="1" max="50" [attr.aria-label]="'Nombre de bénévoles du poste ' + ($index + 1)" [ngModel]="v.volunteersNeeded" (ngModelChange)="patchPost($index, 'volunteersNeeded', $event)" (focus)="select('post', $index, false)" />
+          <input class="plain" [attr.aria-label]="'Consigne du poste ' + ($index + 1)" placeholder="Consigne" [ngModel]="v.instruction ?? ''" (ngModelChange)="patchPost($index, 'instruction', $event)" (focus)="select('post', $index, false)" maxlength="500" />
           <button tuiButton size="s" type="button" appearance="flat" (click)="removePost($index)">Retirer</button>
         </div>
       }
     </section>
 
     <section aria-label="Notes">
-      <tui-textfield>
-        <label tuiLabel for="tr-notes">Notes</label>
-        <input tuiInput id="tr-notes" [ngModel]="notes()" (ngModelChange)="notes.set($event)" maxlength="2000" autocomplete="off" />
-      </tui-textfield>
+      <app-markdown-editor label="Notes" inputId="tr-notes" [(value)]="notes" />
     </section>
 
     @if (sequences()?.length) {

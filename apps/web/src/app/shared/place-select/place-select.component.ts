@@ -58,7 +58,7 @@ export interface PlaceSelection {
     } @else {
       <app-place-card [placeId]="placeId()" />
     }
-    @if (rooms().length) {
+    @if (showRoom() && rooms().length) {
     <app-select-field
       label="Salle (facultatif)"
       icon="@tui.door-open"
@@ -92,6 +92,8 @@ export class PlaceSelectComponent {
   readonly disabled = input(false);
   /** true : la carte du lieu est repliée (formulaires compacts). */
   readonly compactCard = input(false);
+  /** false : pas de sélection de salle (écrans qui ne rattachent qu'un lieu, ex. trajets). */
+  readonly showRoom = input(true);
   readonly selectionChange = output<PlaceSelection>();
 
   private readonly all = signal<PlaceOption[]>([]);
@@ -107,7 +109,7 @@ export class PlaceSelectComponent {
   ];
   protected readonly placeOptions = computed<SelectOption<number | null>[]>(() => [
     { value: null, label: 'Aucun lieu du référentiel' },
-    ...this.all().filter((p) => p.id === this.placeId() || ((!this.kind() || p.kind === this.kind()) && (!this.track() || p.track === this.track()))).map((p) => ({ value: p.id as number | null, label: p.name })),
+    ...this.all().filter((p) => p.id === this.placeId() || ((!this.kind() || p.kind === this.kind()) && (!this.track() || p.track === this.track()))).map((p) => ({ value: p.id as number | null, label: `${p.name} · ${PLACE_KIND_LABELS[p.kind]}` })),
   ]);
   protected readonly rooms = computed(() => this.all().find((p) => p.id === this.placeId())?.rooms ?? []);
   protected readonly roomOptions = computed<SelectOption<number>[]>(() => [

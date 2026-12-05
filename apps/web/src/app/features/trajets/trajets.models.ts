@@ -26,9 +26,17 @@ export interface TrajetPost {
   instruction: string | null;
 }
 
+export interface SnappedLeg {
+  /** Nom de rue principal du tronçon (étape OSRM la plus longue nommée), sinon « Chemin sans nom ». */
+  name: string;
+  coordinates: LonLat[];
+}
+
 export interface SnappedRoute {
   coordinates: LonLat[];
   distanceM: number;
+  /** Un tronçon par couple de points de passage, avec son nom de rue : sert aux étapes automatiques. */
+  legs: SnappedLeg[];
 }
 
 export interface TrajetLinkedSequence {

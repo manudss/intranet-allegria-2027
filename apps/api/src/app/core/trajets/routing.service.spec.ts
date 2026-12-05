@@ -7,6 +7,26 @@ const ok = (coords: [number, number][]) => ({
   json: async () => ({ code: 'Ok', routes: [{ distance: 812.4, geometry: { coordinates: coords } }] }),
 });
 
+const okWithLegs = () => ({
+  ok: true, status: 200,
+  json: async () => ({
+    code: 'Ok',
+    routes: [{
+      distance: 812.4,
+      geometry: { coordinates: [[4.38, 45.43], [4.39, 45.44], [4.40, 45.44]] },
+      legs: [
+        { steps: [
+          { name: 'Rue des Roses', distance: 300, geometry: { coordinates: [[4.38, 45.43], [4.385, 45.435]] } },
+          { name: '', distance: 12, geometry: { coordinates: [[4.385, 45.435], [4.39, 45.44]] } },
+        ] },
+        { steps: [
+          { name: '', distance: 100, geometry: { coordinates: [[4.39, 45.44], [4.40, 45.44]] } },
+        ] },
+      ],
+    }],
+  }),
+});
+
 function make(fetchImpl: RoutingService['fetchImpl']) {
   const s = new RoutingService();
   s.fetchImpl = fetchImpl;
@@ -23,6 +43,16 @@ describe('RoutingService', () => {
     expect(a.distanceM).toBe(812);
     expect(b).toEqual(a);
     expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('renvoie le nom de rue principal et le tracé de chaque tronçon', async () => {
+    const s = make((async () => okWithLegs()) as never);
+    const r = await s.snap([[4.38, 45.43], [4.39, 45.44], [4.40, 45.44]]);
+    expect(r.legs).toHaveLength(2);
+    expect(r.legs[0].name).toBe('Rue des Roses');
+    expect(r.legs[0].coordinates).toEqual([[4.38, 45.43], [4.385, 45.435], [4.39, 45.44]]);
+    expect(r.legs[1].name).toBe('Chemin sans nom');
+    expect(r.legs[1].coordinates).toEqual([[4.39, 45.44], [4.40, 45.44]]);
   });
 
   it('refuse moins de deux points et trop de points', async () => {

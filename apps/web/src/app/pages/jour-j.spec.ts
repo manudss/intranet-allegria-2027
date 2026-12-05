@@ -375,11 +375,12 @@ describe('JourJ, vue d\'ensemble et filtres', () => {
     expect(component.selectedPlaceId()).toBe(3);
     const expected = { volunteerTeamId: 1, teamTypeId: 7, placeId: 3 };
     const last = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.at(-1)?.[1];
+    const last0 = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.at(-1)?.[0];
     expect(last(dashApiMock.getGlobalSummary)).toEqual(expected);
     expect(last(dashApiMock.getTeamsSummary)).toEqual(expected);
     expect(last(dashApiMock.getLocationsSummary)).toEqual(expected);
     expect(last(dashApiMock.getTodoList)).toEqual(expected);
-    expect(dashApiMock.getWhoDoesWhat.mock.calls.at(-1)?.[0]).toMatchObject(expected);
+    expect(last0(dashApiMock.getWhoDoesWhat)).toMatchObject(expected);
   });
 
   it('réinitialise les trois filtres sans toucher au jour', async () => {

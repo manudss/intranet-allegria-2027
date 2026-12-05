@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { TrajetItem, TrajetPayload, TrajetPlaceChoice } from './trajets.models';
+import { SnappedRoute, TrajetItem, TrajetPayload, TrajetPlaceChoice, LonLat } from './trajets.models';
 
 @Injectable({ providedIn: 'root' })
 export class TrajetsApiService {
@@ -16,6 +16,10 @@ export class TrajetsApiService {
   }
   places(): Observable<TrajetPlaceChoice[]> {
     return this.http.get<TrajetPlaceChoice[]>(`${this.path}/places`);
+  }
+  /** Caler des points sur les rues piétonnes (un clic, côté serveur). Ne modifie aucun trajet. */
+  snap(waypoints: LonLat[]): Observable<SnappedRoute> {
+    return this.http.post<SnappedRoute>(`${this.path}/route`, { waypoints });
   }
   create(payload: TrajetPayload): Observable<TrajetItem> {
     return this.http.post<TrajetItem>(this.path, payload);

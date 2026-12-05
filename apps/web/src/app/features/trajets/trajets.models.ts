@@ -18,6 +18,19 @@ export interface TrajetVigilance {
   note: string | null;
 }
 
+export interface TrajetPost {
+  latitude: number;
+  longitude: number;
+  label: string;
+  volunteersNeeded: number;
+  instruction: string | null;
+}
+
+export interface SnappedRoute {
+  coordinates: LonLat[];
+  distanceM: number;
+}
+
 export interface TrajetLinkedSequence {
   id: number;
   title: string;
@@ -37,6 +50,7 @@ export interface TrajetItem {
   geometry: { type: 'LineString'; coordinates: LonLat[] } | null;
   steps: string[];
   vigilances: TrajetVigilance[];
+  posts: TrajetPost[];
   walkSpeedKmh: number;
   marginMinutes: number;
   distanceM: number | null;
@@ -62,6 +76,7 @@ export interface TrajetPayload {
   coordinates: LonLat[] | null;
   steps: string[];
   vigilances: TrajetVigilance[];
+  posts: TrajetPost[];
   walkSpeedKmh: number;
   marginMinutes: number;
   notes: string | null;

@@ -58,10 +58,13 @@
           <button tuiButton size="s" type="button" appearance="outline" (click)="startFromPlaces()" [disabled]="fromPlaceId() == null || toPlaceId() == null">Partir du départ et de l'arrivée</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="undo()" [disabled]="!points().length">Annuler le dernier point</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="clear()" [disabled]="!points().length">Effacer le tracé</button>
+          <button tuiButton size="s" type="button" appearance="outline" (click)="snapToStreets()" [disabled]="points().length < 2 || snapping()">{{ snapping() ? 'Calcul…' : 'Caler sur les rues' }}</button>
+          @if (beforeSnap()) { <button tuiButton size="s" type="button" appearance="outline" (click)="revertSnap()">Revenir au tracé à la main</button> }
+          <button tuiButton size="s" type="button" [appearance]="mode() === 'post' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'post'" (click)="togglePostMode()">Poser un poste de bénévoles</button>
           <button tuiButton size="s" type="button" [appearance]="mode() === 'vigilance' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'vigilance'" (click)="toggleVigilanceMode()">Poser un point de vigilance</button>
         </div>
         <p class="muted hint">
-          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else { Cliquez sur la carte pour ajouter un point au tracé, glissez un point pour le déplacer. }
+          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else if (mode() === 'post') { Cliquez sur la carte pour poser le poste de bénévoles. } @else { Cliquez sur la carte pour ajouter un point au tracé, glissez un point pour le déplacer. }
           {{ points().length }} point{{ points().length > 1 ? 's' : '' }}.
         </p>
         <div #mapHost class="map" role="application" aria-label="Carte : tracé du trajet"></div>
@@ -87,6 +90,19 @@
           <input class="plain" [attr.aria-label]="'Nom du point de vigilance ' + ($index + 1)" [ngModel]="v.label" (ngModelChange)="patchVigilance($index, 'label', $event)" maxlength="120" />
           <input class="plain" [attr.aria-label]="'Consigne du point de vigilance ' + ($index + 1)" placeholder="Consigne" [ngModel]="v.note ?? ''" (ngModelChange)="patchVigilance($index, 'note', $event)" maxlength="500" />
           <button tuiButton size="s" type="button" appearance="flat" (click)="removeVigilance($index)">Retirer</button>
+        </div>
+      }
+    </section>
+
+    <section aria-label="Postes de bénévoles">
+      <h3>Postes de bénévoles @if (posts().length) { <span class="muted">({{ totalVolunteers() }} bénévole{{ totalVolunteers() > 1 ? 's' : '' }})</span> }</h3>
+      @if (!posts().length) { <p class="muted">Aucun. Posez un poste sur la carte là où il faut des bénévoles (traversée, carrefour, départ, arrivée).</p> }
+      @for (v of posts(); track $index) {
+        <div class="step">
+          <input class="plain" [attr.aria-label]="'Nom du poste ' + ($index + 1)" [ngModel]="v.label" (ngModelChange)="patchPost($index, 'label', $event)" maxlength="120" />
+          <input class="plain num" type="number" min="1" max="50" [attr.aria-label]="'Nombre de bénévoles du poste ' + ($index + 1)" [ngModel]="v.volunteersNeeded" (ngModelChange)="patchPost($index, 'volunteersNeeded', $event)" />
+          <input class="plain" [attr.aria-label]="'Consigne du poste ' + ($index + 1)" placeholder="Consigne" [ngModel]="v.instruction ?? ''" (ngModelChange)="patchPost($index, 'instruction', $event)" maxlength="500" />
+          <button tuiButton size="s" type="button" appearance="flat" (click)="removePost($index)">Retirer</button>
         </div>
       }
     </section>

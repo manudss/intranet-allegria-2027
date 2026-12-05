@@ -6,7 +6,7 @@ import { TuiButton, TuiInput } from '@taiga-ui/core';
 import { PageLayoutComponent } from '../../shared/ui-components';
 import { OSM_ATTRIBUTION, OSM_TILE_URL, PIN_ICON, SAINT_ETIENNE } from '../../shared/map-position/map-config';
 import { TrajetsApiService } from './trajets.api';
-import { LonLat, TRAJET_STATUSES, TRAJET_STATUS_LABELS, TrajetItem, TrajetPlaceChoice, TrajetStatus, TrajetVigilance } from './trajets.models';
+import { LonLat, TRAJET_STATUSES, TRAJET_STATUS_LABELS, TrajetItem, TrajetPlaceChoice, TrajetPost, TrajetStatus, TrajetVigilance } from './trajets.models';
 import { estimate, formatDistance } from './trajet-math';
 
 const POINT_ICON = L.divIcon({
@@ -20,6 +20,13 @@ const VIGILANCE_ICON = L.divIcon({
   html: '<span style="display:grid;place-items:center;width:20px;height:20px;border-radius:4px;background:#f0a020;color:#000;font-weight:700;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)">!</span>',
   iconSize: [20, 20],
   iconAnchor: [10, 10],
+});
+
+const POST_ICON = L.divIcon({
+  className: '',
+  html: '<span style="display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#2a9d4a;color:#fff;font-weight:700;font-size:12px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)">B</span>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
 });
 
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -59,12 +66,16 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
   readonly points = signal<LonLat[]>([]);
   readonly steps = signal<string[]>([]);
   readonly vigilances = signal<TrajetVigilance[]>([]);
+  readonly posts = signal<TrajetPost[]>([]);
+  readonly snapping = signal(false);
+  /** Tracé avant le dernier calage sur les rues, pour pouvoir revenir en arrière. */
+  readonly beforeSnap = signal<LonLat[] | null>(null);
   readonly speed = signal(3);
   readonly margin = signal(10);
   readonly notes = signal('');
   readonly sequences = signal<TrajetItem['sequences']>([]);
   /** Prochain clic sur la carte : 'trace' ajoute un point, 'vigilance' pose un point de vigilance. */
-  readonly mode = signal<'trace' | 'vigilance'>('trace');
+  readonly mode = signal<'trace' | 'vigilance' | 'post'>('trace');
 
   readonly metrics = computed(() => estimate(this.points(), this.speed(), this.margin()));
   readonly distanceText = computed(() => formatDistance(this.metrics().distanceM));
@@ -77,6 +88,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
   private line: L.Polyline | null = null;
   private pointMarkers: L.Marker[] = [];
   private vigilanceMarkers: L.Marker[] = [];
+  private postMarkers: L.Marker[] = [];
   private mapReady = false;
 
   constructor() {
@@ -125,6 +137,8 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     this.points.set(t.geometry?.coordinates ?? []);
     this.steps.set(t.steps ?? []);
     this.vigilances.set(t.vigilances ?? []);
+    this.posts.set(t.posts ?? []);
+    this.beforeSnap.set(null);
     this.speed.set(t.walkSpeedKmh);
     this.margin.set(t.marginMinutes);
     this.notes.set(t.notes ?? '');
@@ -138,7 +152,10 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
   }
 
   private onMapClick(lat: number, lon: number): void {
-    if (this.mode() === 'vigilance') {
+    if (this.mode() === 'post') {
+      this.posts.update((v) => [...v, { latitude: r6(lat), longitude: r6(lon), label: 'Poste', volunteersNeeded: 1, instruction: null }]);
+      this.mode.set('trace');
+    } else if (this.mode() === 'vigilance') {
       this.vigilances.update((v) => [...v, { latitude: r6(lat), longitude: r6(lon), label: 'Point de vigilance', note: null }]);
       this.mode.set('trace');
     } else {
@@ -154,6 +171,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     this.line?.remove();
     this.pointMarkers.forEach((m) => m.remove());
     this.vigilanceMarkers.forEach((m) => m.remove());
+    this.postMarkers.forEach((m) => m.remove());
     const pts = this.points();
     const latlngs = pts.map((p): L.LatLngTuple => [p[1], p[0]]);
     this.line = L.polyline(latlngs, { color: '#1c6ed9', weight: 5, opacity: 0.85 }).addTo(map);
@@ -174,6 +192,14 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
       });
       return m;
     });
+    this.postMarkers = this.posts().map((v, i) => {
+      const m = L.marker([v.latitude, v.longitude], { draggable: true, keyboard: true, icon: POST_ICON, alt: `Poste : ${v.label}` }).addTo(map);
+      m.on('dragend', () => {
+        const p = m.getLatLng();
+        this.posts.update((arr) => arr.map((x, j) => (j === i ? { ...x, latitude: r6(p.lat), longitude: r6(p.lng) } : x)));
+      });
+      return m;
+    });
     for (const id of [this.fromPlaceId(), this.toPlaceId()]) {
       const pl = this.places().find((p) => p.id === id);
       if (pl && pl.latitude != null && pl.longitude != null) {
@@ -182,7 +208,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
       }
     }
     if (fit) {
-      const all = [...latlngs, ...this.vigilanceMarkers.map((m) => m.getLatLng())];
+      const all = [...latlngs, ...this.postMarkers.map((m) => m.getLatLng()), ...this.vigilanceMarkers.map((m) => m.getLatLng())];
       if (all.length) map.fitBounds(L.latLngBounds(all), { padding: [30, 30], maxZoom: 17 });
     }
   }
@@ -213,6 +239,62 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
   clear(): void {
     this.points.set([]);
     this.redraw(false);
+  }
+
+  togglePostMode(): void {
+    this.mode.set(this.mode() === 'post' ? 'trace' : 'post');
+  }
+
+  removePost(i: number): void {
+    this.posts.update((v) => v.filter((_, j) => j !== i));
+    this.redraw(false);
+  }
+
+  patchPost(i: number, field: 'label' | 'instruction' | 'volunteersNeeded', value: string | number): void {
+    this.posts.update((v) =>
+      v.map((x, j) => {
+        if (j !== i) return x;
+        if (field === 'volunteersNeeded') return { ...x, volunteersNeeded: Math.min(50, Math.max(1, Math.round(Number(value)) || 1)) };
+        if (field === 'instruction') return { ...x, instruction: String(value).trim() ? String(value) : null };
+        return { ...x, label: String(value) };
+      }),
+    );
+  }
+
+  readonly totalVolunteers = computed(() => this.posts().reduce((n, p) => n + p.volunteersNeeded, 0));
+
+  /**
+   * Cale le tracé sur les rues piétonnes (un clic, calcul côté serveur). Le tracé actuel sert de points
+   * de passage ; l'ancien tracé est gardé pour « Revenir au tracé à la main ». Rien n'est enregistré.
+   * En cas de panne, le tracé à la main reste tel quel.
+   */
+  snapToStreets(): void {
+    const pts = this.points();
+    if (pts.length < 2 || this.snapping()) return;
+    this.snapping.set(true);
+    this.message.set(null);
+    this.failed.set(false);
+    this.api.snap(pts).subscribe({
+      next: (r) => {
+        this.beforeSnap.set(pts);
+        this.points.set(r.coordinates);
+        this.snapping.set(false);
+        this.message.set('Tracé calé sur les rues. Chemin piéton le plus court, pas forcément le plus sûr : vérifiez-le à pied. Enregistrez pour le garder.');
+        this.redraw(true);
+      },
+      error: () => {
+        this.snapping.set(false);
+        this.fail('Calcul sur les rues indisponible (ou trop de points : 25 au plus). Le tracé à la main est conservé.');
+      },
+    });
+  }
+
+  revertSnap(): void {
+    const before = this.beforeSnap();
+    if (!before) return;
+    this.points.set(before);
+    this.beforeSnap.set(null);
+    this.redraw(true);
   }
 
   toggleVigilanceMode(): void {
@@ -254,6 +336,7 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
       coordinates: pts.length >= 2 ? pts : null,
       steps: this.steps().filter((s) => s.trim()),
       vigilances: this.vigilances().filter((v) => v.label.trim()),
+      posts: this.posts().filter((v) => v.label.trim()),
       walkSpeedKmh: this.speed(),
       marginMinutes: this.margin(),
       notes: this.notes().trim() || null,

@@ -37,7 +37,13 @@ import {
 import { SHARED_IMPORTS } from '../shared/shared-imports';
 
 type Tab = 'missions' | 'teams' | 'locations' | 'who' | 'alerts';
+<<<<<<< HEAD
 type View = 'overview' | 'timeline' | 'details';
+=======
+import { JourJSkeletonComponent } from './jour-j-skeleton.component';
+
+type View = 'overview' | 'details';
+>>>>>>> feat/jour-j-vue-ensemble
 
 const DEFAULT_REFRESH_MS = 60_000;
 
@@ -84,6 +90,7 @@ export function defaultJourJDate(today: string, config: EventDateConfig): string
     NgClass,
     NgTemplateOutlet,
     EventDateSelectorComponent,
+    JourJSkeletonComponent,
   ],
   templateUrl: './jour-j.html',
   styleUrl: './jour-j.scss',

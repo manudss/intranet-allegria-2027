@@ -87,6 +87,7 @@
         }
       </select>
     </label>
+    <div class="filter-meta">
     @if (hasActiveFilters()) {
     <button type="button" class="link-btn" data-testid="filter-reset" (click)="resetFilters()">
       Réinitialiser
@@ -95,6 +96,7 @@
     @if (lastUpdated(); as updated) {
     <span class="updated-at" data-testid="updated-at">Mis à jour à {{ updated | date: 'HH:mm:ss' }}</span>
     }
+    </div>
   </section>
 
   <nav class="view-switch" role="tablist" aria-label="Vue">
@@ -109,7 +111,7 @@
 
   <ng-template #nineCounters>
     @if (loadingGlobal() && !silentRefresh()) {
-    <app-loading-skeleton variant="cards" [count]="9" />
+    <app-jour-j-skeleton shape="counters" />
     } @else if (global(); as g) {
     <div class="summary-cards">
     <div class="summary-card">
@@ -171,7 +173,7 @@
   @if (view() === 'overview') {
   <section class="overview" data-testid="overview">
     @if (loadingGlobal() && !silentRefresh()) {
-    <app-loading-skeleton variant="cards" [count]="4" />
+    <app-jour-j-skeleton shape="overview" />
     } @else if (global(); as g) {
     <div class="kpi-row">
       <div class="kpi" [ngClass]="{ 'card-positive': g.shiftsByStatus.IN_PROGRESS > 0 }">
@@ -211,7 +213,7 @@
             </button>
           </header>
           @if (loadingTodo() && !silentRefresh()) {
-          <app-loading-skeleton variant="table" [count]="3" />
+          <app-jour-j-skeleton shape="urgent" />
           } @else if (urgentItems().length === 0) {
           <p class="empty-state">✅ Aucun élément à traiter pour cette date.</p>
           } @else {
@@ -273,7 +275,7 @@
             <button type="button" class="link-btn" (click)="setView('details'); setTab('teams')">Voir tout</button>
           </header>
           @if (loadingTeams() && !silentRefresh()) {
-          <app-loading-skeleton variant="table" [count]="3" />
+          <app-jour-j-skeleton shape="teams" />
           } @else if (teamsSummary().length === 0) {
           <p class="empty-state">Aucune équipe opérationnelle ce jour.</p>
           } @else {
@@ -305,7 +307,7 @@
             <button type="button" class="link-btn" (click)="setView('details'); setTab('locations')">Voir tout</button>
           </header>
           @if (loadingLocations() && !silentRefresh()) {
-          <app-loading-skeleton variant="table" [count]="3" />
+          <app-jour-j-skeleton shape="places" />
           } @else if (locations().length === 0) {
           <p class="empty-state">Aucun lieu avec des créneaux ce jour.</p>
           } @else {
@@ -341,7 +343,7 @@
   @if (view() === 'timeline') {
   <section class="timeline" data-testid="timeline">
     @if (loadingTimeline() && !silentRefresh()) {
-    <app-loading-skeleton variant="table" [count]="4" />
+    <app-jour-j-skeleton shape="timeline" />
     } @else if (timeline(); as tl) {
     @if (tl.places.length === 0) {
     <p class="muted" data-testid="timeline-empty">Aucun créneau pour cette date avec ces filtres.</p>
@@ -477,7 +479,7 @@
   @if (activeTab() === 'missions') {
   <section class="tab-panel" aria-labelledby="tab-missions">
     @if (loadingTodo() && !silentRefresh()) {
-    <app-loading-skeleton />
+    <app-jour-j-skeleton shape="missions" />
     } @else if (todoList(); as todo) {
     <!-- Missions obligatoires non terminées -->
     @if (todo.mandatoryIncomplete.length > 0) {
@@ -592,7 +594,7 @@
   @if (activeTab() === 'teams') {
   <section class="tab-panel" aria-labelledby="tab-teams">
     @if (loadingTeams() && !silentRefresh()) {
-    <app-loading-skeleton />
+    <app-jour-j-skeleton shape="teams" />
     } @else if (teamsSummary().length === 0) {
     <p class="empty-state">Aucune équipe opérationnelle ce jour.</p>
     } @else {
@@ -638,7 +640,7 @@
   @if (activeTab() === 'locations') {
   <section class="tab-panel" aria-labelledby="tab-locations">
     @if (loadingLocations() && !silentRefresh()) {
-    <app-loading-skeleton />
+    <app-jour-j-skeleton shape="places" />
     } @else if (locations().length === 0) {
     <p class="empty-state">Aucun lieu avec des créneaux ce jour.</p>
     } @else {
@@ -715,7 +717,7 @@
     </div>
 
     @if (loadingWho() && !silentRefresh()) {
-    <app-loading-skeleton />
+    <app-jour-j-skeleton shape="who" />
     } @else if (whoResult(); as result) { @if (result.items.length === 0) {
     <p class="empty-state">Aucun bénévole affecté pour ces critères.</p>
     } @else {
@@ -788,7 +790,7 @@
   @if (activeTab() === 'alerts') {
   <section class="tab-panel" aria-labelledby="tab-alerts">
     @if ((loadingGlobal() || loadingTeams() || loadingLocations()) && !silentRefresh()) {
-    <app-loading-skeleton />
+    <app-jour-j-skeleton shape="alerts" />
     } @else if (alerts().length === 0) {
     <p class="empty-state">✅ Aucune alerte active pour cette date.</p>
     } @else {

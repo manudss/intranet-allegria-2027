@@ -5,39 +5,23 @@
       <tui-icon icon="@tui.refresh-cw" />
       Actualiser
     </button>
-    <button
-      type="button"
-      tuiButton
-      size="s"
-      appearance="primary"
-      [disabled]="exporting()"
-      (click)="exportCurrentPlanning('xlsx')"
-    >
-      <tui-icon icon="@tui.file-spreadsheet" />
-      Export XLSX
-    </button>
-    <button
-      type="button"
-      tuiButton
-      size="s"
-      appearance="secondary"
-      [disabled]="exporting()"
-      (click)="exportCurrentPlanning('print')"
-    >
-      <tui-icon icon="@tui.printer" />
-      Export imprimable
-    </button>
-    <button
-      type="button"
-      tuiButton
-      size="s"
-      appearance="secondary"
-      [disabled]="exporting()"
-      (click)="exportCurrentPlanning('pdf')"
-    >
-      <tui-icon icon="@tui.file-text" />
-      Export PDF
-    </button>
+    <details class="export-menu">
+      <summary class="export-summary">
+        <tui-icon icon="@tui.download" />
+        Exports
+      </summary>
+      <div class="export-list" role="menu">
+        <button type="button" role="menuitem" [disabled]="exporting()" (click)="exportCurrentPlanning('xlsx')">
+          <tui-icon icon="@tui.file-spreadsheet" /> Export XLSX
+        </button>
+        <button type="button" role="menuitem" [disabled]="exporting()" (click)="exportCurrentPlanning('print')">
+          <tui-icon icon="@tui.printer" /> Export imprimable
+        </button>
+        <button type="button" role="menuitem" [disabled]="exporting()" (click)="exportCurrentPlanning('pdf')">
+          <tui-icon icon="@tui.file-text" /> Export PDF
+        </button>
+      </div>
+    </details>
     <label class="inline-label">
       <span>Rafraîchir auto</span>
       <select (change)="setRefreshInterval(+$any($event.target).value)">
@@ -60,14 +44,12 @@
   </p>
   }
 
-  <!-- ── Filtres ────────────────────────────────────────────────────────── -->
-  <div class="filters">
-    <div class="filter-item">
-      <span class="filter-label">Date</span>
+  <!-- ── Bloc de filtres commun à toutes les vues ───────────────────────── -->
+  <section class="filters filter-block" aria-label="Filtres">
+    <div class="filter-item filter-item--date">
       <app-event-date-selector
         class="filter-input"
-        label="Date"
-        hint="Choisissez une date de preparation, de rassemblement ou de rangement."
+        label="Jour"
         [config]="eventDateConfig"
         [required]="true"
         [value]="selectedDate()"
@@ -75,23 +57,60 @@
       />
     </div>
     <label class="filter-item">
+      <span class="filter-label">Type d'équipe</span>
+      <select class="filter-input" data-testid="filter-type" (change)="setTeamType($any($event.target).value)">
+        <option value="">Tous</option>
+        @for (type of teamTypes(); track type.id) {
+        <option [value]="type.id" [selected]="selectedTypeId() === type.id">{{ type.label }}</option>
+        }
+      </select>
+    </label>
+    <label class="filter-item">
       <span class="filter-label">Équipe</span>
-      <select class="filter-input" (change)="setTeam($any($event.target).value)">
+      <select class="filter-input" data-testid="filter-team" (change)="setTeam($any($event.target).value)">
         <option value="">Toutes</option>
-        @for (team of teams(); track team.id) {
+        @for (team of teamsForSelect(); track team.id) {
         <option [value]="team.id" [selected]="selectedTeamId() === team.id">
           {{ team.code }} · {{ team.name }}
         </option>
         }
       </select>
     </label>
-  </div>
+    <label class="filter-item">
+      <span class="filter-label">Lieu</span>
+      <select class="filter-input" data-testid="filter-place" (change)="setPlace($any($event.target).value)">
+        <option value="">Tous</option>
+        @for (place of places(); track place.id) {
+        <option [value]="place.id" [selected]="selectedPlaceId() === place.id">{{ place.name }}</option>
+        }
+      </select>
+    </label>
+    <div class="filter-meta">
+    @if (hasActiveFilters()) {
+    <button type="button" class="link-btn" data-testid="filter-reset" (click)="resetFilters()">
+      Réinitialiser
+    </button>
+    }
+    @if (lastUpdated(); as updated) {
+    <span class="updated-at" data-testid="updated-at">Mis à jour à {{ updated | date: 'HH:mm:ss' }}</span>
+    }
+    </div>
+  </section>
 
-  <!-- ── Cartes de synthèse ─────────────────────────────────────────────── -->
-  @if (loadingGlobal()) {
-  <app-loading-skeleton />
-  } @else if (global(); as g) {
-  <div class="summary-cards">
+  <nav class="view-switch" role="tablist" aria-label="Vue">
+    <button type="button" role="tab" class="view-btn" [class.active]="view() === 'overview'" [attr.aria-selected]="view() === 'overview'" (click)="setView('overview')">Vue d'ensemble</button>
+    <button type="button" role="tab" class="view-btn" [class.active]="view() === 'details'" [attr.aria-selected]="view() === 'details'" (click)="setView('details')">Détails complets</button>
+  </nav>
+
+  <ng-template #detailCounters>
+    <ng-container *ngTemplateOutlet="nineCounters" />
+  </ng-template>
+
+  <ng-template #nineCounters>
+    @if (loadingGlobal() && !silentRefresh()) {
+    <app-jour-j-skeleton shape="counters" />
+    } @else if (global(); as g) {
+    <div class="summary-cards">
     <div class="summary-card">
       <span class="card-value">{{ g.missionCount }}</span>
       <span class="card-label">Missions</span>
@@ -132,7 +151,10 @@
       <span class="card-label">Provisoires</span>
     </div>
   </div>
-  } @if (failedParts().size > 0) {
+    }
+  </ng-template>
+
+  @if (failedParts().size > 0) {
   <div class="load-error" role="alert">
     <span
       >Chargement impossible pour : {{ failedLabels() }}. Les données affichées peuvent être
@@ -142,6 +164,181 @@
   </div>
   }
 
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- Vue d'ensemble                                                        -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  @if (view() === 'overview') {
+  <section class="overview" data-testid="overview">
+    @if (loadingGlobal() && !silentRefresh()) {
+    <app-jour-j-skeleton shape="overview" />
+    } @else if (global(); as g) {
+    <div class="kpi-row">
+      <div class="kpi" [ngClass]="{ 'card-positive': g.shiftsByStatus.IN_PROGRESS > 0 }">
+        <span class="kpi-label">En cours</span>
+        <span class="kpi-value">{{ g.shiftsByStatus.IN_PROGRESS }}</span>
+        <span class="kpi-sub">sur {{ g.missionCount }} missions</span>
+      </div>
+      <div class="kpi" [ngClass]="{ 'card-positive': g.shiftsByStatus.DONE > 0 }">
+        <span class="kpi-label">Terminés</span>
+        <span class="kpi-value">{{ g.shiftsByStatus.DONE }} <small>/ {{ g.shiftCount }}</small></span>
+        <span class="kpi-bar"><i [style.width.%]="teamFillPercent(g.shiftsByStatus.DONE, g.shiftCount)"></i></span>
+      </div>
+      <div class="kpi" [ngClass]="{ 'card-warning': g.shiftsWithoutConfirmedAssignment > 0 }">
+        <span class="kpi-label">Sans effectif confirmé</span>
+        <span class="kpi-value">{{ g.shiftsWithoutConfirmedAssignment }}</span>
+        <span class="kpi-sub">dont {{ g.understaffedShifts }} sous-doté(s)</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Bénévoles affectés</span>
+        <span class="kpi-value">{{ g.assignedVolunteers }}</span>
+        <span class="kpi-sub">dont {{ g.provisionalVolunteers }} provisoire(s)</span>
+      </div>
+    </div>
+    <details class="nine-counters">
+      <summary>Tous les compteurs</summary>
+      <ng-container *ngTemplateOutlet="nineCounters" />
+    </details>
+    }
+
+    <div class="overview-grid">
+      <div class="overview-col">
+        <article class="overview-card" data-testid="urgent">
+          <header class="overview-card-head">
+            <h2 class="section-title">À traiter maintenant</h2>
+            <button type="button" class="link-btn" (click)="setView('details'); setTab('alerts')">
+              Alertes ({{ alertCount() }}), tout voir
+            </button>
+          </header>
+          @if (loadingTodo() && !silentRefresh()) {
+          <app-jour-j-skeleton shape="urgent" />
+          } @else if (urgentItems().length === 0) {
+          <p class="empty-state">✅ Aucun élément à traiter pour cette date.</p>
+          } @else {
+          <ul class="item-list">
+            @for (item of urgentItems(); track item.shift.shiftId) {
+            <li class="item-row" [ngClass]="'item-row--' + item.kind">
+              <div class="item-main">
+                <strong>{{ item.shift.missionTitle }}</strong>
+                <span class="meta">
+                  {{ item.shift.startAt | date: 'HH:mm' }}–{{ item.shift.endAt | date: 'HH:mm' }}
+                </span>
+                @if (item.shift.location) { <span class="meta">· {{ item.shift.location }}</span> }
+                <span class="meta">
+                  <span [class]="confirmedCountClass(item.shift.confirmedCount, item.shift.capacity)">
+                    ✓ {{ item.shift.confirmedCount }}
+                  </span>
+                  / {{ item.shift.capacity ?? '?' }}
+                </span>
+              </div>
+              <span class="urgent-tag" [ngClass]="'urgent-tag--' + item.kind">{{ item.tag }}</span>
+              @if (canWrite()) {
+              <button
+                type="button"
+                tuiButton
+                size="xs"
+                [appearance]="item.kind === 'danger' ? 'primary' : 'secondary'"
+                (click)="changeShiftStatus(item.shift.missionId, item.shift.shiftId, shiftStatus.IN_PROGRESS)"
+              >
+                Démarrer
+              </button>
+              }
+            </li>
+            }
+          </ul>
+          }
+        </article>
+
+        @if (todoList(); as todo) { @if (todo.optionalIncomplete.length > 0) {
+        <details class="optional-section overview-card">
+          <summary class="section-title">
+            Missions facultatives ({{ todo.optionalIncomplete.length }})
+          </summary>
+          <ul class="item-list">
+            @for (m of todo.optionalIncomplete; track m.missionId) {
+            <li class="item-row item-row--optional">
+              <strong>{{ m.title }}</strong>
+              @if (m.teamName) { <span class="meta">· {{ m.teamName }}</span> }
+            </li>
+            }
+          </ul>
+        </details>
+        } }
+      </div>
+
+      <div class="overview-col">
+        <article class="overview-card" data-testid="overview-teams">
+          <header class="overview-card-head">
+            <h2 class="section-title">Équipes</h2>
+            <button type="button" class="link-btn" (click)="setView('details'); setTab('teams')">Voir tout</button>
+          </header>
+          @if (loadingTeams() && !silentRefresh()) {
+          <app-jour-j-skeleton shape="teams" />
+          } @else if (teamsSummary().length === 0) {
+          <p class="empty-state">Aucune équipe opérationnelle ce jour.</p>
+          } @else {
+          @for (team of teamsSummary(); track team.teamId) {
+          <div class="fill-row">
+            <span class="fill-name">{{ team.teamName }}</span>
+            <span class="fill-bar" [ngClass]="teamFillClass(team.confirmedVolunteers, team.totalCapacity)">
+              <i [style.width.%]="teamFillPercent(team.confirmedVolunteers, team.totalCapacity)"></i>
+            </span>
+            <span class="fill-count">
+              {{ team.confirmedVolunteers }} conf.
+              @if (team.provisionalVolunteers > 0) { · {{ team.provisionalVolunteers }} prov. }
+            </span>
+          </div>
+          <div class="shift-status-row">
+            @for (entry of teamShiftStatuses; track entry.key) {
+            <span class="mini-badge" [ngClass]="shiftStatusClass(entry.key)">
+              {{ team.shiftsByStatus[entry.key] }} {{ entry.label }}
+            </span>
+            }
+          </div>
+          }
+          }
+        </article>
+
+        <article class="overview-card" data-testid="overview-locations">
+          <header class="overview-card-head">
+            <h2 class="section-title">Lieux</h2>
+            <button type="button" class="link-btn" (click)="setView('details'); setTab('locations')">Voir tout</button>
+          </header>
+          @if (loadingLocations() && !silentRefresh()) {
+          <app-jour-j-skeleton shape="places" />
+          } @else if (locations().length === 0) {
+          <p class="empty-state">Aucun lieu avec des créneaux ce jour.</p>
+          } @else {
+          <ul class="item-list">
+            @for (loc of locations(); track loc.location) {
+            <li class="item-row" [class.item-row--danger]="loc.alerts.length > 0">
+              <div class="item-main">
+                <strong>{{ loc.location }}</strong>
+                <span class="meta">
+                  {{ loc.shiftsInProgress }} en cours · {{ loc.shiftsUpcoming }} à venir ·
+                  {{ loc.assignedVolunteers }} affectés
+                </span>
+              </div>
+              @for (a of loc.alerts; track $index) { <span class="inline-alert">{{ a }}</span> }
+              @if (loc.placeId) {
+              <button type="button" class="link-btn" [attr.aria-expanded]="openPlaces().has(loc.placeId)" (click)="togglePlace(loc.placeId)">
+                {{ openPlaces().has(loc.placeId) ? 'Masquer le lieu' : 'Voir le lieu' }}
+              </button>
+              }
+            </li>
+            @if (loc.placeId && openPlaces().has(loc.placeId)) {
+            <li class="place-row"><app-place-card [placeId]="loc.placeId" /></li>
+            }
+            }
+          </ul>
+          }
+        </article>
+      </div>
+    </div>
+  </section>
+  }
+
+  @if (view() === 'details') {
+  <ng-container *ngTemplateOutlet="detailCounters" />
   <!-- ── Navigation onglets ─────────────────────────────────────────────── -->
   <nav class="tab-bar" role="tablist" aria-label="Onglets du tableau de bord">
     <button
@@ -203,8 +400,8 @@
   <!-- ══════════════════════════════════════════════════════════════════════ -->
   @if (activeTab() === 'missions') {
   <section class="tab-panel" aria-labelledby="tab-missions">
-    @if (loadingTodo()) {
-    <app-loading-skeleton />
+    @if (loadingTodo() && !silentRefresh()) {
+    <app-jour-j-skeleton shape="missions" />
     } @else if (todoList(); as todo) {
     <!-- Missions obligatoires non terminées -->
     @if (todo.mandatoryIncomplete.length > 0) {
@@ -318,8 +515,8 @@
   <!-- ══════════════════════════════════════════════════════════════════════ -->
   @if (activeTab() === 'teams') {
   <section class="tab-panel" aria-labelledby="tab-teams">
-    @if (loadingTeams()) {
-    <app-loading-skeleton />
+    @if (loadingTeams() && !silentRefresh()) {
+    <app-jour-j-skeleton shape="teams" />
     } @else if (teamsSummary().length === 0) {
     <p class="empty-state">Aucune équipe opérationnelle ce jour.</p>
     } @else {
@@ -364,8 +561,8 @@
   <!-- ══════════════════════════════════════════════════════════════════════ -->
   @if (activeTab() === 'locations') {
   <section class="tab-panel" aria-labelledby="tab-locations">
-    @if (loadingLocations()) {
-    <app-loading-skeleton />
+    @if (loadingLocations() && !silentRefresh()) {
+    <app-jour-j-skeleton shape="places" />
     } @else if (locations().length === 0) {
     <p class="empty-state">Aucun lieu avec des créneaux ce jour.</p>
     } @else {
@@ -441,8 +638,8 @@
       </label>
     </div>
 
-    @if (loadingWho()) {
-    <app-loading-skeleton />
+    @if (loadingWho() && !silentRefresh()) {
+    <app-jour-j-skeleton shape="who" />
     } @else if (whoResult(); as result) { @if (result.items.length === 0) {
     <p class="empty-state">Aucun bénévole affecté pour ces critères.</p>
     } @else {
@@ -514,8 +711,8 @@
   <!-- ══════════════════════════════════════════════════════════════════════ -->
   @if (activeTab() === 'alerts') {
   <section class="tab-panel" aria-labelledby="tab-alerts">
-    @if (loadingGlobal() || loadingTeams() || loadingLocations()) {
-    <app-loading-skeleton />
+    @if ((loadingGlobal() || loadingTeams() || loadingLocations()) && !silentRefresh()) {
+    <app-jour-j-skeleton shape="alerts" />
     } @else if (alerts().length === 0) {
     <p class="empty-state">✅ Aucune alerte active pour cette date.</p>
     } @else {
@@ -529,5 +726,6 @@
     </ul>
     }
   </section>
+  }
   }
 </app-page-layout>

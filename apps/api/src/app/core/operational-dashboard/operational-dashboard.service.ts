@@ -116,6 +116,7 @@ export class OperationalDashboardService {
       .addSelect("SUM(CASE WHEN s.status = 'NOT_DONE' THEN 1 ELSE 0 END)::int", 'shiftsNotDone')
       .where('DATE(s.startAt) <= :day AND DATE(s.endAt) >= :day', { day });
     this.applyScopeFilter(countersQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(countersQb, query, 'm', 'vt', true);
     const counters = await countersQb.getRawOne<{
       missionCount: number;
       shiftCount: number;
@@ -138,6 +139,7 @@ export class OperationalDashboardService {
         `NOT EXISTS (SELECT 1 FROM volunteer_shift_assignments vsa WHERE vsa.shift_id = s.id AND vsa.status = 'CONFIRMED')`,
       );
     this.applyScopeFilter(withoutConfirmedQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(withoutConfirmedQb, query, 'm', 'vt', true);
     const shiftsWithoutConfirmed = await withoutConfirmedQb.getCount();
 
     // 3. Shifts sous-dotés (capacité renseignée, actifs, affectations < capacité)
@@ -152,6 +154,7 @@ export class OperationalDashboardService {
         `(SELECT COUNT(*) FROM volunteer_shift_assignments vsa WHERE vsa.shift_id = s.id AND vsa.status != 'CANCELLED') < s.capacity`,
       );
     this.applyScopeFilter(understaffedQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(understaffedQb, query, 'm', 'vt', true);
     const understaffedShifts = await understaffedQb.getCount();
 
     // 4. Bénévoles affectés (distincts, hors annulés)
@@ -164,6 +167,7 @@ export class OperationalDashboardService {
       .where('DATE(s.startAt) <= :day AND DATE(s.endAt) >= :day', { day })
       .andWhere("vsa.status != 'CANCELLED'");
     this.applyScopeFilter(assignedQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(assignedQb, query, 'm', 'vt', true);
     const assignedRaw = await assignedQb.getRawOne<{ cnt: number }>();
 
     // 5. Bénévoles en affectation PROVISIONAL (distincts)
@@ -176,6 +180,7 @@ export class OperationalDashboardService {
       .where('DATE(s.startAt) <= :day AND DATE(s.endAt) >= :day', { day })
       .andWhere("vsa.status = 'PROVISIONAL'");
     this.applyScopeFilter(provisionalQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(provisionalQb, query, 'm', 'vt', true);
     const provisionalRaw = await provisionalQb.getRawOne<{ cnt: number }>();
 
     return {
@@ -230,6 +235,7 @@ export class OperationalDashboardService {
       .addGroupBy('vt.code')
       .orderBy('vt.name', 'ASC');
     this.applyScopeFilter(qb, scope, 'm', 'vt');
+    this.applyDashboardFilters(qb, query, 'm', 'vt', true);
 
     if (query.volunteerTeamId) {
       qb.andWhere('vt.id = :teamFilterId', { teamFilterId: query.volunteerTeamId });
@@ -260,6 +266,7 @@ export class OperationalDashboardService {
           .where('DATE(s.startAt) <= :day AND DATE(s.endAt) >= :day', { day })
           .andWhere("vsa.status = 'CONFIRMED'")
           .andWhere('m.volunteer_team_id = :tid', { tid: row.teamId });
+        this.applyDashboardFilters(confQb, { placeId: query.placeId }, 'm', 'vt', true);
         const confRaw = await confQb.getRawOne<{ cnt: number }>();
 
         const provQb = this.assignmentsRepo
@@ -270,6 +277,7 @@ export class OperationalDashboardService {
           .where('DATE(s.startAt) <= :day AND DATE(s.endAt) >= :day', { day })
           .andWhere("vsa.status = 'PROVISIONAL'")
           .andWhere('m.volunteer_team_id = :tid', { tid: row.teamId });
+        this.applyDashboardFilters(provQb, { placeId: query.placeId }, 'm', 'vt', true);
         const provRaw = await provQb.getRawOne<{ cnt: number }>();
 
         const alerts: string[] = [];
@@ -340,6 +348,7 @@ export class OperationalDashboardService {
       .groupBy("COALESCE(s.location, m.location, 'Non spécifié')")
       .orderBy("COALESCE(s.location, m.location, 'Non spécifié')", 'ASC');
     this.applyScopeFilter(qb, scope, 'm', 'vt');
+    this.applyDashboardFilters(qb, query, 'm', 'vt', true);
 
     type LocRow = {
       location: string;
@@ -395,6 +404,7 @@ export class OperationalDashboardService {
         qb.andWhere('m.volunteer_team_id = :volTeamId', { volTeamId: query.volunteerTeamId });
       }
       this.applyScopeFilter(qb, scope, 'm', 'vt');
+      this.applyDashboardFilters(qb, query, 'm', 'vt', true);
     };
 
     // Compter le total de bénévoles distincts
@@ -553,6 +563,7 @@ export class OperationalDashboardService {
       )
       .orderBy('m.title', 'ASC');
     this.applyScopeFilter(mandatoryQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(mandatoryQb, query, 'm', 'vt', false);
 
     // Missions facultatives non terminées
     const optionalQb = this.missionsRepo
@@ -574,6 +585,7 @@ export class OperationalDashboardService {
       )
       .orderBy('m.title', 'ASC');
     this.applyScopeFilter(optionalQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(optionalQb, query, 'm', 'vt', false);
 
     // Shifts non commencés (statut TODO)
     const unstartedQb = this.shiftsRepo
@@ -583,6 +595,7 @@ export class OperationalDashboardService {
     shiftSelectBase(unstartedQb);
     unstartedQb.andWhere("s.status = 'TODO'").orderBy('s.startAt', 'ASC');
     this.applyScopeFilter(unstartedQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(unstartedQb, query, 'm', 'vt', true);
 
     // Shifts sans effectif confirmé (actifs, non terminaux)
     const withoutConfirmedQb = this.shiftsRepo
@@ -597,6 +610,7 @@ export class OperationalDashboardService {
       )
       .orderBy('s.startAt', 'ASC');
     this.applyScopeFilter(withoutConfirmedQb, scope, 'm', 'vt');
+    this.applyDashboardFilters(withoutConfirmedQb, query, 'm', 'vt', true);
 
     const [mandatoryMissions, optionalMissions, unstarted, withoutConfirmed] = await Promise.all([
       mandatoryQb.getRawMany<{
@@ -705,6 +719,43 @@ export class OperationalDashboardService {
       throw new BadRequestException('date doit respecter le format YYYY-MM-DD');
     }
     return value;
+  }
+
+
+  /**
+   * Filtres de la page Jour J : équipe, type d'équipe, lieu. Appliqués à toutes les requêtes
+   * pour que compteurs, listes, alertes et exports restent cohérents.
+   * Lieu : place_id du créneau, sinon celui de la mission. Sans alias de créneau (requête sur
+   * les missions), une mission correspond si elle ou un de ses créneaux est dans ce lieu.
+   */
+  private applyDashboardFilters(
+    qb: SelectQueryBuilder<any>,
+    query: { volunteerTeamId?: number; teamTypeId?: number; placeId?: number },
+    missionAlias: string,
+    teamAlias: string,
+    withShift: boolean,
+  ): void {
+    const teamId = Number(query.volunteerTeamId);
+    const typeId = Number(query.teamTypeId);
+    const placeId = Number(query.placeId);
+    if (Number.isInteger(teamId) && teamId > 0) {
+      qb.andWhere(`${missionAlias}.volunteer_team_id = :dashFTeamId`, { dashFTeamId: teamId });
+    }
+    if (Number.isInteger(typeId) && typeId > 0) {
+      qb.andWhere(`${teamAlias}.type_id = :dashFTypeId`, { dashFTypeId: typeId });
+    }
+    if (Number.isInteger(placeId) && placeId > 0) {
+      if (withShift) {
+        qb.andWhere(`COALESCE(s.place_id, ${missionAlias}.place_id) = :dashFPlaceId`, {
+          dashFPlaceId: placeId,
+        });
+      } else {
+        qb.andWhere(
+          `(${missionAlias}.place_id = :dashFPlaceId OR EXISTS (SELECT 1 FROM volunteer_shifts fs WHERE fs.mission_id = ${missionAlias}.id AND fs.place_id = :dashFPlaceId))`,
+          { dashFPlaceId: placeId },
+        );
+      }
+    }
   }
 
   /**
@@ -866,6 +917,7 @@ export class OperationalDashboardService {
       });
 
     this.applyScopeFilter(qb, scope, 'm', 'vt');
+    this.applyDashboardFilters(qb, query, 'm', 'vt', true);
     if (query.volunteerTeamId)
       qb.andWhere('m.volunteer_team_id = :volunteerTeamId', {
         volunteerTeamId: query.volunteerTeamId,

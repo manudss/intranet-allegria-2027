@@ -65,7 +65,7 @@
           <button tuiButton size="s" type="button" [appearance]="mode() === 'vigilance' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'vigilance'" (click)="toggleVigilanceMode()">Poser un point de vigilance</button>
         </div>
         <p class="muted hint">
-          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else if (mode() === 'post') { Cliquez sur la carte pour poser le poste de bénévoles. } @else if (mode() === 'remove') { Cliquez sur un point du tracé pour le supprimer. } @else { Cliquez sur la carte pour ajouter un point de passage, glissez un point pour le déplacer. }
+          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else if (mode() === 'post') { Cliquez sur la carte pour poser le poste de bénévoles. } @else if (mode() === 'remove') { Cliquez sur un point du tracé pour le supprimer. } @else if (snapped()) { Cliquez sur la carte : le point s'insère au bon endroit du tracé, glissez un point pour le déplacer. } @else { Cliquez sur la carte pour ajouter un point de passage, glissez un point pour le déplacer. }
           {{ points().length }} point{{ points().length > 1 ? 's' : '' }}@if (snapped()) { , ligne calée sur les rues (recalculée à chaque changement) }.
         </p>
         <div #mapHost class="map" role="application" aria-label="Carte : tracé du trajet"></div>

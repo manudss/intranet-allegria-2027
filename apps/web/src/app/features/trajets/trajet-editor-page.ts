@@ -7,7 +7,7 @@ import { PageLayoutComponent } from '../../shared/ui-components';
 import { OSM_ATTRIBUTION, OSM_TILE_URL, PIN_ICON, SAINT_ETIENNE } from '../../shared/map-position/map-config';
 import { TrajetsApiService } from './trajets.api';
 import { LonLat, TRAJET_STATUSES, TRAJET_STATUS_LABELS, TrajetItem, TrajetPlaceChoice, TrajetPost, TrajetStatus, TrajetVigilance } from './trajets.models';
-import { estimate, formatDistance } from './trajet-math';
+import { bestInsertIndex, estimate, formatDistance } from './trajet-math';
 
 const POINT_ICON = L.divIcon({
   className: '',
@@ -176,7 +176,14 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     } else if (this.mode() === 'remove') {
       return;
     } else {
-      this.points.update((p) => [...p, [r6(lon), r6(lat)]]);
+      const np: LonLat = [r6(lon), r6(lat)];
+      if (this.snapped()) {
+        // Tracé calé : le nouveau point s'insère sur le tronçon le plus proche (pas d'aller-retour en fin).
+        const idx = bestInsertIndex(this.points(), np);
+        this.points.update((p) => [...p.slice(0, idx), np, ...p.slice(idx)]);
+      } else {
+        this.points.update((p) => [...p, np]);
+      }
       this.afterWaypointChange();
     }
     this.redraw(false);

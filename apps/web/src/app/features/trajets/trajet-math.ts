@@ -24,6 +24,30 @@ export function estimate(points: LonLat[], speedKmh: number, marginMinutes: numb
   return { distanceM, walkMinutes, durationMinutes: walkMinutes + marginMinutes };
 }
 
+/**
+ * Indice où insérer un nouveau point pour rallonger le moins possible le tracé (détour minimal
+ * à vol d'oiseau) : sur le tronçon le plus proche, ou en bout s'il prolonge le tracé.
+ * Évite l'aller-retour créé quand un point du milieu est ajouté en fin de liste.
+ */
+export function bestInsertIndex(points: LonLat[], p: LonLat): number {
+  if (points.length < 2) return points.length;
+  let best = points.length;
+  let bestCost = haversineM(points[points.length - 1], p);
+  const prepend = haversineM(p, points[0]);
+  if (prepend < bestCost) {
+    bestCost = prepend;
+    best = 0;
+  }
+  for (let i = 0; i < points.length - 1; i++) {
+    const cost = haversineM(points[i], p) + haversineM(p, points[i + 1]) - haversineM(points[i], points[i + 1]);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = i + 1;
+    }
+  }
+  return best;
+}
+
 export function formatDistance(m: number | null): string {
   if (m == null) return 'pas de tracé';
   return m >= 1000 ? `${(m / 1000).toFixed(2).replace('.', ',')} km` : `${m} m`;

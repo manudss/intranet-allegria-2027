@@ -775,6 +775,29 @@ export interface DashboardTodoList {
   optionalIncomplete: DashboardTodoMission[];
 }
 
+export interface DashboardTimelineShift {
+  shiftId: number;
+  missionId: number;
+  missionTitle: string;
+  teamName: string | null;
+  startAt: string;
+  endAt: string;
+  status: string;
+  capacity: number | null;
+  activeCount: number;
+  confirmedCount: number;
+}
+
+export interface DashboardTimelinePlace {
+  location: string;
+  shifts: DashboardTimelineShift[];
+}
+
+export interface DashboardTimeline {
+  date: string;
+  places: DashboardTimelinePlace[];
+}
+
 // ── Répartition bénévoles → équipes de rassemblement (benevoles/repartition) ─
 
 export interface RepartitionTeamRow {

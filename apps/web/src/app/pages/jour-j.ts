@@ -1,5 +1,5 @@
 import { PlaceCardComponent } from '../shared/place-select/place-card.component';
-import { DatePipe, NgClass } from '@angular/common';
+import { DatePipe, NgClass, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { finalize } from 'rxjs';
 import { AuthService } from '../core/auth.service';
@@ -12,11 +12,16 @@ import {
   DashboardWhoDoesWhatResult,
   VolunteerShiftStatus,
   VolunteerTeam,
+  VolunteerTeamType,
 } from '../models/models';
+import { PlacesApiService } from '../features/places/places.api';
+import { PlaceListItem } from '../features/places/places.models';
 import {
+  DashboardFilters,
   OperationalDashboardApiService,
   VolunteerMissionsApiService,
   VolunteerTeamsApiService,
+  VolunteerTeamTypesApiService,
 } from '../services/api.services';
 import { buildEventDateOptions } from '../shared/event-date-selector/event-date.utils';
 import {
@@ -30,6 +35,11 @@ import {
 import { SHARED_IMPORTS } from '../shared/shared-imports';
 
 type Tab = 'missions' | 'teams' | 'locations' | 'who' | 'alerts';
+import { JourJSkeletonComponent } from './jour-j-skeleton.component';
+
+type View = 'overview' | 'details';
+
+const DEFAULT_REFRESH_MS = 60_000;
 
 const SHIFT_STATUS_LABELS: Record<VolunteerShiftStatus, string> = {
   [VolunteerShiftStatus.TODO]: 'À faire',
@@ -67,7 +77,15 @@ export function defaultJourJDate(today: string, config: EventDateConfig): string
 @Component({
   selector: 'app-jour-j',
   standalone: true,
-  imports: [...SHARED_IMPORTS, PlaceCardComponent, DatePipe, NgClass, EventDateSelectorComponent],
+  imports: [
+    ...SHARED_IMPORTS,
+    PlaceCardComponent,
+    DatePipe,
+    NgClass,
+    NgTemplateOutlet,
+    EventDateSelectorComponent,
+    JourJSkeletonComponent,
+  ],
   templateUrl: './jour-j.html',
   styleUrl: './jour-j.scss',
 })
@@ -75,6 +93,8 @@ export class JourJ implements OnInit, OnDestroy {
   private readonly dashApi = inject(OperationalDashboardApiService);
   private readonly missionsApi = inject(VolunteerMissionsApiService);
   private readonly teamsApi = inject(VolunteerTeamsApiService);
+  private readonly teamTypesApi = inject(VolunteerTeamTypesApiService);
+  private readonly placesApi = inject(PlacesApiService);
   private readonly auth = inject(AuthService);
   private readonly dateProvider = inject(EVENT_DATE_VALUE_PROVIDER);
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -91,7 +111,26 @@ export class JourJ implements OnInit, OnDestroy {
       : this.dateProvider.todayIsoDate(),
   );
   readonly selectedTeamId = signal<number | null>(null);
-  readonly refreshInterval = signal(0);
+  readonly selectedTypeId = signal<number | null>(null);
+  readonly selectedPlaceId = signal<number | null>(null);
+  readonly refreshInterval = signal(DEFAULT_REFRESH_MS);
+  /** Vue d'ensemble (par défaut) ou détails complets (les cinq onglets historiques). */
+  readonly view = signal<View>('overview');
+  /** Heure de la dernière mise à jour réussie des compteurs. */
+  readonly lastUpdated = signal<Date | null>(null);
+  readonly hasActiveFilters = computed(
+    () =>
+      this.selectedTeamId() !== null ||
+      this.selectedTypeId() !== null ||
+      this.selectedPlaceId() !== null,
+  );
+  private currentFilters(): DashboardFilters {
+    return {
+      volunteerTeamId: this.selectedTeamId(),
+      teamTypeId: this.selectedTypeId(),
+      placeId: this.selectedPlaceId(),
+    };
+  }
   readonly activeTab = signal<Tab>('missions');
   /** Lieux dont la carte est dépliée dans l'onglet Lieux (repliée par défaut : tableau de pilotage compact). */
   readonly openPlaces = signal<ReadonlySet<number>>(new Set());
@@ -109,6 +148,8 @@ export class JourJ implements OnInit, OnDestroy {
 
   // ─── Données ──────────────────────────────────────────────────────────────
   readonly teams = signal<VolunteerTeam[]>([]);
+  readonly teamTypes = signal<VolunteerTeamType[]>([]);
+  readonly places = signal<PlaceListItem[]>([]);
   readonly global = signal<DashboardGlobalSummary | null>(null);
   readonly teamsSummary = signal<DashboardTeamSummary[]>([]);
   readonly locations = signal<DashboardLocationRow[]>([]);
@@ -170,7 +211,10 @@ export class JourJ implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.teamsApi.list().subscribe((t) => this.teams.set(t));
+    this.teamTypesApi.list().subscribe({ next: (t) => this.teamTypes.set(t), error: () => undefined });
+    this.placesApi.list().subscribe({ next: (p) => this.places.set(p), error: () => undefined });
     this.refreshAll();
+    this.setRefreshInterval(this.refreshInterval());
   }
 
   ngOnDestroy(): void {
@@ -187,7 +231,66 @@ export class JourJ implements OnInit, OnDestroy {
 
   setTeam(value: string): void {
     this.selectedTeamId.set(value ? Number(value) : null);
+    this.whoPage.set(1);
     this.refreshAll();
+  }
+
+  setTeamType(value: string): void {
+    this.selectedTypeId.set(value ? Number(value) : null);
+    this.whoPage.set(1);
+    this.refreshAll();
+  }
+
+  setPlace(value: string): void {
+    this.selectedPlaceId.set(value ? Number(value) : null);
+    this.whoPage.set(1);
+    this.refreshAll();
+  }
+
+  resetFilters(): void {
+    this.selectedTeamId.set(null);
+    this.selectedTypeId.set(null);
+    this.selectedPlaceId.set(null);
+    this.whoPage.set(1);
+    this.refreshAll();
+  }
+
+  setView(view: View): void {
+    this.view.set(view);
+  }
+
+  /** Équipes filtrées par le type choisi, pour que le menu Équipe reste cohérent. */
+  readonly teamsForSelect = computed(() => {
+    const typeId = this.selectedTypeId();
+    return typeId === null ? this.teams() : this.teams().filter((t) => t.typeId === typeId);
+  });
+
+  /** « À traiter maintenant » : sans effectif confirmé d'abord, puis créneaux non commencés. */
+  readonly urgentItems = computed(() => {
+    const todo = this.todoList();
+    if (!todo) return [];
+    const noStaff = todo.withoutConfirmedStaff.map((s) => ({
+      kind: 'danger' as const,
+      tag: 'Sans effectif',
+      shift: s,
+    }));
+    const noStaffIds = new Set(todo.withoutConfirmedStaff.map((s) => s.shiftId));
+    const unstarted = todo.unstarted
+      .filter((s) => !noStaffIds.has(s.shiftId))
+      .map((s) => ({ kind: 'warning' as const, tag: 'À démarrer', shift: s }));
+    return [...noStaff, ...unstarted];
+  });
+
+  /** Remplissage des équipes : confirmés sur capacité, pour les barres de la vue d'ensemble. */
+  teamFillPercent(confirmed: number, capacity: number): number {
+    if (!capacity) return 0;
+    return Math.min(100, Math.round((confirmed / capacity) * 100));
+  }
+
+  teamFillClass(confirmed: number, capacity: number): string {
+    if (!capacity) return '';
+    if (confirmed >= capacity) return 'fill-ok';
+    return confirmed > 0 ? 'fill-warn' : 'fill-bad';
   }
 
   setTab(tab: Tab): void {
@@ -198,11 +301,15 @@ export class JourJ implements OnInit, OnDestroy {
     this.refreshInterval.set(value);
     this.clearTimer();
     if (value > 0) {
-      this.refreshTimer = setInterval(() => this.refreshAll(), value);
+      this.refreshTimer = setInterval(() => this.refreshAll(true), value);
     }
   }
 
-  refreshAll(): void {
+  /** Vrai pendant une actualisation automatique : on garde les données affichées, sans squelette. */
+  readonly silentRefresh = signal(false);
+
+  refreshAll(silent = false): void {
+    this.silentRefresh.set(silent);
     this.loadGlobal();
     this.loadTeams();
     this.loadLocations();
@@ -253,7 +360,7 @@ export class JourJ implements OnInit, OnDestroy {
       .exportOperationalData('global-planning', {
         format,
         date: this.selectedDate(),
-        volunteerTeamId: this.selectedTeamId(),
+        ...this.currentFilters(),
       })
       .pipe(finalize(() => this.exporting.set(false)))
       .subscribe({
@@ -314,11 +421,12 @@ export class JourJ implements OnInit, OnDestroy {
   private loadGlobal(): void {
     this.loadingGlobal.set(true);
     this.dashApi
-      .getGlobalSummary(this.selectedDate(), this.selectedTeamId())
+      .getGlobalSummary(this.selectedDate(), this.currentFilters())
       .pipe(finalize(() => this.loadingGlobal.set(false)))
       .subscribe({
         next: (d) => {
           this.global.set(d);
+          this.lastUpdated.set(new Date());
           this.markLoaded('global');
         },
         error: () => this.markFailed('global'),
@@ -348,7 +456,7 @@ export class JourJ implements OnInit, OnDestroy {
   private loadTeams(): void {
     this.loadingTeams.set(true);
     this.dashApi
-      .getTeamsSummary(this.selectedDate(), this.selectedTeamId())
+      .getTeamsSummary(this.selectedDate(), this.currentFilters())
       .pipe(finalize(() => this.loadingTeams.set(false)))
       .subscribe({
         next: (d) => {
@@ -362,7 +470,7 @@ export class JourJ implements OnInit, OnDestroy {
   private loadLocations(): void {
     this.loadingLocations.set(true);
     this.dashApi
-      .getLocationsSummary(this.selectedDate(), this.selectedTeamId())
+      .getLocationsSummary(this.selectedDate(), this.currentFilters())
       .pipe(finalize(() => this.loadingLocations.set(false)))
       .subscribe({
         next: (d) => {
@@ -378,7 +486,7 @@ export class JourJ implements OnInit, OnDestroy {
     this.dashApi
       .getWhoDoesWhat({
         date: this.selectedDate(),
-        volunteerTeamId: this.selectedTeamId(),
+        ...this.currentFilters(),
         q: this.whoSearch() || undefined,
         page: this.whoPage(),
         limit: 20,
@@ -396,7 +504,7 @@ export class JourJ implements OnInit, OnDestroy {
   private loadTodo(): void {
     this.loadingTodo.set(true);
     this.dashApi
-      .getTodoList(this.selectedDate(), this.selectedTeamId())
+      .getTodoList(this.selectedDate(), this.currentFilters())
       .pipe(finalize(() => this.loadingTodo.set(false)))
       .subscribe({
         next: (d) => {
@@ -409,7 +517,9 @@ export class JourJ implements OnInit, OnDestroy {
 
   private downloadBlob(blob: Blob, format: 'xlsx' | 'print' | 'pdf'): void {
     const teamPart = this.selectedTeamId() ? `__team-${this.selectedTeamId()}` : '';
-    const name = `planning-global__${this.selectedDate()}${teamPart}.${format === 'print' ? 'html' : format}`;
+    const typePart = this.selectedTypeId() ? `__type-${this.selectedTypeId()}` : '';
+    const placePart = this.selectedPlaceId() ? `__lieu-${this.selectedPlaceId()}` : '';
+    const name = `planning-global__${this.selectedDate()}${teamPart}${typePart}${placePart}.${format === 'print' ? 'html' : format}`;
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;

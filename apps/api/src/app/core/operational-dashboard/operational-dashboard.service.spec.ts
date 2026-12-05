@@ -328,6 +328,61 @@ describe('OperationalDashboardService', () => {
     });
   });
 
+  describe('filtres équipe, type d\'équipe et lieu', () => {
+    function spyRepo() {
+      const qbSpy = makeMockQb({ cnt: 0 });
+      const repo = {
+        createQueryBuilder: vi.fn(() => qbSpy),
+        find: vi.fn().mockResolvedValue([]),
+        findOne: vi.fn().mockResolvedValue(null),
+      };
+      return { qbSpy, repo };
+    }
+
+    it('applique équipe, type et lieu aux compteurs globaux', async () => {
+      const { qbSpy, repo } = spyRepo();
+      const svc = makeService({ shiftsRepo: repo as never, assignmentsRepo: repo as never });
+
+      await svc.getGlobalSummary(adminUser, {
+        date: '2027-07-24',
+        volunteerTeamId: 2,
+        teamTypeId: 3,
+        placeId: 4,
+      });
+
+      const clauses = qbSpy.andWhere.mock.calls.map((c) => String(c[0]));
+      expect(clauses.some((c) => c.includes('volunteer_team_id = :dashFTeamId'))).toBe(true);
+      expect(clauses.some((c) => c.includes('type_id = :dashFTypeId'))).toBe(true);
+      expect(clauses.some((c) => c.includes('COALESCE(s.place_id, m.place_id) = :dashFPlaceId'))).toBe(
+        true,
+      );
+    });
+
+    it("n'ajoute aucune condition de filtre quand aucun filtre n'est choisi", async () => {
+      const { qbSpy, repo } = spyRepo();
+      const svc = makeService({ shiftsRepo: repo as never, assignmentsRepo: repo as never });
+
+      await svc.getGlobalSummary(adminUser, { date: '2027-07-24' });
+
+      const clauses = qbSpy.andWhere.mock.calls.map((c) => String(c[0]));
+      expect(clauses.some((c) => c.includes('dashF'))).toBe(false);
+    });
+
+    it('ignore un identifiant de filtre invalide', async () => {
+      const { qbSpy, repo } = spyRepo();
+      const svc = makeService({ shiftsRepo: repo as never, assignmentsRepo: repo as never });
+
+      await svc.getGlobalSummary(adminUser, {
+        date: '2027-07-24',
+        teamTypeId: Number('abc'),
+        placeId: -1,
+      });
+
+      const clauses = qbSpy.andWhere.mock.calls.map((c) => String(c[0]));
+      expect(clauses.some((c) => c.includes('dashF'))).toBe(false);
+    });
+  });
+
   describe('exportOperationalData', () => {
     it('refuse les exports pour VIEWER sans permission dédiée', async () => {
       const svc = makeService();

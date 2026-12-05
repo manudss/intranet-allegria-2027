@@ -647,6 +647,13 @@ export class AuthApiService {
 
 // ─── Tableau de bord opérationnel Jour J ─────────────────────────────────────
 
+/** Filtres communs de la page Jour J (équipe, type d'équipe, lieu). */
+export interface DashboardFilters {
+  volunteerTeamId?: number | null;
+  teamTypeId?: number | null;
+  placeId?: number | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class OperationalDashboardApiService {
   private readonly http = inject(HttpClient);
@@ -662,36 +669,29 @@ export class OperationalDashboardApiService {
     return p;
   }
 
-  getGlobalSummary(
-    date?: string,
-    volunteerTeamId?: number | null,
-  ): Observable<DashboardGlobalSummary> {
+  getGlobalSummary(date?: string, filters?: DashboardFilters): Observable<DashboardGlobalSummary> {
     return this.http.get<DashboardGlobalSummary>(`${this.base}/global`, {
-      params: this.params({ date, volunteerTeamId }),
+      params: this.params({ date, ...filters }),
     });
   }
 
-  getTeamsSummary(
-    date?: string,
-    volunteerTeamId?: number | null,
-  ): Observable<DashboardTeamSummary[]> {
+  getTeamsSummary(date?: string, filters?: DashboardFilters): Observable<DashboardTeamSummary[]> {
     return this.http.get<DashboardTeamSummary[]>(`${this.base}/teams`, {
-      params: this.params({ date, volunteerTeamId }),
+      params: this.params({ date, ...filters }),
     });
   }
 
-  getLocationsSummary(
-    date?: string,
-    volunteerTeamId?: number | null,
-  ): Observable<DashboardLocationRow[]> {
+  getLocationsSummary(date?: string, filters?: DashboardFilters): Observable<DashboardLocationRow[]> {
     return this.http.get<DashboardLocationRow[]>(`${this.base}/locations`, {
-      params: this.params({ date, volunteerTeamId }),
+      params: this.params({ date, ...filters }),
     });
   }
 
   getWhoDoesWhat(options: {
     date?: string;
     volunteerTeamId?: number | null;
+    teamTypeId?: number | null;
+    placeId?: number | null;
     q?: string;
     page?: number;
     limit?: number;
@@ -701,9 +701,9 @@ export class OperationalDashboardApiService {
     });
   }
 
-  getTodoList(date?: string, volunteerTeamId?: number | null): Observable<DashboardTodoList> {
+  getTodoList(date?: string, filters?: DashboardFilters): Observable<DashboardTodoList> {
     return this.http.get<DashboardTodoList>(`${this.base}/todo`, {
-      params: this.params({ date, volunteerTeamId }),
+      params: this.params({ date, ...filters }),
     });
   }
 
@@ -723,6 +723,8 @@ export class OperationalDashboardApiService {
       dateFrom?: string;
       dateTo?: string;
       volunteerTeamId?: number | null;
+      teamTypeId?: number | null;
+      placeId?: number | null;
       volunteerId?: number | null;
       location?: string | null;
       missionStatus?: string | null;

@@ -294,7 +294,8 @@ export class FicheEvenementPage {
       fromName: previous?.location ?? null,
       toName: next?.location ?? null,
       matches,
-      canCreate: fromId != null && toId != null && matches.length === 0,
+      // Pas de création quand les deux voisins sont au même lieu (un trajet y est sans objet).
+      canCreate: fromId != null && toId != null && fromId !== toId && matches.length === 0,
     };
   });
 

@@ -215,6 +215,9 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     });
     this.vigilanceMarkers = this.vigilances().map((v, i) => {
       const m = L.marker([v.latitude, v.longitude], { draggable: true, keyboard: true, icon: VIGILANCE_ICON, alt: v.label }).addTo(map);
+      m.on('click', () => {
+        if (this.mode() === 'remove') this.removeVigilance(i);
+      });
       m.on('dragend', () => {
         const p = m.getLatLng();
         this.vigilances.update((arr) => arr.map((x, j) => (j === i ? { ...x, latitude: r6(p.lat), longitude: r6(p.lng) } : x)));
@@ -223,6 +226,9 @@ export class TrajetEditorPageComponent implements OnInit, OnDestroy {
     });
     this.postMarkers = this.posts().map((v, i) => {
       const m = L.marker([v.latitude, v.longitude], { draggable: true, keyboard: true, icon: POST_ICON, alt: `Poste : ${v.label}` }).addTo(map);
+      m.on('click', () => {
+        if (this.mode() === 'remove') this.removePost(i);
+      });
       m.on('dragend', () => {
         const p = m.getLatLng();
         this.posts.update((arr) => arr.map((x, j) => (j === i ? { ...x, latitude: r6(p.lat), longitude: r6(p.lng) } : x)));

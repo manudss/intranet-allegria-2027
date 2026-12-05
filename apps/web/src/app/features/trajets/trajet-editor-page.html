@@ -57,7 +57,7 @@
         <div class="toolbar" role="group" aria-label="Outils du tracé">
           <button tuiButton size="s" type="button" appearance="outline" (click)="startFromPlaces()" [disabled]="fromPlaceId() === null || toPlaceId() === null">Partir du départ et de l'arrivée</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="undo()" [disabled]="!points().length">Annuler le dernier point</button>
-          <button tuiButton size="s" type="button" [appearance]="mode() === 'remove' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'remove'" (click)="toggleRemoveMode()" [disabled]="!points().length">Supprimer un point</button>
+          <button tuiButton size="s" type="button" [appearance]="mode() === 'remove' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'remove'" (click)="toggleRemoveMode()">Supprimer un point</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="clear()" [disabled]="!points().length">Effacer le tracé</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="snapToStreets()" [disabled]="points().length < 2 || snapping()">{{ snapping() ? 'Calcul…' : 'Caler sur les rues' }}</button>
           @if (snapped()) { <button tuiButton size="s" type="button" appearance="outline" (click)="revertSnap()">Revenir au tracé à la main</button> }
@@ -65,7 +65,7 @@
           <button tuiButton size="s" type="button" [appearance]="mode() === 'vigilance' ? 'primary' : 'outline'" [attr.aria-pressed]="mode() === 'vigilance'" (click)="toggleVigilanceMode()">Poser un point de vigilance</button>
         </div>
         <p class="muted hint">
-          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else if (mode() === 'post') { Cliquez sur la carte pour poser le poste de bénévoles. } @else if (mode() === 'remove') { Cliquez sur un point du tracé pour le supprimer. } @else if (snapped()) { Cliquez sur la carte : le point s'insère au bon endroit du tracé, glissez un point pour le déplacer. } @else { Cliquez sur la carte pour ajouter un point de passage, glissez un point pour le déplacer. }
+          @if (mode() === 'vigilance') { Cliquez sur la carte pour poser le point de vigilance. } @else if (mode() === 'post') { Cliquez sur la carte pour poser le poste de bénévoles. } @else if (mode() === 'remove') { Cliquez sur un point du tracé, un point de vigilance ou un poste pour le supprimer. } @else if (snapped()) { Cliquez sur la carte : le point s'insère au bon endroit du tracé, glissez un point pour le déplacer. } @else { Cliquez sur la carte pour ajouter un point de passage, glissez un point pour le déplacer. }
           {{ points().length }} point{{ points().length > 1 ? 's' : '' }}@if (snapped()) { , ligne calée sur les rues (recalculée à chaque changement) }.
         </p>
         <div #mapHost class="map" role="application" aria-label="Carte : tracé du trajet"></div>

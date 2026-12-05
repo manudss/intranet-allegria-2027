@@ -681,7 +681,7 @@ $radius-sm: 0.375rem;
   &.active {
     background: var(--tui-background-accent-1);
     border-color: var(--tui-background-accent-1);
-    color: var(--tui-text-action-hover, #fff);
+    color: #fff;
   }
 }
 
@@ -1030,5 +1030,24 @@ $radius-sm: 0.375rem;
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
+  }
+}
+
+// Le sélecteur de date partagé prend le même gabarit que les autres filtres du bloc.
+.filter-item--date ::ng-deep {
+  .event-date-selector {
+    gap: 0.125rem;
+  }
+
+  .field-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--tui-text-secondary);
+  }
+
+  .field-control {
+    min-block-size: 2.25rem;
   }
 }

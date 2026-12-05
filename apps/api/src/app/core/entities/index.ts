@@ -88,6 +88,8 @@ export { PlaceKind, PLACE_KIND_LABELS } from './place-kind.enum';
 export { Place } from './place.entity';
 export { PlaceRoom } from './place-room.entity';
 export { PlaceVolunteerTeam } from './place-volunteer-team.entity';
+export { Trajet, TrajetStatus, TRAJET_STATUS_LABELS } from './trajet.entity';
+export type { TrajetGeometry, TrajetVigilance } from './trajet.entity';
 export { GatheringCarTarget } from './gathering-car-target.enum';
 export { GatheringCarPersonKind } from './gathering-car-person-kind.enum';
 export { GatheringCar } from './gathering-car.entity';

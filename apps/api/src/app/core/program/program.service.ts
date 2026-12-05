@@ -91,6 +91,7 @@ function toView(sequence: ProgramSequence): ProgramSequenceView {
   return {
     ...toData(sequence),
     placeId: sequence.placeId ?? null,
+    trajetId: sequence.trajetId ?? null,
     roomId: sequence.roomId ?? null,
     visibility: sequence.visibility ?? ProgramSequenceVisibility.INTERNAL,
     volunteerTeamName: sequence.volunteerTeam?.name ?? null,

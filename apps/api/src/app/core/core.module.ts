@@ -25,6 +25,7 @@ import { VolunteerHostingModule } from './volunteer-hosting/volunteer-hosting.mo
 import { JeunesRepartitionModule } from './jeunes-repartition/jeunes-repartition.module';
 import { GatheringGroupsModule } from './gathering-groups/gathering-groups.module';
 import { PlacesModule } from './places/places.module';
+import { TrajetsModule } from './trajets/trajets.module';
 import { AccessControlModule } from './access-control/access-control.module';
 import { DocumentLibraryModule } from './document-library/document-library.module';
 import { DelegationsModule } from './delegations/delegations.module';
@@ -58,6 +59,7 @@ import { GatheringTransportsModule } from './gathering-transports/gathering-tran
     JeunesRepartitionModule,
     GatheringGroupsModule,
     PlacesModule,
+    TrajetsModule,
     AccessControlModule,
     DocumentLibraryModule,
     DelegationsModule,

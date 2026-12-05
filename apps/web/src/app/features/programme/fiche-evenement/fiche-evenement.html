@@ -108,6 +108,72 @@
               name="fiche-titre"
             />
           </label>
+          <div class="track-picker" role="group" aria-label="Type de créneau">
+            <span class="track-picker-label">Type</span>
+            <button
+              tuiButton
+              type="button"
+              size="xs"
+              [appearance]="draft.lieuKind === 'place' ? 'primary' : 'secondary'"
+              (click)="updateEditDraft({ lieuKind: 'place' })"
+            >
+              Sur place
+            </button>
+            <button
+              tuiButton
+              type="button"
+              size="xs"
+              [appearance]="draft.lieuKind === 'trajet' ? 'primary' : 'secondary'"
+              (click)="updateEditDraft({ lieuKind: 'trajet' })"
+            >
+              Déplacement
+            </button>
+          </div>
+          @if (draft.lieuKind === 'trajet') {
+          <label>
+            Trajet
+            <select
+              [ngModel]="draft.trajetId"
+              (ngModelChange)="updateEditDraft({ trajetId: $event })"
+              name="fiche-trajet"
+            >
+              <option [ngValue]="null">Choisir un trajet</option>
+              @for (trajet of trajets(); track trajet.id) {
+              <option [ngValue]="trajet.id">
+                {{ trajetLabel(trajet) }}{{ isSuggestedTrajet(trajet) ? ' — suggéré' : '' }}
+              </option>
+              }
+            </select>
+          </label>
+          @if (trajetSuggestion().matches.length) {
+          <small class="hint">« suggéré » : trajet entre les lieux des créneaux d'avant et d'après.</small>
+          }
+          @if (trajetSuggestion().canCreate) {
+          <button
+            tuiButton
+            appearance="secondary"
+            size="s"
+            type="button"
+            [disabled]="busy()"
+            (click)="createSuggestedTrajet()"
+          >
+            Créer le trajet « {{ trajetSuggestion().fromName }} → {{ trajetSuggestion().toName }} »
+          </button>
+          }
+          @if (selectedTrajet(); as selected) {
+          <p class="hint">
+            {{ trajetDurationLabel(selected) || 'Tracé à définir depuis la fiche du trajet.' }}
+            Le lieu structuré sera détaché ; le créneau reste dans sa ligne d'agenda.
+          </p>
+          @if (selected.durationMinutes != null && selected.durationMinutes > sequence.durationMinutes) {
+          <p class="inline-error" role="alert">
+            Le créneau ({{ sequence.durationMinutes }} min) est plus court que ce trajet
+            ({{ selected.durationMinutes }} min, marge incluse). Enregistrez puis calez la durée
+            depuis le bloc Horaire.
+          </p>
+          }
+          }
+          }
           <div class="track-picker" role="group" aria-label="Branche">
             <span class="track-picker-label">Branche</span>
             <button
@@ -187,6 +253,42 @@
             <dt>Lieu</dt>
             <dd>{{ sequence.location }}<app-place-card [placeId]="sequence.placeId ?? null" /></dd>
           </div>
+          @if (trajetInfo(); as trajet) {
+          <div>
+            <dt>Déplacement</dt>
+            <dd>
+              <a [routerLink]="['/trajets', trajet.id]">{{ trajet.name }}</a> :
+              {{ trajet.fromPlaceName ?? '?' }} → {{ trajet.toPlaceName ?? '?' }}
+              @if (trajetDistanceLabel(trajet)) {
+              · {{ trajetDistanceLabel(trajet) }}
+              }
+              @if (trajetDurationLabel(trajet)) {
+              <br />{{ trajetDurationLabel(trajet) }}
+              }
+              <br />Avancement : {{ trajetStatusLabel(trajet) }}
+              @if (trajet.durationMinutes == null) {
+              <p class="hint">Tracé à définir : ouvrez le trajet pour le tracer sur la carte.</p>
+              }
+              @if (trajetTooLong()) {
+              <p class="inline-error" role="alert">
+                Le créneau ({{ sequence.durationMinutes }} min) est plus court que le trajet
+                ({{ trajet.durationMinutes }} min, marge incluse).
+                @if (canEdit() && sequence.status !== ProgramSequenceStatus.FROZEN) {
+                <button
+                  tuiButton
+                  appearance="secondary"
+                  size="xs"
+                  type="button"
+                  (click)="applyTrajetDuration()"
+                >
+                  Caler la durée sur le trajet ({{ trajet.durationMinutes }} min)
+                </button>
+                }
+              </p>
+              }
+            </dd>
+          </div>
+          }
           <div>
             <dt>Horaire</dt>
             <dd>

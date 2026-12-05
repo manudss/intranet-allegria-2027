@@ -24,6 +24,7 @@ import {
   CateringNeedsController,
 } from './family-registration.controller';
 import { FamilyRegistrationService, digest } from './family-registration.service';
+import { HealthReviewService } from './health-review.service';
 import { RegistrationHealthService, seal } from './registration-health.service';
 import { RegistrationDocumentsService } from './registration-documents.service';
 import { RegistrationStaffService } from './registration-staff.service';
@@ -111,6 +112,11 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
             { get: (key: string) => configValues[key] } as never,
             service,
           ),
+        },
+        {
+          provide: HealthReviewService,
+          useFactory: (h: RegistrationHealthService) => new HealthReviewService(db as never, h, service),
+          inject: [RegistrationHealthService],
         },
         {
           provide: RegistrationDocumentsService,

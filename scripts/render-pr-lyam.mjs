@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Disposable free image preview of an internal PR on the SECOND Render account (the one Emmanuel
 // chose on 20 Nov 2026 for previews). Never uses the production Render key, never builds on Render.
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 export const OWNER = 'tea-dbppb5d9fdbs73f1fqf0';
 export const nameFor = (pr) => `al-pr${pr}-api`;
@@ -63,6 +63,12 @@ export async function deploy(e, fetcher = fetch) {
     // Dossiers sanitaires de demonstration ouverts sur la preview jetable (donnees FICTIVES uniquement),
     // comme sur la preview du 1er compte. Jamais pose en production. La cle de chiffrement reste aleatoire.
     { key: 'FAMILY_HEALTH_DEMO_OPEN', value: 'fictional-only' },
+    // Cle jetable DERIVEE (stable entre deploiements, jamais ecrite dans le depot) : le seed la recalcule avec la
+    // meme formule, donc les dossiers fictifs chiffres au seed restent lisibles par la preview.
+    {
+      key: 'FAMILY_HEALTH_ENCRYPTION_KEY',
+      value: createHmac('sha256', String(e.RENDER_LYAM_PREVIEW_API_KEY)).update('allegria-health-demo:pr' + e.PR_NUMBER).digest('base64'),
+    },
     // Phase de creation de l'interface (decision d'Emmanuel du 24 nov. 2026, message WhatsApp de 21h11) :
     // sur cette preview jetable, le mode demonstration (famille fictive, sante numerique de demonstration,
     // exemples visibles du personnel) est ouvert pour pouvoir tester, donnees FICTIVES uniquement. Cle de
@@ -97,7 +103,6 @@ export async function deploy(e, fetcher = fetch) {
       image: { ownerId: OWNER, imagePath: e.PREVIEW_IMAGE },
       envVars: [
         ...env,
-        { key: 'FAMILY_HEALTH_ENCRYPTION_KEY', value: randomBytes(32).toString('base64') },
         { key: 'JWT_SECRET', value: randomBytes(48).toString('hex') },
       ],
       serviceDetails: {
@@ -111,10 +116,6 @@ export async function deploy(e, fetcher = fetch) {
     service = response.service ?? response;
   } else {
     const current = await api('GET', `/services/${service.id}/env-vars`);
-    if (!current.some((x) => (x.envVar ?? x).key === 'FAMILY_HEALTH_ENCRYPTION_KEY'))
-      await api('PUT', `/services/${service.id}/env-vars/FAMILY_HEALTH_ENCRYPTION_KEY`, {
-        value: randomBytes(32).toString('base64'),
-      });
     for (const { key, value } of env)
       await api('PUT', `/services/${service.id}/env-vars/${key}`, { value });
     // Retire les variables d'attestation posees par un essai precedent (le mode demonstration les remplace).

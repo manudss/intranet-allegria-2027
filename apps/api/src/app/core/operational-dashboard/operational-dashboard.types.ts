@@ -16,6 +16,12 @@ export class DashboardQueryDto {
 
   @ApiPropertyOptional({ example: 2, description: 'Filtrer par équipe opérationnelle' })
   volunteerTeamId?: number;
+
+  @ApiPropertyOptional({ example: 1, description: "Filtrer par type d'équipe" })
+  teamTypeId?: number;
+
+  @ApiPropertyOptional({ example: 3, description: 'Filtrer par lieu (place_id du créneau, sinon de la mission)' })
+  placeId?: number;
 }
 
 export class DashboardWhoDoesWhatQueryDto {
@@ -24,6 +30,12 @@ export class DashboardWhoDoesWhatQueryDto {
 
   @ApiPropertyOptional({ example: 2 })
   volunteerTeamId?: number;
+
+  @ApiPropertyOptional({ example: 1, description: "Filtrer par type d'équipe" })
+  teamTypeId?: number;
+
+  @ApiPropertyOptional({ example: 3, description: 'Filtrer par lieu (place_id du créneau, sinon de la mission)' })
+  placeId?: number;
 
   @ApiPropertyOptional({ example: 'Dupont', description: 'Recherche par nom/prénom de bénévole' })
   q?: string;
@@ -62,6 +74,12 @@ export class OperationalExportQueryDto {
 
   @ApiPropertyOptional({ example: 2 })
   volunteerTeamId?: number;
+
+  @ApiPropertyOptional({ example: 1, description: "Filtrer par type d'équipe" })
+  teamTypeId?: number;
+
+  @ApiPropertyOptional({ example: 3, description: 'Filtrer par lieu (place_id du créneau, sinon de la mission)' })
+  placeId?: number;
 
   @ApiPropertyOptional({ example: 12 })
   volunteerId?: number;

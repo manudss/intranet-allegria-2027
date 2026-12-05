@@ -1,4 +1,4 @@
-<app-page-layout [title]="id() == null ? 'Nouveau trajet' : 'Trajet : ' + name()" description="Tracez le trajet à la main sur la carte. Les bénévoles pourront l'adapter, puis le valider après une reconnaissance à pied.">
+<app-page-layout [title]="id() === null ? 'Nouveau trajet' : 'Trajet : ' + name()" description="Tracez le trajet à la main sur la carte. Les bénévoles pourront l'adapter, puis le valider après une reconnaissance à pied.">
   <div class="editor">
     <a routerLink="/trajets" class="back">← Tous les trajets</a>
 
@@ -21,7 +21,7 @@
             @for (p of places(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
           </select>
         </label>
-        @if (fromPlaceId() != null && fromPlaceId() === toPlaceId()) {
+        @if (fromPlaceId() !== null && fromPlaceId() === toPlaceId()) {
           <p class="warn" role="alert">Le départ et l'arrivée doivent être deux lieux différents.</p>
         }
 
@@ -44,7 +44,7 @@
 
         <div class="summary" aria-live="polite">
           <strong>{{ distanceText() }}</strong>
-          @if (metrics().durationMinutes != null) {
+          @if (metrics().durationMinutes !== null) {
             <span>Marche {{ metrics().walkMinutes }} min, avec marge <strong>{{ metrics().durationMinutes }} min</strong></span>
           } @else {
             <span class="muted">Tracez au moins deux points pour calculer la durée.</span>
@@ -55,7 +55,7 @@
 
       <section class="map-col" aria-label="Carte du tracé">
         <div class="toolbar" role="group" aria-label="Outils du tracé">
-          <button tuiButton size="s" type="button" appearance="outline" (click)="startFromPlaces()" [disabled]="fromPlaceId() == null || toPlaceId() == null">Partir du départ et de l'arrivée</button>
+          <button tuiButton size="s" type="button" appearance="outline" (click)="startFromPlaces()" [disabled]="fromPlaceId() === null || toPlaceId() === null">Partir du départ et de l'arrivée</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="undo()" [disabled]="!points().length">Annuler le dernier point</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="clear()" [disabled]="!points().length">Effacer le tracé</button>
           <button tuiButton size="s" type="button" appearance="outline" (click)="snapToStreets()" [disabled]="points().length < 2 || snapping()">{{ snapping() ? 'Calcul…' : 'Caler sur les rues' }}</button>

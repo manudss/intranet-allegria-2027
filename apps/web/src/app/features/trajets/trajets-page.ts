@@ -33,7 +33,7 @@ import { formatDistance } from './trajet-math';
                 <span class="meta">
                   <span class="badge" [attr.data-status]="t.status">{{ statusLabel[t.status] }}</span>
                   <span>{{ distance(t.distanceM) }}</span>
-                  @if (t.durationMinutes != null) { <span>{{ t.durationMinutes }} min avec marge</span> }
+                  @if (t.durationMinutes !== null) { <span>{{ t.durationMinutes }} min avec marge</span> }
                   <span>{{ t.sequenceCount ?? 0 }} créneau{{ (t.sequenceCount ?? 0) > 1 ? 'x' : '' }} lié{{ (t.sequenceCount ?? 0) > 1 ? 's' : '' }}</span>
                 </span>
               </a>

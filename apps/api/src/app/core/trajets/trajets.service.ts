@@ -37,6 +37,7 @@ export class TrajetsService {
       geometry: t.geometry,
       steps: t.steps ?? [],
       vigilances: t.vigilances ?? [],
+      posts: t.posts ?? [],
       walkSpeedKmh: t.walkSpeedKmh,
       marginMinutes: t.marginMinutes,
       distanceM: t.distanceM,
@@ -101,6 +102,12 @@ export class TrajetsService {
         latitude: v.latitude, longitude: v.longitude, label: v.label.trim(), note: v.note?.trim() || null,
       }));
     }
+    if (dto.posts !== undefined) {
+      t.posts = dto.posts.map((v) => ({
+        latitude: v.latitude, longitude: v.longitude, label: v.label.trim(),
+        volunteersNeeded: v.volunteersNeeded, instruction: v.instruction?.trim() || null,
+      }));
+    }
     if (dto.walkSpeedKmh !== undefined) t.walkSpeedKmh = dto.walkSpeedKmh;
     if (dto.marginMinutes !== undefined) t.marginMinutes = dto.marginMinutes;
     if (dto.notes !== undefined) t.notes = dto.notes?.trim() || null;
@@ -114,7 +121,7 @@ export class TrajetsService {
   async create(dto: SaveTrajetDto) {
     await this.assertPlaces(dto.fromPlaceId, dto.toPlaceId);
     const t = this.trajets.create({
-      status: TrajetStatus.DRAFT, steps: [], vigilances: [], geometry: null, walkSpeedKmh: 3, marginMinutes: 10, notes: null,
+      status: TrajetStatus.DRAFT, steps: [], vigilances: [], posts: [], geometry: null, walkSpeedKmh: 3, marginMinutes: 10, notes: null,
     });
     this.apply(t, dto);
     const saved = await this.trajets.save(t);

@@ -2,9 +2,10 @@ import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, UseGuard
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
-import { AccessModule } from '../auth/access-module.decorator';
+import { AccessLevelRequired, AccessModule } from '../auth/access-module.decorator';
 import { TrajetsService } from './trajets.service';
-import { SaveTrajetDto } from './trajets.types';
+import { RoutingService } from './routing.service';
+import { RouteDto, SaveTrajetDto } from './trajets.types';
 
 /**
  * Trajets à pied entre deux lieux. Droits du module AGENDA : GET = Voir, PUT = Modifier,
@@ -17,7 +18,10 @@ import { SaveTrajetDto } from './trajets.types';
 @AccessModule('AGENDA')
 @Controller('trajets')
 export class TrajetsController {
-  constructor(private readonly service: TrajetsService) {}
+  constructor(
+    private readonly service: TrajetsService,
+    private readonly routing: RoutingService,
+  ) {}
 
   @ApiOperation({ summary: 'Liste des trajets, avec le nombre de créneaux liés' })
   @Get()
@@ -29,6 +33,13 @@ export class TrajetsController {
   @Get('places')
   places() {
     return this.service.placeChoices();
+  }
+
+  @ApiOperation({ summary: 'Caler des points de passage sur les rues piétonnes (OSRM, côté serveur, sur clic uniquement). Ne modifie aucun trajet.' })
+  @AccessLevelRequired('EDIT')
+  @Post('route')
+  route(@Body() dto: RouteDto) {
+    return this.routing.snap(dto.waypoints);
   }
 
   @ApiOperation({ summary: 'Un trajet : tracé, étapes, vigilances, créneaux liés' })

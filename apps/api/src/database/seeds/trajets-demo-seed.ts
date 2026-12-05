@@ -1,7 +1,7 @@
 import { DataSource } from 'typeorm';
 import { Place, Trajet, TrajetStatus } from '../../app/core/entities';
 import { computeMetrics } from '../../app/core/trajets/trajet-metrics';
-import type { TrajetGeometry, TrajetVigilance } from '../../app/core/entities';
+import type { TrajetGeometry, TrajetPost, TrajetVigilance } from '../../app/core/entities';
 
 type DemoTrajet = {
   name: string;
@@ -12,6 +12,7 @@ type DemoTrajet = {
   bend: [number, number];
   steps: string[];
   vigilances: { at: number; label: string; note: string }[];
+  posts?: { at: number; label: string; volunteersNeeded: number; instruction: string }[];
   walkSpeedKmh?: number;
   marginMinutes?: number;
 };
@@ -28,6 +29,7 @@ export const TRAJETS_DEMO_SEED: readonly DemoTrajet[] = [
     bend: [0.0003, 0.0004],
     steps: ['Sortir par la porte principale', 'Suivre le trottoir de droite', 'Entrer par le portail du restaurant'],
     vigilances: [{ at: 0.5, label: 'Traversée de rue (exemple)', note: 'Deux bénévoles bloquent le passage le temps que le groupe traverse.' }],
+    posts: [{ at: 0.5, label: 'Poste traversée (exemple)', volunteersNeeded: 2, instruction: 'Arrêter la circulation, gilet jaune, laisser passer tout le groupe.' }],
   },
   {
     name: 'Restaurant scolaire vers grande salle (exemple)',
@@ -52,6 +54,7 @@ export const TRAJETS_DEMO_SEED: readonly DemoTrajet[] = [
       { at: 0.35, label: 'Feu piéton (exemple)', note: 'Attendre le vert pour tout le groupe.' },
       { at: 0.7, label: 'Montée (exemple)', note: 'Prévoir un rythme plus lent.' },
     ],
+    posts: [{ at: 0.35, label: 'Poste feu piéton (exemple)', volunteersNeeded: 1, instruction: 'Compter les personnes qui ont traversé.' }],
     marginMinutes: 15,
   },
   {
@@ -129,20 +132,22 @@ export async function insertTrajetsDemo(dataSource: DataSource): Promise<{ creat
     const speed = seed.walkSpeedKmh ?? 3;
     const margin = seed.marginMinutes ?? 10;
     const m = computeMetrics(geometry, speed, margin);
-    const vigilances: TrajetVigilance[] = seed.vigilances.map((v) => {
-      const i = Math.min(coordinates.length - 2, Math.floor(v.at * (coordinates.length - 1)));
-      const t = v.at * (coordinates.length - 1) - i;
+    const onLine = (at: number): { longitude: number; latitude: number } => {
+      const i = Math.min(coordinates.length - 2, Math.floor(at * (coordinates.length - 1)));
+      const t = at * (coordinates.length - 1) - i;
       return {
         longitude: r6(lerp(coordinates[i][0], coordinates[i + 1][0], t)),
         latitude: r6(lerp(coordinates[i][1], coordinates[i + 1][1], t)),
-        label: v.label,
-        note: v.note,
       };
-    });
+    };
+    const vigilances: TrajetVigilance[] = seed.vigilances.map((v) => ({ ...onLine(v.at), label: v.label, note: v.note }));
+    const posts: TrajetPost[] = (seed.posts ?? []).map((v) => ({
+      ...onLine(v.at), label: v.label, volunteersNeeded: v.volunteersNeeded, instruction: v.instruction,
+    }));
     await repo.save(
       repo.create({
         name: seed.name, fromPlaceId: from.id, toPlaceId: to.id, status: seed.status, geometry,
-        steps: seed.steps, vigilances, walkSpeedKmh: speed, marginMinutes: margin,
+        steps: seed.steps, vigilances, posts, walkSpeedKmh: speed, marginMinutes: margin,
         distanceM: m.distanceM, walkMinutes: m.walkMinutes, durationMinutes: m.durationMinutes, notes: null,
       }),
     );

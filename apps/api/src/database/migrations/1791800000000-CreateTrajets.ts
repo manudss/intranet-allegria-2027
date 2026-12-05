@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
- * Trajets à pied entre deux lieux du référentiel : tracé GeoJSON, étapes, points de vigilance,
+ * Trajets à pied entre deux lieux du référentiel : tracé GeoJSON, étapes, points de vigilance, postes de bénévoles,
  * allure et marge, durée calculée. Un créneau du programme peut pointer vers un trajet
  * (colonne facultative, nulle partout au départ). Additive, rien d'existant n'est modifié.
  * Les droits réutilisent le module AGENDA : aucune règle de la matrice n'est ajoutée ni élargie.
@@ -20,6 +20,7 @@ export class CreateTrajets1791800000000 implements MigrationInterface {
       "geometry" jsonb,
       "steps" jsonb NOT NULL DEFAULT '[]',
       "vigilances" jsonb NOT NULL DEFAULT '[]',
+      "posts" jsonb NOT NULL DEFAULT '[]',
       "walk_speed_kmh" numeric(3,1) NOT NULL DEFAULT 3,
       "margin_minutes" integer NOT NULL DEFAULT 10,
       "distance_m" integer,

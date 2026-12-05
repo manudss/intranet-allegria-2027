@@ -28,6 +28,15 @@ export interface TrajetVigilance {
   note: string | null;
 }
 
+/** Poste de bénévoles posé sur le trajet (ex. bloquer une traversée). */
+export interface TrajetPost {
+  latitude: number;
+  longitude: number;
+  label: string;
+  volunteersNeeded: number;
+  instruction: string | null;
+}
+
 /**
  * Trajet : déplacement à pied d'un grand groupe entre deux lieux du référentiel.
  * Le tracé est enregistré tel quel (jamais recalculé tout seul). La durée est calculée côté serveur
@@ -68,6 +77,9 @@ export class Trajet {
 
   @Column({ type: 'jsonb', default: () => `'[]'` })
   vigilances!: TrajetVigilance[];
+
+  @Column({ type: 'jsonb', default: () => `'[]'` })
+  posts!: TrajetPost[];
 
   @Column({ name: 'walk_speed_kmh', type: 'numeric', precision: 3, scale: 1, default: 3, transformer: { to: (v: number) => v, from: (v: string | null) => (v == null ? 3 : Number(v)) } })
   walkSpeedKmh!: number;

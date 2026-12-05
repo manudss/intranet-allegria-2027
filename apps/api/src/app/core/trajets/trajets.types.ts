@@ -23,6 +23,20 @@ export class VigilanceDto {
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?: string | null;
 }
 
+export class PostDto {
+  @ApiProperty() @IsNumber() @Min(-90) @Max(90) latitude!: number;
+  @ApiProperty() @IsNumber() @Min(-180) @Max(180) longitude!: number;
+  @ApiProperty({ example: 'Poste traversée' }) @IsString() @MinLength(1) @MaxLength(120) label!: string;
+  @ApiProperty({ example: 2, description: 'Nombre de bénévoles attendus à ce poste.' }) @IsInt() @Min(1) @Max(50) volunteersNeeded!: number;
+  @ApiPropertyOptional({ nullable: true, description: 'Consigne : que fait le bénévole à ce poste.' }) @IsOptional() @IsString() @MaxLength(500) instruction?: string | null;
+}
+
+export class RouteDto {
+  @ApiProperty({ description: 'Points de passage [longitude, latitude], 2 à 25.', example: [[4.3872, 45.4397], [4.3901, 45.4372]] })
+  @IsArray() @ArrayMaxSize(25)
+  waypoints!: [number, number][];
+}
+
 export class SaveTrajetDto {
   @ApiProperty({ example: 'Salle des fêtes vers restaurant scolaire' })
   @IsString() @MinLength(2) @MaxLength(150)
@@ -48,6 +62,10 @@ export class SaveTrajetDto {
   @ApiPropertyOptional({ type: [VigilanceDto] })
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => VigilanceDto)
   vigilances?: VigilanceDto[];
+
+  @ApiPropertyOptional({ type: [PostDto], description: 'Postes de bénévoles posés sur le trajet.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => PostDto)
+  posts?: PostDto[];
 
   @ApiPropertyOptional({ example: 3, description: 'Allure du groupe en km/h (défaut 3).' })
   @IsOptional() @IsNumber({ maxDecimalPlaces: 1 }) @Min(0.5) @Max(10)

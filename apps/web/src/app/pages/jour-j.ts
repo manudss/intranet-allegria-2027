@@ -37,13 +37,9 @@ import {
 import { SHARED_IMPORTS } from '../shared/shared-imports';
 
 type Tab = 'missions' | 'teams' | 'locations' | 'who' | 'alerts';
-<<<<<<< HEAD
-type View = 'overview' | 'timeline' | 'details';
-=======
 import { JourJSkeletonComponent } from './jour-j-skeleton.component';
 
-type View = 'overview' | 'details';
->>>>>>> feat/jour-j-vue-ensemble
+type View = 'overview' | 'timeline' | 'details';
 
 const DEFAULT_REFRESH_MS = 60_000;
 

@@ -862,3 +862,122 @@ $radius-sm: 0.375rem;
 .place-row {
   list-style: none;
 }
+
+// ─── Chronologie ────────────────────────────────────────────────────────────
+
+.tl-scroll {
+  overflow-x: auto;
+}
+
+.tl {
+  min-inline-size: 42rem;
+}
+
+.tl-head {
+  position: relative;
+  block-size: 1.25rem;
+  margin-inline-start: 9rem;
+  font-size: 0.6875rem;
+  color: var(--tui-text-secondary);
+
+  i {
+    position: absolute;
+    font-style: normal;
+    transform: translateX(-50%);
+  }
+}
+
+.tl-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-block-start: 1px solid $border;
+}
+
+.tl-place {
+  flex: 0 0 8.5rem;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.tl-lane {
+  position: relative;
+  flex: 1;
+  block-size: 2.5rem;
+}
+
+.tl-blk {
+  position: absolute;
+  inset-block: 0.3rem;
+  overflow: hidden;
+  padding-inline: 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+
+  &--ok {
+    background: #d9f2e1;
+    color: #14532d;
+  }
+
+  &--warn {
+    background: #ffe9c7;
+    color: #7a4a00;
+  }
+
+  &--danger {
+    background: #fdd9d7;
+    color: #8a1c14;
+  }
+
+  &--progress {
+    background: #d7e6fb;
+    color: #123e7c;
+  }
+
+  &--done {
+    background: #e6e6e6;
+    color: #444;
+  }
+
+  &--selected {
+    border-color: var(--tui-background-accent-1);
+    box-shadow: 0 0 0 2px var(--tui-background-accent-1);
+  }
+}
+
+.tl-now {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 2px;
+  background: var(--tui-status-negative, #d33);
+  pointer-events: none;
+}
+
+.tl-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid $border;
+  border-radius: 0.5rem;
+
+  small {
+    display: block;
+    color: var(--tui-text-secondary);
+  }
+}
+
+.tl-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}

@@ -8,6 +8,8 @@ import {
   DashboardLocationRow,
   DashboardShiftsByStatus,
   DashboardTeamSummary,
+  DashboardTimeline,
+  DashboardTimelineShift,
   DashboardTodoList,
   DashboardWhoDoesWhatResult,
   VolunteerShiftStatus,
@@ -35,7 +37,7 @@ import {
 import { SHARED_IMPORTS } from '../shared/shared-imports';
 
 type Tab = 'missions' | 'teams' | 'locations' | 'who' | 'alerts';
-type View = 'overview' | 'details';
+type View = 'overview' | 'timeline' | 'details';
 
 const DEFAULT_REFRESH_MS = 60_000;
 
@@ -312,6 +314,7 @@ export class JourJ implements OnInit, OnDestroy {
     this.loadLocations();
     this.loadWho();
     this.loadTodo();
+    this.loadTimeline();
   }
 
   // ─── "Qui fait quoi" ──────────────────────────────────────────────────────
@@ -438,6 +441,7 @@ export class JourJ implements OnInit, OnDestroy {
     locations: 'lieux',
     who: 'qui fait quoi',
     todo: 'missions et créneaux',
+    timeline: 'chronologie',
   };
   failedLabels(): string {
     return [...this.failedParts()].map((p) => this.partLabels[p] ?? p).join(', ');
@@ -496,6 +500,96 @@ export class JourJ implements OnInit, OnDestroy {
         },
         error: () => this.markFailed('who'),
       });
+  }
+
+  // ─── Chronologie ──────────────────────────────────────────────────────────
+
+  readonly timeline = signal<DashboardTimeline | null>(null);
+  readonly loadingTimeline = signal(false);
+  readonly selectedTimelineShiftId = signal<number | null>(null);
+
+  private loadTimeline(): void {
+    this.loadingTimeline.set(true);
+    this.dashApi
+      .getTimeline(this.selectedDate(), this.currentFilters())
+      .pipe(finalize(() => this.loadingTimeline.set(false)))
+      .subscribe({
+        next: (d) => {
+          this.timeline.set(d);
+          this.markLoaded('timeline');
+        },
+        error: () => this.markFailed('timeline'),
+      });
+  }
+
+  private hourOf(iso: string): number {
+    const d = new Date(iso);
+    return d.getHours() + d.getMinutes() / 60;
+  }
+
+  /** Plage horaire affichée : de l'heure du premier créneau à celle du dernier, 8 h à 20 h par défaut. */
+  readonly timelineRange = computed(() => {
+    let start = 8;
+    let end = 20;
+    for (const place of this.timeline()?.places ?? []) {
+      for (const s of place.shifts) {
+        start = Math.min(start, Math.floor(this.hourOf(s.startAt)));
+        end = Math.max(end, Math.ceil(this.hourOf(s.endAt)) || 24);
+      }
+    }
+    return { start, end: Math.min(24, Math.max(end, start + 4)) };
+  });
+
+  readonly timelineHours = computed(() => {
+    const { start, end } = this.timelineRange();
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  });
+
+  timelinePercent(hour: number): number {
+    const { start, end } = this.timelineRange();
+    return Math.min(100, Math.max(0, ((hour - start) / (end - start)) * 100));
+  }
+
+  timelineBlockStyle(shift: DashboardTimelineShift): { left: string; width: string } {
+    const startH = this.hourOf(shift.startAt);
+    let endH = this.hourOf(shift.endAt);
+    if (endH <= startH) endH = 24;
+    const left = this.timelinePercent(startH);
+    const width = Math.max(2, this.timelinePercent(endH) - left);
+    return { left: `${left}%`, width: `${width}%` };
+  }
+
+  /** Couleur d'un créneau : sans effectif confirmé (rouge), partiel (orange), complet (vert), en cours (bleu). */
+  timelineBlockClass(shift: DashboardTimelineShift): string {
+    if (shift.status === 'IN_PROGRESS') return 'tl-blk--progress';
+    if (shift.status === 'DONE') return 'tl-blk--done';
+    if (shift.confirmedCount === 0) return 'tl-blk--danger';
+    if (shift.capacity !== null && shift.confirmedCount < shift.capacity) return 'tl-blk--warn';
+    return 'tl-blk--ok';
+  }
+
+  /** Position de l'heure courante, seulement si la date affichée est aujourd'hui et dans la plage. */
+  readonly timelineNowPercent = computed<number | null>(() => {
+    const now = new Date();
+    const today = this.dateProvider.todayIsoDate();
+    if (this.selectedDate() !== today) return null;
+    const h = now.getHours() + now.getMinutes() / 60;
+    const { start, end } = this.timelineRange();
+    return h < start || h > end ? null : this.timelinePercent(h);
+  });
+
+  readonly selectedTimelineShift = computed(() => {
+    const id = this.selectedTimelineShiftId();
+    if (id === null) return null;
+    for (const place of this.timeline()?.places ?? []) {
+      const shift = place.shifts.find((s) => s.shiftId === id);
+      if (shift) return { shift, location: place.location };
+    }
+    return null;
+  });
+
+  selectTimelineShift(shiftId: number): void {
+    this.selectedTimelineShiftId.update((cur) => (cur === shiftId ? null : shiftId));
   }
 
   private loadTodo(): void {

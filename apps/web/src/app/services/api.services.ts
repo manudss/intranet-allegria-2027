@@ -18,6 +18,7 @@ import {
   DashboardGlobalSummary,
   DashboardLocationRow,
   DashboardTeamSummary,
+  DashboardTimeline,
   DashboardTodoList,
   DashboardWhoDoesWhatResult,
   DeleteResponse,
@@ -698,6 +699,12 @@ export class OperationalDashboardApiService {
   }): Observable<DashboardWhoDoesWhatResult> {
     return this.http.get<DashboardWhoDoesWhatResult>(`${this.base}/who-does-what`, {
       params: this.params({ ...options }),
+    });
+  }
+
+  getTimeline(date?: string, filters?: DashboardFilters): Observable<DashboardTimeline> {
+    return this.http.get<DashboardTimeline>(`${this.base}/timeline`, {
+      params: this.params({ date, ...filters }),
     });
   }
 

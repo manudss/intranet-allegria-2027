@@ -59,6 +59,7 @@ function flushInitialLoad(
   ]);
   http.expectOne('/api/volunteer-teams').flush([{ id: 3, name: 'Animation' }]);
   http.expectOne(`/api/program/days/${DAY}`).flush({ date: DAY, sequences: daySequences });
+  http.expectOne('/api/trajets').flush([]);
   http.expectOne('/api/gathering/sequences/1/repartitions').flush(linked);
   http.expectOne('/api/gathering/repartitions').flush([]);
 }

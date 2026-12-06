@@ -76,6 +76,7 @@ function setup(roles: string[]) {
   const fixture = TestBed.createComponent(ProgrammePage);
   fixture.detectChanges();
   const component = fixture.componentInstance;
+  http.expectOne('/api/trajets').flush([]);
 
   const flushDay = (sequences: ProgramSequence[] = SEQUENCES) => {
     http.expectOne(`/api/program/days/${DAY}`).flush({ date: DAY, sequences });

@@ -919,14 +919,5 @@ $header-height: 2.5rem;
 }
 
 
-/* Créneau lié à un trajet (déplacement) : rendu distinct, contour en pointillés. */
-.sequence-block.trajet,
-.track-card.trajet {
-  outline: 2px dashed var(--tui-status-info);
-  outline-offset: -2px;
-}
-
-.state-tag.state-trajet {
-  background: var(--tui-status-info);
-  color: #fff;
-}
+.sequence-block.trajet,.track-card.trajet{outline:2px dashed var(--tui-status-info);outline-offset:-2px}
+.state-tag.state-trajet{background:var(--tui-status-info)}

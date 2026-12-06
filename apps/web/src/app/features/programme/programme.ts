@@ -474,8 +474,10 @@ export class ProgrammePage {
 
   /**
    * Transitions de lieu insuffisantes dans le jour affiché : deux créneaux consécutifs d'une même
-   * ligne d'agenda à des lieux structurés différents, avec un trou plus court que le trajet
-   * (marge incluse). Avertissement seul : aucun créneau de déplacement n'est créé.
+   * ligne d'agenda dont les lieux effectifs diffèrent (pour un créneau-trajet, les extrémités du
+   * trajet comptent), avec un trou plus court que le trajet correspondant (marge incluse).
+   * Avertissement seul : aucun créneau de déplacement n'est créé. Sans trajet connu entre les deux
+   * lieux, pas d'estimation possible, donc pas d'avertissement.
    */
   readonly travelWarnings = computed(() => {
     const date = this.eventDate();
@@ -486,11 +488,25 @@ export class ProgrammePage {
         .filter((s) => s.eventDate === date && s.location === lane)
         .slice()
         .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+      // Lieu effectif au début / à la fin du créneau : pour un créneau-trajet, ce sont les
+      // extrémités du trajet (son lieu structuré est détaché), sinon le lieu structuré du créneau.
+      const endPlaceOf = (s: ProgramSequence): number | null => {
+        const t = s.trajetId ? trajets.find((x) => x.id === s.trajetId) : undefined;
+        return t ? t.toPlaceId : (s.placeId ?? null);
+      };
+      const startPlaceOf = (s: ProgramSequence): number | null => {
+        const t = s.trajetId ? trajets.find((x) => x.id === s.trajetId) : undefined;
+        return t ? t.fromPlaceId : (s.placeId ?? null);
+      };
       for (let i = 0; i + 1 < sequences.length; i++) {
         const a = sequences[i];
         const b = sequences[i + 1];
-        if (!a.placeId || !b.placeId || a.placeId === b.placeId) continue;
-        const trajet = trajets.find((t) => t.fromPlaceId === a.placeId && t.toPlaceId === b.placeId);
+        const fromPlaceId = endPlaceOf(a);
+        const toPlaceId = startPlaceOf(b);
+        if (!fromPlaceId || !toPlaceId || fromPlaceId === toPlaceId) continue;
+        const trajet = trajets.find(
+          (t) => t.fromPlaceId === fromPlaceId && t.toPlaceId === toPlaceId,
+        );
         if (!trajet || trajet.durationMinutes == null) continue;
         const gapMinutes = timeToMinutes(b.startTime) - timeToMinutes(a.endTime);
         if (gapMinutes < trajet.durationMinutes) {

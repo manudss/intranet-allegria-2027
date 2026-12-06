@@ -22,6 +22,7 @@ import {
   ProgramSequenceTrack,
   ProgramPublicExport,
   ProgramSequenceVisibility,
+  Trajet,
 } from '../entities';
 import { ProgramRecalcService } from './program-recalc.service';
 import { computeEndTime, minutesToTime, timeToMinutes } from './program-time.util';
@@ -629,6 +630,10 @@ export class ProgramService {
       const sequence = await this.loadSequence(manager, sequenceId);
       if (dto.missionIds)
         await this.missionTiming?.assertMembership(manager, sequenceId, dto.missionIds);
+      if (patch.trajetId != null) {
+        const trajetCount = await manager.count(Trajet, { where: { id: patch.trajetId } });
+        if (!trajetCount) throw new BadRequestException('Trajet introuvable.');
+      }
       const moved: string[] = [];
       if (hasPlace) {
         if (dto.placeId === null) {
@@ -1337,6 +1342,7 @@ export class ProgramService {
   private validateMetadata(dto: {
     notes?: string | null;
     volunteerTeamId?: number | null;
+    trajetId?: number | null;
     visibility?: ProgramSequenceVisibility;
     minDurationMinutes?: number | null;
     minMarginMinutes?: number | null;
@@ -1360,6 +1366,10 @@ export class ProgramService {
     if (dto.volunteerTeamId !== undefined) {
       this.assertOptionalInt(dto.volunteerTeamId, 'L’équipe', 1);
       patch.volunteerTeamId = dto.volunteerTeamId;
+    }
+    if (dto.trajetId !== undefined) {
+      this.assertOptionalInt(dto.trajetId, 'Le trajet', 1);
+      patch.trajetId = dto.trajetId;
     }
     if (dto.minDurationMinutes !== undefined) {
       this.assertOptionalInt(dto.minDurationMinutes, 'La durée minimale', 0, MAX_DURATION_MINUTES);

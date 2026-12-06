@@ -124,6 +124,13 @@ export class UpdateSequenceDto {
 
   @ApiPropertyOptional({ nullable: true, description: 'Salle du lieu ; omis = conserve la salle si le lieu ne change pas.' })
   roomId?: number | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      "Trajet lié : le créneau devient un déplacement. null détache le trajet. Lier un trajet se combine avec placeId: null (le lieu structuré est détaché, la ligne d'agenda ne change pas).",
+  })
+  trajetId?: number | null;
 }
 
 export class ChangeLogQueryDto {

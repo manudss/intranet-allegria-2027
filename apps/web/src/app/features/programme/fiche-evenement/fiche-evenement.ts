@@ -40,6 +40,8 @@ import {
 } from '../../gathering-groups/gathering-groups.models';
 import { GatheringGroupPickerComponent } from '../../gathering-groups/gathering-group-picker.component';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog.service';
+import { TrajetsApiService } from '../../trajets/trajets.api';
+import { TRAJET_STATUS_LABELS, TrajetItem } from '../../trajets/trajets.models';
 import { minutesToTime, timeToMinutes } from '../schedule-time.util';
 import { MarkdownEditorComponent } from '../../../shared/rich-text/markdown-editor.component';
 import { RichTextComponent } from '../../../shared/rich-text/rich-text.component';
@@ -89,6 +91,9 @@ interface NewMissionDraft {
 interface EditDraft {
   title: string;
   notes: string;
+  /** Créneau sur place (lieu structuré) ou déplacement (trajet lié). */
+  lieuKind: 'place' | 'trajet';
+  trajetId: number | null;
   track: ProgramSequenceTrack;
   visibility: ProgramSequenceVisibility;
   volunteerTeamId: number | null;
@@ -132,6 +137,7 @@ export class FicheEvenementPage {
   private readonly teamsApi = inject(VolunteerTeamsApiService);
   private readonly auth = inject(AuthService);
   private readonly gatheringApi = inject(GatheringGroupsApiService);
+  private readonly trajetsApi = inject(TrajetsApiService);
 
   readonly ProgramSequenceStatus = ProgramSequenceStatus;
   readonly ProgramSequenceTrack = ProgramSequenceTrack;
@@ -238,6 +244,61 @@ export class FicheEvenementPage {
     };
   });
 
+  /** Référentiel des trajets (pour le type « déplacement »). */
+  readonly trajets = signal<TrajetItem[]>([]);
+
+  /** Trajet lié au créneau affiché, null si créneau « sur place ». */
+  readonly trajetInfo = computed(() => {
+    const sequence = this.sequence();
+    if (!sequence?.trajetId) return null;
+    return this.trajets().find((t) => t.id === sequence.trajetId) ?? null;
+  });
+
+  /** Vrai quand le créneau est plus court que la durée du trajet lié (marge incluse). */
+  readonly trajetTooLong = computed(() => {
+    const trajet = this.trajetInfo();
+    const sequence = this.sequence();
+    return (
+      !!trajet && trajet.durationMinutes != null && !!sequence && sequence.durationMinutes < trajet.durationMinutes
+    );
+  });
+
+  /** Trajet choisi dans le formulaire d'édition (mode déplacement). */
+  readonly selectedTrajet = computed(() => {
+    const draft = this.editDraft();
+    if (!draft || draft.lieuKind !== 'trajet' || draft.trajetId == null) return null;
+    return this.trajets().find((t) => t.id === draft.trajetId) ?? null;
+  });
+
+  /**
+   * Proposition automatique : le trajet entre le lieu du créneau d'avant et celui du créneau
+   * d'après (chaîne principale du jour). S'il n'existe pas, le bouton « Créer le trajet » le crée
+   * en brouillon, à tracer ensuite dans l'éditeur de trajets.
+   */
+  readonly trajetSuggestion = computed(() => {
+    const { previous, next } = this.chainContext();
+    const fromId = previous?.placeId ?? null;
+    const toId = next?.placeId ?? null;
+    const list = this.trajets();
+    let matches: TrajetItem[] = [];
+    if (fromId != null && toId != null) {
+      matches = list.filter((t) => t.fromPlaceId === fromId && t.toPlaceId === toId);
+    } else if (fromId != null) {
+      matches = list.filter((t) => t.fromPlaceId === fromId);
+    } else if (toId != null) {
+      matches = list.filter((t) => t.toPlaceId === toId);
+    }
+    return {
+      fromId,
+      toId,
+      fromName: previous?.location ?? null,
+      toName: next?.location ?? null,
+      matches,
+      // Pas de création quand les deux voisins sont au même lieu (un trajet y est sans objet).
+      canCreate: fromId != null && toId != null && fromId !== toId && matches.length === 0,
+    };
+  });
+
   readonly dateLabel = computed(() => {
     const sequence = this.sequence();
     if (!sequence) return '';
@@ -281,6 +342,10 @@ export class FicheEvenementPage {
         this.api.getDay(sequence.eventDate).subscribe({
           next: (day) => this.daySequences.set(day.sequences),
           error: () => this.daySequences.set([]),
+        });
+        this.trajetsApi.list().subscribe({
+          next: (trajets) => this.trajets.set(trajets),
+          error: () => this.trajets.set([]),
         });
         this.gatheringApi.forSequence(id).subscribe({
           next: (repartitions) => this.gatheringRepartitions.set(repartitions),
@@ -548,6 +613,8 @@ export class FicheEvenementPage {
     this.editDraft.set({
       title: sequence.title,
       notes: sequence.notes ?? '',
+      lieuKind: sequence.trajetId ? 'trajet' : 'place',
+      trajetId: sequence.trajetId ?? null,
       track: sequence.track,
       visibility: sequence.visibility,
       volunteerTeamId: sequence.volunteerTeamId,
@@ -560,6 +627,74 @@ export class FicheEvenementPage {
   cancelEdit(): void {
     this.editing.set(false);
     this.editDraft.set(null);
+  }
+
+  trajetLabel(trajet: TrajetItem): string {
+    const span =
+      trajet.durationMinutes != null ? ` · ${trajet.durationMinutes} min` : ' · tracé à définir';
+    return `${trajet.fromPlaceName ?? '?'} → ${trajet.toPlaceName ?? '?'}${span}`;
+  }
+
+  trajetStatusLabel(trajet: TrajetItem): string {
+    return TRAJET_STATUS_LABELS[trajet.status];
+  }
+
+  trajetDistanceLabel(trajet: TrajetItem): string {
+    return trajet.distanceM != null
+      ? `${(trajet.distanceM / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km`
+      : '';
+  }
+
+  trajetDurationLabel(trajet: TrajetItem): string {
+    if (trajet.walkMinutes == null || trajet.durationMinutes == null) return '';
+    return `Marche ${trajet.walkMinutes} min, avec marge ${trajet.durationMinutes} min`;
+  }
+
+  isSuggestedTrajet(trajet: TrajetItem): boolean {
+    return this.trajetSuggestion().matches.some((m) => m.id === trajet.id);
+  }
+
+  /** Crée le trajet suggéré (brouillon sans tracé) entre les lieux d'avant et d'après, puis le lie. */
+  createSuggestedTrajet(): void {
+    const suggestion = this.trajetSuggestion();
+    const draft = this.editDraft();
+    if (!draft || suggestion.fromId == null || suggestion.toId == null || this.busy()) return;
+    const name = `${suggestion.fromName ?? 'Départ'} vers ${suggestion.toName ?? 'Arrivée'}`;
+    this.busy.set(true);
+    this.trajetsApi
+      .create({
+        name,
+        fromPlaceId: suggestion.fromId,
+        toPlaceId: suggestion.toId,
+        status: 'DRAFT',
+        coordinates: null,
+        waypoints: null,
+        steps: [],
+        vigilances: [],
+        posts: [],
+        walkSpeedKmh: 3,
+        marginMinutes: 10,
+        notes: null,
+      })
+      .subscribe({
+        next: (created) => {
+          this.busy.set(false);
+          this.trajets.update((list) => [...list, created]);
+          this.updateEditDraft({ trajetId: created.id });
+        },
+        error: () => {
+          this.busy.set(false);
+          this.actionError.set('La création du trajet a échoué.');
+        },
+      });
+  }
+
+  /** Préremplit la durée du créneau avec la durée du trajet lié (marge incluse). */
+  applyTrajetDuration(): void {
+    const trajet = this.trajetInfo();
+    if (!trajet || trajet.durationMinutes == null) return;
+    if (!this.timeEdit()) this.startTimeEdit();
+    this.updateTimeEdit({ durationMinutes: trajet.durationMinutes });
   }
 
   updateEditDraft(patch: Partial<EditDraft>): void {
@@ -575,6 +710,10 @@ export class FicheEvenementPage {
       this.actionError.set('Le titre est obligatoire.');
       return;
     }
+    if (draft.lieuKind === 'trajet' && draft.trajetId == null) {
+      this.actionError.set('Choisissez un trajet pour ce déplacement.');
+      return;
+    }
     this.busy.set(true);
     this.api
       .updateSequence(sequence.id, {
@@ -585,6 +724,11 @@ export class FicheEvenementPage {
         volunteerTeamId: draft.volunteerTeamId,
         minDurationMinutes: draft.minDurationMinutes,
         minMarginMinutes: draft.minMarginMinutes,
+        // Déplacement : lie le trajet et détache le lieu structuré (la ligne d'agenda reste).
+        // Sur place : détache le trajet, le lieu se change depuis l'agenda comme avant.
+        ...(draft.lieuKind === 'trajet'
+          ? { trajetId: draft.trajetId, placeId: null as null }
+          : { trajetId: null as null }),
       })
       .subscribe({
         next: () => {

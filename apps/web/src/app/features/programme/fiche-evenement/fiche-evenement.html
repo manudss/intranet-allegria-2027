@@ -165,7 +165,7 @@
             {{ trajetDurationLabel(selected) || 'Tracé à définir depuis la fiche du trajet.' }}
             Le lieu structuré sera détaché ; le créneau reste dans sa ligne d'agenda.
           </p>
-          @if (selected.durationMinutes != null && selected.durationMinutes > sequence.durationMinutes) {
+          @if (selected.durationMinutes !== null && selected.durationMinutes > sequence.durationMinutes) {
           <p class="inline-error" role="alert">
             Le créneau ({{ sequence.durationMinutes }} min) est plus court que ce trajet
             ({{ selected.durationMinutes }} min, marge incluse). Enregistrez puis calez la durée
@@ -287,7 +287,7 @@
                 }
                 Allure {{ trajet.walkSpeedKmh }} km/h · Marge {{ trajet.marginMinutes }} min
               </p>
-              @if (trajet.durationMinutes == null) {
+              @if (trajet.durationMinutes === null) {
               <p class="hint">Tracé à définir : ouvrez le trajet pour le tracer sur la carte.</p>
               }
               <div class="deplacement-places">

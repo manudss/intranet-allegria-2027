@@ -246,3 +246,7 @@ body:has(.allegria-shell) .appearance-fab {
 tui-root {
   --tui-border-normal: color-mix(in srgb, var(--appearance-border) 55%, transparent);
 }
+
+/* Créneaux-trajet : rendu distinct (contour pointillés + puce). Global : budget du composant programme atteint. */
+.sequence-block.trajet, .track-card.trajet { outline: 2px dashed var(--tui-status-info); outline-offset: -2px; }
+.state-tag.state-trajet { background: var(--tui-status-info); }

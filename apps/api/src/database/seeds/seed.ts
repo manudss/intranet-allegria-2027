@@ -86,6 +86,7 @@ import {
 } from './delegations-catalog';
 import { insertDocumentLibraryDemo } from './document-library-demo-seed';
 import { insertPlacesDemo, loadPlaceIndex, type PlaceIndex } from './places-demo-seed';
+import { insertTrajetsDemo } from './trajets-demo-seed';
 import dataSource from '../typeorm.config';
 import { computeTeamMaxSize, hasSecondaryAnimator } from './team-fill';
 
@@ -742,6 +743,7 @@ async function run(): Promise<void> {
     try {
       await queryRunner.query(`
         TRUNCATE TABLE
+          "trajets",
           "places_access_log",
           "place_volunteer_teams",
           "place_rooms",
@@ -1802,6 +1804,7 @@ async function run(): Promise<void> {
 
     // Référentiel des lieux d'abord : tous les seeds qui suivent y rattachent leurs lieux (plus de texte libre seul).
     await insertPlacesDemo(dataSource);
+    await insertTrajetsDemo(dataSource);
     const placeIndex = await loadPlaceIndex(dataSource);
 
     const volunteerMissionsToCreate: VolunteerMission[] = [];

@@ -97,15 +97,15 @@
               }
               @if (seq.trajetId) {
                 <section class="trajet" aria-label="Déplacement à pied">
-                  <p class="trajet-head">🚶 Déplacement à pied</p>
                   @if (trajetOf(seq); as trajet) {
-                    <p class="trajet-line"><strong>{{ trajet.name }}</strong></p>
+                    <details class="trajet-details">
+                      <summary class="trajet-head">
+                        🚶 {{ trajet.name }} · {{ trajetDistanceLabel(trajet) }} ·
+                        {{ trajetDurationLabel(trajet) }}
+                      </summary>
                     <p class="trajet-line trajet-route">
                       De {{ trajet.fromPlaceName ?? 'lieu de départ' }} à
                       {{ trajet.toPlaceName ?? "lieu d'arrivée" }}
-                    </p>
-                    <p class="trajet-line trajet-meta">
-                      {{ trajetDistanceLabel(trajet) }} · {{ trajetDurationLabel(trajet) }}
                     </p>
                     @if (trajet.steps.length) {
                       <ol class="trajet-steps">
@@ -137,9 +137,10 @@
                         <app-trajet-map [trajet]="trajet" [label]="'Carte du trajet ' + trajet.name" />
                       }
                     </details>
+                    </details>
                   } @else {
                     <p class="trajet-line trajet-meta">
-                      Trajet lié n° {{ seq.trajetId }} — détail en cours de chargement…
+                      🚶 Trajet lié n° {{ seq.trajetId }} — détail en cours de chargement…
                     </p>
                   }
                 </section>

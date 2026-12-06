@@ -3,6 +3,7 @@ import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton.compo
 import { catchError, of } from 'rxjs';
 import {
   PublicProgramDay,
+  PublicTrajet,
   StaticContentService,
 } from '../../../services/static-content.service';
 import { dayLabel, defaultDay, eventDays } from '../../../core/event-dates';
@@ -27,6 +28,19 @@ export class PublicProgramComponent {
   readonly sequences = computed(() =>
     [...(this.day()?.sequences ?? [])].sort((a, b) => a.startTime.localeCompare(b.startTime)),
   );
+
+  trajetDistanceLabel(trajet: PublicTrajet): string {
+    return trajet.distanceM != null
+      ? `${(trajet.distanceM / 1000).toFixed(1).replace('.', ',')} km`
+      : '—';
+  }
+
+  trajetDurationLabel(trajet: PublicTrajet): string {
+    if (trajet.durationMinutes == null) return '—';
+    const hours = Math.floor(trajet.durationMinutes / 60);
+    const minutes = trajet.durationMinutes % 60;
+    return hours > 0 ? `${hours} h ${String(minutes).padStart(2, '0')}` : `${minutes} min`;
+  }
 
   constructor() {
     this.loadDay(this.selectedDay());

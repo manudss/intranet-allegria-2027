@@ -1422,6 +1422,16 @@ export class ProgramService {
       list.push(sequence);
       byDate.set(sequence.eventDate, list);
     }
+    // Trajets liés aux créneaux publiés : le détail (étapes, vigilances, postes)
+    // part dans l'instantané pour l'appli sans connexion, y compris hors-ligne.
+    const trajetIds = [...new Set(sequences.map((s) => s.trajetId).filter((id): id is number => id !== null))];
+    const trajets = trajetIds.length
+      ? await this.dataSource.manager.find(Trajet, {
+          where: trajetIds.map((id) => ({ id })),
+          relations: { fromPlace: true, toPlace: true },
+        })
+      : [];
+    const trajetById = new Map(trajets.map((trajet) => [trajet.id, trajet]));
     return this.dataSource.transaction(async (manager) => {
       await this.missionTiming?.lock(manager);
       const tx = manager.getRepository(ProgramPublicExport);
@@ -1430,12 +1440,33 @@ export class ProgramService {
         await tx.save(
           tx.create({
             eventDate: date,
-            sequences: daySequences.map((sequence) => ({
-              title: sequence.title,
-              startTime: sequence.startTime,
-              endTime: sequence.endTime,
-              location: sequence.location,
-            })),
+            sequences: daySequences.map((sequence) => {
+              const trajet = sequence.trajetId !== null ? trajetById.get(sequence.trajetId) : undefined;
+              return {
+                title: sequence.title,
+                startTime: sequence.startTime,
+                endTime: sequence.endTime,
+                location: sequence.location,
+                ...(trajet
+                  ? {
+                      trajet: {
+                        name: trajet.name,
+                        fromPlaceName: trajet.fromPlace?.name ?? null,
+                        toPlaceName: trajet.toPlace?.name ?? null,
+                        distanceM: trajet.distanceM,
+                        durationMinutes: trajet.durationMinutes,
+                        steps: trajet.steps,
+                        vigilances: trajet.vigilances.map(({ label, note }) => ({ label, note })),
+                        posts: trajet.posts.map(({ label, volunteersNeeded, instruction }) => ({
+                          label,
+                          volunteersNeeded,
+                          instruction,
+                        })),
+                      },
+                    }
+                  : {}),
+              };
+            }),
             generatedByUserId: user.id,
             generatedAt,
           }),

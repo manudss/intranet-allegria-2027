@@ -31,6 +31,39 @@
           <div class="card">
             <strong>{{ seq.title }}</strong>
             <span class="place">{{ seq.location }}</span>
+            @if (seq.trajet; as trajet) {
+              <details class="trajet">
+                <summary class="trajet-head">
+                  🚶 {{ trajet.name }} · {{ trajetDistanceLabel(trajet) }} ·
+                  {{ trajetDurationLabel(trajet) }}
+                </summary>
+                <p class="trajet-line trajet-route">
+                  De {{ trajet.fromPlaceName ?? 'lieu de départ' }} à
+                  {{ trajet.toPlaceName ?? "lieu d'arrivée" }}
+                </p>
+                @if (trajet.steps.length) {
+                  <ol class="trajet-steps">
+                    @for (step of trajet.steps; track $index) {
+                      <li>{{ step }}</li>
+                    }
+                  </ol>
+                }
+                @if (trajet.vigilances.length) {
+                  <ul class="trajet-vigilances">
+                    @for (v of trajet.vigilances; track $index) {
+                      <li>⚠ {{ v.label }}@if (v.note) { — {{ v.note }} }</li>
+                    }
+                  </ul>
+                }
+                @if (trajet.posts.length) {
+                  <ul class="trajet-posts">
+                    @for (post of trajet.posts; track $index) {
+                      <li>👤 {{ post.label }}@if (post.instruction) { — {{ post.instruction }} }</li>
+                    }
+                  </ul>
+                }
+              </details>
+            }
           </div>
         </li>
       }

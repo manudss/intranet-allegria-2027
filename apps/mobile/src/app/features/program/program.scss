@@ -182,6 +182,12 @@
   font-weight: 700;
   font-size: 0.85rem;
 }
+.trajet-details > summary {
+  cursor: pointer;
+}
+.trajet-details > summary::-webkit-details-marker {
+  color: var(--allegria-primary);
+}
 .trajet-line {
   margin: 0;
   font-size: 0.85rem;

@@ -25,6 +25,11 @@
           },
           {
             "glob": "**/*",
+            "input": "node_modules/leaflet/dist/images",
+            "output": "assets/leaflet"
+          },
+          {
+            "glob": "**/*",
             "input": "node_modules/@taiga-ui/icons/src",
             "output": "assets/taiga-ui/icons"
           },
@@ -35,6 +40,7 @@
           }
         ],
         "styles": [
+          "node_modules/leaflet/dist/leaflet.css",
           "@taiga-ui/styles/taiga-ui-theme.less",
           "@taiga-ui/styles/taiga-ui-fonts.less",
           "apps/mobile/src/styles.scss"

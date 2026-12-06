@@ -254,21 +254,13 @@
             <dd>{{ sequence.location }}<app-place-card [placeId]="sequence.placeId ?? null" /></dd>
           </div>
           @if (trajetInfo(); as trajet) {
-          <div>
+          <div class="deplacement-fiche">
             <dt>Déplacement</dt>
             <dd>
-              <a [routerLink]="['/trajets', trajet.id]">{{ trajet.name }}</a> :
-              {{ trajet.fromPlaceName ?? '?' }} → {{ trajet.toPlaceName ?? '?' }}
-              @if (trajetDistanceLabel(trajet)) {
-              · {{ trajetDistanceLabel(trajet) }}
-              }
-              @if (trajetDurationLabel(trajet)) {
-              <br />{{ trajetDurationLabel(trajet) }}
-              }
-              <br />Avancement : {{ trajetStatusLabel(trajet) }}
-              @if (trajet.durationMinutes == null) {
-              <p class="hint">Tracé à définir : ouvrez le trajet pour le tracer sur la carte.</p>
-              }
+              <p class="deplacement-head">
+                <a [routerLink]="['/trajets', trajet.id]">{{ trajet.name }}</a> · Avancement :
+                {{ trajetStatusLabel(trajet) }}
+              </p>
               @if (trajetTooLong()) {
               <p class="inline-error" role="alert">
                 Le créneau ({{ sequence.durationMinutes }} min) est plus court que le trajet
@@ -285,6 +277,69 @@
                 </button>
                 }
               </p>
+              }
+              <p class="deplacement-meta">
+                @if (trajetDistanceLabel(trajet)) {
+                {{ trajetDistanceLabel(trajet) }} ·
+                }
+                @if (trajetDurationLabel(trajet)) {
+                {{ trajetDurationLabel(trajet) }} ·
+                }
+                Allure {{ trajet.walkSpeedKmh }} km/h · Marge {{ trajet.marginMinutes }} min
+              </p>
+              @if (trajet.durationMinutes == null) {
+              <p class="hint">Tracé à définir : ouvrez le trajet pour le tracer sur la carte.</p>
+              }
+              <div class="deplacement-places">
+                <div>
+                  <span class="deplacement-sub">Départ</span>
+                  <app-place-card [placeId]="trajet.fromPlaceId" [fallbackName]="trajet.fromPlaceName ?? ''" />
+                </div>
+                <div>
+                  <span class="deplacement-sub">Arrivée</span>
+                  <app-place-card [placeId]="trajet.toPlaceId" [fallbackName]="trajet.toPlaceName ?? ''" />
+                </div>
+              </div>
+              <app-trajet-map [trajet]="trajet" [label]="'Carte du trajet ' + trajet.name" />
+              @if (trajet.steps.length) {
+              <span class="deplacement-sub">Étapes</span>
+              <ol class="deplacement-steps">
+                @for (step of trajet.steps; track $index) {
+                <li>{{ step }}</li>
+                }
+              </ol>
+              }
+              @if (trajet.vigilances.length) {
+              <span class="deplacement-sub">Points de vigilance</span>
+              <ul class="deplacement-list">
+                @for (vigilance of trajet.vigilances; track $index) {
+                <li>
+                  <strong>{{ vigilance.label }}</strong>
+                  @if (vigilance.note) {
+                  — {{ vigilance.note }}
+                  }
+                </li>
+                }
+              </ul>
+              }
+              @if (trajet.posts.length) {
+              <span class="deplacement-sub">Postes de bénévoles</span>
+              <ul class="deplacement-list">
+                @for (post of trajet.posts; track $index) {
+                <li>
+                  <strong>{{ post.label }}</strong> ({{ post.volunteersNeeded }} bénévole{{
+                    post.volunteersNeeded > 1 ? 's' : ''
+                  }})
+                  @if (post.instruction) {
+                  — {{ post.instruction }}
+                  }
+                </li>
+                }
+              </ul>
+              }
+              @if (trajet.notes) {
+              <span class="deplacement-sub">Notes du trajet</span>
+              <p>{{ trajet.notes }}</p>
               }
             </dd>
           </div>

@@ -168,3 +168,61 @@
   border-radius: 50%;
   object-fit: cover;
 }
+
+/* Déplacement à pied (trajet lié au créneau) */
+.trajet {
+  border-top: 1px dashed var(--tui-border-normal);
+  padding-top: 0.5rem;
+  margin-top: 0.35rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.trajet-head {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.trajet-line {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.trajet-route,
+.trajet-meta {
+  color: var(--allegria-muted);
+}
+.trajet-steps,
+.trajet-vigilances,
+.trajet-posts {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+  display: grid;
+  gap: 0.15rem;
+}
+.trajet-steps li {
+  padding-left: 0.2rem;
+}
+.trajet-vigilances,
+.trajet-posts {
+  list-style: none;
+  padding-left: 0.2rem;
+}
+.trajet-vigilances {
+  color: #8a5200;
+}
+.trajet-notes {
+  margin: 0;
+  font-size: 0.85rem;
+  font-style: italic;
+}
+.trajet-map summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--allegria-primary);
+  font-weight: 600;
+  padding: 0.2rem 0;
+}
+.trajet-map app-trajet-map {
+  display: block;
+  margin-top: 0.4rem;
+}

@@ -1,5 +1,6 @@
 import { BranchLogosComponent } from '../../../shared/branch-logos.component';
 import { PlaceCardComponent } from '../../../shared/place-select/place-card.component';
+import { TrajetMapComponent } from '../../../shared/trajet-map/trajet-map.component';
 import { ACRONYM_HINTS } from '../../../shared/help-content';
 import { ShiftChangesComponent } from '../event-mission-links/shift-changes';
 import { EventMissionLinksComponent } from '../event-mission-links/event-mission-links';
@@ -118,6 +119,7 @@ interface TaskDraft {
   standalone: true,
   imports: [RichTextComponent, MarkdownEditorComponent, BranchLogosComponent, 
     PlaceCardComponent,
+    TrajetMapComponent,
     ShiftChangesComponent,
     ...SHARED_IMPORTS,
     RouterLink,

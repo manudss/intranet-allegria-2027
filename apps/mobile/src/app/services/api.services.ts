@@ -9,6 +9,7 @@ import {
   ShiftAssignment,
   TeamMembership,
   Teammate,
+  TrajetItem,
   UpdateMyVolunteerPayload,
   VolunteerHosting,
   User,
@@ -40,6 +41,15 @@ export class ProgramApiService {
   getChangeLog(date?: string): Observable<ProgramChangeLogEntry[]> {
     const options = date ? { params: new HttpParams().set('date', date) } : {};
     return this.http.get<ProgramChangeLogEntry[]>(`${this.base}/change-log`, options);
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class TrajetsApiService {
+  private readonly http = inject(HttpClient);
+
+  getTrajet(id: number): Observable<TrajetItem> {
+    return this.http.get<TrajetItem>(`/api/trajets/${id}`);
   }
 }
 

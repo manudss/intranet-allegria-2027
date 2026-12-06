@@ -49,6 +49,44 @@ export interface ProgramSequence {
   volunteerTeamId: number | null;
   volunteerTeamName: string | null;
   notes: string | null;
+  /** Trajet lié quand le créneau est un déplacement ; null sinon. */
+  trajetId?: number | null;
+}
+
+export interface TrajetVigilance {
+  latitude: number;
+  longitude: number;
+  label: string;
+  note: string | null;
+}
+
+export interface TrajetPost {
+  latitude: number;
+  longitude: number;
+  label: string;
+  volunteersNeeded: number;
+  instruction: string | null;
+}
+
+/** Trajet à pied entre deux lieux (GET /api/trajets/:id). */
+export interface TrajetItem {
+  id: number;
+  name: string;
+  status: string;
+  fromPlaceId: number;
+  fromPlaceName: string | null;
+  toPlaceId: number;
+  toPlaceName: string | null;
+  geometry: { type: 'LineString'; coordinates: [number, number][] } | null;
+  steps: string[];
+  vigilances: TrajetVigilance[];
+  posts: TrajetPost[];
+  walkSpeedKmh: number;
+  marginMinutes: number;
+  distanceM: number | null;
+  walkMinutes: number | null;
+  durationMinutes: number | null;
+  notes: string | null;
 }
 
 export interface ProgramDay {

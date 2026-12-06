@@ -472,6 +472,41 @@ export class ProgrammePage {
 
   readonly location = signal(MAIN_LOCATION);
 
+  /**
+   * Transitions de lieu insuffisantes dans le jour affiché : deux créneaux consécutifs d'une même
+   * ligne d'agenda à des lieux structurés différents, avec un trou plus court que le trajet
+   * (marge incluse). Avertissement seul : aucun créneau de déplacement n'est créé.
+   */
+  readonly travelWarnings = computed(() => {
+    const date = this.eventDate();
+    const trajets = this.trajets();
+    const warnings: { lane: string; from: string; to: string; gapMinutes: number; neededMinutes: number }[] = [];
+    for (const lane of this.locationsForDay()) {
+      const sequences = this.allSequences()
+        .filter((s) => s.eventDate === date && s.location === lane)
+        .slice()
+        .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+      for (let i = 0; i + 1 < sequences.length; i++) {
+        const a = sequences[i];
+        const b = sequences[i + 1];
+        if (!a.placeId || !b.placeId || a.placeId === b.placeId) continue;
+        const trajet = trajets.find((t) => t.fromPlaceId === a.placeId && t.toPlaceId === b.placeId);
+        if (!trajet || trajet.durationMinutes == null) continue;
+        const gapMinutes = timeToMinutes(b.startTime) - timeToMinutes(a.endTime);
+        if (gapMinutes < trajet.durationMinutes) {
+          warnings.push({
+            lane,
+            from: trajet.fromPlaceName ?? '',
+            to: trajet.toPlaceName ?? '',
+            gapMinutes,
+            neededMinutes: trajet.durationMinutes,
+          });
+        }
+      }
+    }
+    return warnings;
+  });
+
   readonly chain = computed<ProgramSequence[]>(() =>
     buildChain(this.allSequences(), this.eventDate(), this.location()),
   );

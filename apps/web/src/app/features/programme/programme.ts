@@ -38,6 +38,8 @@ import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { buildChain, PROGRAM_EVENT_DAYS } from './schedule-chain.util';
 import { minutesToTime, timeToMinutes } from './schedule-time.util';
 import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
+import { TrajetsApiService } from '../trajets/trajets.api';
+import { TrajetItem } from '../trajets/trajets.models';
 
 const MAIN_LOCATION = 'Grande salle';
 
@@ -181,6 +183,7 @@ interface OverviewDay {
 })
 export class ProgrammePage {
   private readonly api = inject(ProgramApiService);
+  private readonly trajetsApi = inject(TrajetsApiService);
   private readonly gatheringApi = inject(GatheringGroupsApiService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
@@ -440,6 +443,16 @@ export class ProgrammePage {
   readonly eventDate = computed(() => this.days[this.dayIndex()]);
 
   readonly allSequences = signal<ProgramSequence[]>([]);
+  readonly trajets = signal<TrajetItem[]>([]);
+
+  /** Libellé « Départ → Arrivée » du trajet lié au créneau, null si le créneau est sur place. */
+  trajetLabel(sequence: ProgramSequence): string | null {
+    if (!sequence.trajetId) return null;
+    const trajet = this.trajets().find((t) => t.id === sequence.trajetId);
+    if (!trajet) return 'Trajet';
+    return `${trajet.fromPlaceName ?? ''} → ${trajet.toPlaceName ?? ''}`.trim();
+  }
+
   readonly changeLog = signal<ProgramChangeLogEntry[]>([]);
   readonly loading = signal(false);
 
@@ -812,6 +825,10 @@ export class ProgrammePage {
     // Lien profond (ex. depuis la fiche événement) : /programme?date=YYYY-MM-DD&lieu=…
     this.applyQueryParams(this.route.snapshot.queryParamMap);
     this.loadDay();
+    this.trajetsApi.list().subscribe({
+      next: (trajets) => this.trajets.set(trajets),
+      error: () => this.trajets.set([]),
+    });
     // Le menu contextuel est positionné près du pointeur : tout défilement (page ou grille)
     // le détacherait de son créneau, on le ferme donc. On écoute wheel/touchmove plutôt que
     // scroll : un défilement déclenché par le code (ex. mise au point d'un créneau avant clic)

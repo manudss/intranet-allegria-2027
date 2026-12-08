@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Logger,
   Header,
   NotFoundException,
   Param,
@@ -33,6 +34,8 @@ type AuthenticatedRequest = { user?: { id: number } };
 @UseGuards(AuthTokenGuard, RoleGuard)
 @Controller('rgpd')
 export class RgpdController {
+  private readonly logger = new Logger(RgpdController.name);
+
   constructor(
     private readonly rgpdAuditService: RgpdAuditService,
     private readonly rgpdAlertsService: RgpdAlertsService,
@@ -81,7 +84,7 @@ export class RgpdController {
         entityId: null,
         detail: 'Export du journal RGPD (CSV)',
       })
-      .catch(() => undefined);
+      .catch((error: Error) => this.logger.error(`Journal RGPD : export non enregistré : ${error.message}`));
     return csv;
   }
 
@@ -95,9 +98,24 @@ export class RgpdController {
   @ApiOperation({ summary: "Changer le statut d'une alerte RGPD" })
   @AccessModule('AUDIT')
   @Patch('alerts/:id')
-  async updateAlert(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateRgpdAlertDto) {
+  async updateAlert(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateRgpdAlertDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
     const alert = await this.rgpdAlertsService.updateStatus(id, dto);
     if (!alert) throw new NotFoundException('Alerte introuvable');
+    // Qui a traité l'alerte, et comment : tracé comme toute autre action sur les données de contrôle.
+    void this.rgpdAuditService
+      .recordEvent({
+        userId: typeof request.user?.id === 'number' ? request.user.id : null,
+        action: RgpdAuditAction.UPDATE,
+        category: RgpdDataCategory.AUTRE,
+        entityType: 'rgpd_alerts',
+        entityId: alert.id,
+        detail: `Alerte « ${alert.message} » : statut ${dto.status}`,
+      })
+      .catch((error: Error) => this.logger.error(`Journal RGPD : statut d'alerte non enregistré : ${error.message}`));
     return alert;
   }
 

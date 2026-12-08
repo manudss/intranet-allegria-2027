@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   DataSource,
   EntitySubscriberInterface,
@@ -54,6 +54,8 @@ const HIDDEN_FIELD_NAMES = new Set(['passwordhash', 'password', 'token', 'access
 @Injectable()
 @EventSubscriber()
 export class RgpdSubscriber implements EntitySubscriberInterface<ObjectLiteral> {
+  private readonly logger = new Logger(RgpdSubscriber.name);
+
   constructor(
     dataSource: DataSource,
     private readonly rgpdAuditService: RgpdAuditService,
@@ -73,20 +75,30 @@ export class RgpdSubscriber implements EntitySubscriberInterface<ObjectLiteral> 
   }
 
   async afterUpdate(event: UpdateEvent<ObjectLiteral>): Promise<void> {
-    const fields = (event.updatedColumns ?? [])
-      .map((column) => column.propertyName)
+    // Modification par requête directe (repository.update) : TypeORM ne donne ni colonnes modifiées
+    // ni identifiant, seulement les valeurs posées. On journalise alors les noms des champs.
+    const columnNames = (event.updatedColumns ?? []).map((column) => column.propertyName);
+    const directValues = event.entity ? Object.keys(event.entity as object) : [];
+    const fields = (columnNames.length > 0 ? columnNames : directValues)
       .filter((name) => !HIDDEN_FIELD_NAMES.has(name.toLowerCase()))
       .slice(0, 8);
-    const detail =
-      fields.length > 0 ? `Champs modifiés : ${fields.join(', ')}` : 'Mise à jour';
-    await this.writeLog(event.metadata.tableName, this.resolveEntityId(event), RgpdAuditAction.UPDATE, detail);
+    const entityId = this.resolveEntityId(event);
+    const base = fields.length > 0 ? `Champs modifiés : ${fields.join(', ')}` : 'Mise à jour';
+    const detail = entityId === null ? `${base} (modification directe, élément non identifié)` : base;
+    await this.writeLog(event.metadata.tableName, entityId, RgpdAuditAction.UPDATE, detail);
   }
 
   async afterRemove(event: RemoveEvent<ObjectLiteral>): Promise<void> {
-    await this.writeLog(event.metadata.tableName, this.resolveEntityId(event), RgpdAuditAction.DELETE, 'Suppression');
+    const entityId = this.resolveEntityId(event);
+    await this.writeLog(
+      event.metadata.tableName,
+      entityId,
+      RgpdAuditAction.DELETE,
+      entityId === null ? 'Suppression directe (élément non identifié)' : 'Suppression',
+    );
   }
 
-  private resolveEntityId(
+  resolveEntityId(
     event: InsertEvent<ObjectLiteral> | UpdateEvent<ObjectLiteral> | RemoveEvent<ObjectLiteral>,
   ): number | null {
     const carrier = event as { entity?: { id?: unknown }; databaseEntity?: { id?: unknown } };
@@ -121,8 +133,9 @@ export class RgpdSubscriber implements EntitySubscriberInterface<ObjectLiteral> 
         detail,
       });
       void this.rgpdAlertsService.evaluateEvent(event);
-    } catch {
-      // La traçabilité ne doit jamais faire échouer l'écriture métier d'origine.
+    } catch (error) {
+      // La traçabilité ne doit jamais faire échouer l'écriture métier d'origine, mais l'échec se voit dans les logs.
+      this.logger.error(`Journal RGPD : écriture impossible (${tableName}) : ${(error as Error).message}`);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -29,6 +29,8 @@ const OFF_HOURS_DEDUPE_HOURS = 12;
 
 @Injectable()
 export class RgpdAlertsService {
+  private readonly logger = new Logger(RgpdAlertsService.name);
+
   constructor(
     @InjectRepository(RgpdAlert)
     private readonly alertsRepository: Repository<RgpdAlert>,
@@ -99,8 +101,9 @@ export class RgpdAlertsService {
           });
         }
       }
-    } catch {
-      // Une alerte ne doit jamais faire échouer l'écriture du journal.
+    } catch (error) {
+      // Une alerte ne doit jamais faire échouer l'écriture du journal, mais l'échec se voit dans les logs.
+      this.logger.error(`Journal RGPD : évaluation des alertes impossible : ${(error as Error).message}`);
     }
   }
 

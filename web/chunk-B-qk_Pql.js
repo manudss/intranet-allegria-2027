@@ -1,0 +1,1 @@
+var e={DRAFT:"Brouillon",TO_SCOUT:"\xC0 reconna\xEEtre",VALIDATED:"Valid\xE9"},t=["DRAFT","TO_SCOUT","VALIDATED"];export{e,t};

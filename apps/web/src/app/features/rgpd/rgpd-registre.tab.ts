@@ -13,6 +13,9 @@ interface Treatment {
   access: string;
 }
 
+/** Règle unique (décision d'Emmanuel) : tout est conservé jusqu'à 6 mois après l'événement. */
+const RETENTION_RULE = "Jusqu'à 6 mois après l'événement, puis serveur décommissionné";
+
 const TREATMENTS: readonly Treatment[] = [
   {
     title: 'Participants',
@@ -20,7 +23,7 @@ const TREATMENTS: readonly Treatment[] = [
     sensitive: false,
     purpose: 'Inscriptions, repas, hébergement',
     legalBasis: 'Contrat / intérêt légitime',
-    retention: "J+12 mois après l'événement",
+    retention: RETENTION_RULE,
     access: 'Coordination, inscriptions',
   },
   {
@@ -29,7 +32,7 @@ const TREATMENTS: readonly Treatment[] = [
     sensitive: true,
     purpose: 'Sécurité, allergies, soins',
     legalBasis: 'Consentement explicite',
-    retention: "Fin de l'événement + 3 mois",
+    retention: RETENTION_RULE,
     access: 'Équipe santé uniquement',
   },
   {
@@ -38,7 +41,7 @@ const TREATMENTS: readonly Treatment[] = [
     sensitive: false,
     purpose: 'Planning, affectations',
     legalBasis: 'Intérêt légitime',
-    retention: "24 mois d'inactivité",
+    retention: RETENTION_RULE,
     access: 'Coordination, resp. équipes',
   },
   {
@@ -47,7 +50,7 @@ const TREATMENTS: readonly Treatment[] = [
     sensitive: true,
     purpose: 'Hébergement des participants',
     legalBasis: 'Contrat',
-    retention: "J+12 mois après l'événement",
+    retention: RETENTION_RULE,
     access: 'Équipe hébergement',
   },
 ];

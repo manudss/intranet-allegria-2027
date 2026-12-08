@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RgpdAlertsTab } from './rgpd-alerts.tab';
 import { RgpdJournalTab } from './rgpd-journal.tab';
 import { RgpdPage } from './rgpd.page';
@@ -52,16 +52,21 @@ describe('RgpdJournalTab', () => {
     http.verify();
   });
 
-  it("construit l'URL d'export avec les filtres mais sans pagination", () => {
+  it("télécharge l'export CSV avec les filtres, sans pagination, via HttpClient (authentifié)", () => {
     const { http, component } = setup();
     http
       .expectOne((r) => r.url === '/api/rgpd/events')
       .flush({ items: [], total: 0, limit: 20, offset: 0, retentionNote: "Journaux conservés jusqu'à 6 mois après l'événement, puis serveur décommissionné" });
     component.category.set('SANTE');
-    const url = component.exportUrl();
-    expect(url).toContain('/api/rgpd/events/export?');
-    expect(url).toContain('category=SANTE');
-    expect(url).not.toContain('limit=');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    component.exportCsv();
+    const req = http.expectOne((r) => r.url === '/api/rgpd/events/export');
+    expect(req.request.params.get('category')).toBe('SANTE');
+    expect(req.request.params.has('limit')).toBe(false);
+    expect(req.request.responseType).toBe('blob');
+    req.flush(new Blob(['a;b']));
+    expect(component.exporting()).toBe(false);
     http.verify();
   });
 });

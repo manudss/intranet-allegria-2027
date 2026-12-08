@@ -108,7 +108,8 @@ export class RgpdAlertsService {
     const offset = Math.max(Number(query.offset) || 0, 0);
     const qb = this.alertsRepository
       .createQueryBuilder('alert')
-      .leftJoinAndSelect('alert.user', 'user')
+      .leftJoin('alert.user', 'user')
+      .addSelect(['user.id', 'user.email'])
       .orderBy('alert.createdAt', 'DESC')
       .addOrderBy('alert.id', 'DESC');
     if (query.status) {

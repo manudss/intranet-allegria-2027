@@ -4,7 +4,8 @@ import { RGPD_RETENTION_NOTE, RgpdAuditService } from './rgpd-audit.service';
 
 function buildQueryBuilder(result: [unknown[], number]) {
   return {
-    leftJoinAndSelect: vi.fn().mockReturnThis(),
+    leftJoin: vi.fn().mockReturnThis(),
+    addSelect: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockReturnThis(),
     addOrderBy: vi.fn().mockReturnThis(),
     andWhere: vi.fn().mockReturnThis(),
@@ -73,5 +74,34 @@ describe('RgpdAuditService', () => {
     expect(lines[1]).toContain('"coordination@allegria.local"');
     expect(lines[1]).toContain('"participants#12"');
     expect(lines[1]).toContain('""adresse""');
+  });
+
+  it("ne sélectionne de l'utilisateur que l'id et l'email (jamais le hash du mot de passe)", async () => {
+    const qb = buildQueryBuilder([[], 0]);
+    const { service } = buildService(qb);
+    await service.search({});
+    expect(qb.leftJoin).toHaveBeenCalledWith('event.user', 'user');
+    expect(qb.addSelect).toHaveBeenCalledWith(['user.id', 'user.email']);
+  });
+
+  it('refuse un filtre numérique invalide avec une erreur 400', async () => {
+    const { service } = buildService(buildQueryBuilder([[], 0]));
+    await expect(service.search({ userId: 'abc' })).rejects.toThrow('userId doit être un nombre entier');
+    await expect(service.search({ entityId: '1.5' })).rejects.toThrow('entityId');
+  });
+
+  it('neutralise les formules de tableur dans le CSV', async () => {
+    const row = {
+      createdAt: new Date('2027-07-20T12:00:00.000Z'),
+      user: { email: 'a@allegria.local' },
+      action: RgpdAuditAction.UPDATE,
+      category: RgpdDataCategory.PARTICIPANTS,
+      entityType: 'participants',
+      entityId: 1,
+      detail: '=HYPERLINK("x")',
+    };
+    const { service } = buildService(buildQueryBuilder([[row], 1]));
+    const csv = await service.exportCsv({});
+    expect(csv.split('\n')[1]).toContain('"\'=HYPERLINK(""x"")"');
   });
 });

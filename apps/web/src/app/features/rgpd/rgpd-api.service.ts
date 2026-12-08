@@ -119,11 +119,12 @@ export class RgpdApiService {
     });
   }
 
-  /** URL directe de l'export CSV (le navigateur télécharge ; l'appel est tracé côté serveur). */
-  exportEventsUrl(search: RgpdEventSearch): string {
-    const params = toParams({ ...search });
-    const qs = params.toString();
-    return qs ? `/api/rgpd/events/export?${qs}` : '/api/rgpd/events/export';
+  /** Export CSV du journal filtré. Téléchargé via HttpClient pour envoyer l'authentification ; l'appel est tracé côté serveur. */
+  exportEvents(search: RgpdEventSearch): Observable<Blob> {
+    return this.http.get('/api/rgpd/events/export', {
+      params: toParams({ ...search }),
+      responseType: 'blob',
+    });
   }
 
   listAlerts(status?: RgpdAlertStatus | ''): Observable<RgpdAlertListResult> {

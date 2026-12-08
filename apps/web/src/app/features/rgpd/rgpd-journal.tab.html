@@ -41,7 +41,10 @@
 } @else {
   <app-data-table [rows]="items()" [columns]="columns" />
   <div class="pager">
-    <a tuiButton appearance="flat" [href]="exportUrl()" download>Exporter le journal (CSV)</a>
+    <button tuiButton appearance="flat" type="button" [disabled]="exporting()" (click)="exportCsv()">Exporter le journal (CSV)</button>
+    @if (exportError()) {
+      <span class="retention" role="alert">L'export a échoué, réessaie.</span>
+    }
     @if (retentionNote(); as note) {
       <span class="retention">{{ note }}</span>
     }

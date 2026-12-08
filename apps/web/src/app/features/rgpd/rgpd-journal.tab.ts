@@ -132,11 +132,30 @@ export class RgpdJournalTab implements OnInit {
     this.load();
   }
 
-  exportUrl(): string {
+  readonly exporting = signal(false);
+  readonly exportError = signal(false);
+
+  exportCsv(): void {
     const search = this.currentSearch();
     delete search.limit;
     delete search.offset;
-    return this.api.exportEventsUrl(search);
+    this.exporting.set(true);
+    this.exportError.set(false);
+    this.api.exportEvents(search).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'journal-rgpd.csv';
+        link.click();
+        URL.revokeObjectURL(url);
+        this.exporting.set(false);
+      },
+      error: () => {
+        this.exportError.set(true);
+        this.exporting.set(false);
+      },
+    });
   }
 
   elementLabel(event: RgpdEvent): string {

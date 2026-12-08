@@ -52,7 +52,8 @@ export class RgpdAuditService {
 
     const qb = this.eventsRepository
       .createQueryBuilder('event')
-      .leftJoinAndSelect('event.user', 'user')
+      .leftJoin('event.user', 'user')
+      .addSelect(['user.id', 'user.email'])
       .orderBy('event.createdAt', 'DESC')
       .addOrderBy('event.id', 'DESC');
 
@@ -66,7 +67,8 @@ export class RgpdAuditService {
   async exportCsv(query: SearchRgpdEventsQueryDto): Promise<string> {
     const qb = this.eventsRepository
       .createQueryBuilder('event')
-      .leftJoinAndSelect('event.user', 'user')
+      .leftJoin('event.user', 'user')
+      .addSelect(['user.id', 'user.email'])
       .orderBy('event.createdAt', 'DESC')
       .addOrderBy('event.id', 'DESC');
     this.applyFilters(qb, query);
@@ -82,18 +84,24 @@ export class RgpdAuditService {
         event.entityId !== null ? `${event.entityType}#${event.entityId}` : event.entityType,
         event.detail ?? '',
       ]
-        .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+        .map((cell) => `"${this.neutralizeFormula(String(cell)).replace(/"/g, '""')}"`)
         .join(';'),
     );
     return [header, ...rows].join('\n');
+  }
+
+  /** Évite qu'un tableur interprète une cellule comme une formule (=, +, -, @). */
+  private neutralizeFormula(cell: string): string {
+    return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
   }
 
   private applyFilters(
     qb: SelectQueryBuilder<RgpdAuditEvent>,
     query: SearchRgpdEventsQueryDto,
   ): void {
-    if (query.userId !== undefined && query.userId !== null && query.userId !== '') {
-      qb.andWhere('event.user_id = :userId', { userId: Number(query.userId) });
+    const userId = this.parseOptionalInteger(query.userId, 'userId');
+    if (userId !== null) {
+      qb.andWhere('event.user_id = :userId', { userId });
     }
     if (query.action) {
       qb.andWhere('event.action = :action', { action: query.action });
@@ -104,8 +112,9 @@ export class RgpdAuditService {
     if (query.entityType?.trim()) {
       qb.andWhere('event.entityType = :entityType', { entityType: query.entityType.trim() });
     }
-    if (query.entityId !== undefined && query.entityId !== null && query.entityId !== '') {
-      qb.andWhere('event.entityId = :entityId', { entityId: Number(query.entityId) });
+    const entityId = this.parseOptionalInteger(query.entityId, 'entityId');
+    if (entityId !== null) {
+      qb.andWhere('event.entityId = :entityId', { entityId });
     }
     if (query.q?.trim()) {
       const search = `%${query.q.trim()}%`;
@@ -117,6 +126,16 @@ export class RgpdAuditService {
     if (query.to?.trim()) {
       qb.andWhere('event.createdAt <= :to', { to: this.parseDate(query.to, 'to') });
     }
+  }
+
+  /** Valeur absente = pas de filtre ; valeur non numérique = 400 (et non une erreur SQL 500). */
+  private parseOptionalInteger(value: number | string | undefined | null, fieldName: string): number | null {
+    if (value === undefined || value === null || value === '') return null;
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed)) {
+      throw new BadRequestException(`${fieldName} doit être un nombre entier`);
+    }
+    return parsed;
   }
 
   private parseDate(value: string, fieldName: string): string {

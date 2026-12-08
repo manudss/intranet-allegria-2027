@@ -139,6 +139,13 @@ export const appRoutes: Route[] = [
           ),
       },
       {
+        path: 'rgpd',
+        title: 'RGPD · Traçabilité',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN', 'COORDINATOR'] },
+        loadComponent: () => import('./features/rgpd/rgpd.page').then((m) => m.RgpdPage),
+      },
+      {
         path: 'journal-benevoles',
         title: 'Journal bénévoles',
         canActivate: [roleGuard],

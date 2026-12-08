@@ -87,6 +87,7 @@ import {
 import { insertDocumentLibraryDemo } from './document-library-demo-seed';
 import { insertPlacesDemo, loadPlaceIndex, type PlaceIndex } from './places-demo-seed';
 import { insertTrajetsDemo } from './trajets-demo-seed';
+import { seedRgpdAudit } from './rgpd-demo-seed';
 import dataSource from '../typeorm.config';
 import { computeTeamMaxSize, hasSecondaryAnimator } from './team-fill';
 
@@ -2299,6 +2300,9 @@ async function run(): Promise<void> {
 
     const documentLibrary = await insertDocumentLibraryDemo(dataSource);
 
+    const rgpdEvents = await seedRgpdAudit(dataSource, users);
+
+    console.log(`RGPD audit events: ${rgpdEvents}`);
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);
     console.log(`Users: ${users.length}`);

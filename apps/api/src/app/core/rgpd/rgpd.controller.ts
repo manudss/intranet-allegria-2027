@@ -1,0 +1,127 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Req,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AccessModule } from '../auth/access-module.decorator';
+import { AuthTokenGuard } from '../auth/auth-token.guard';
+import { RoleGuard } from '../auth/role.guard';
+import { RgpdAuditAction, RgpdDataCategory } from '../entities';
+import { RgpdAlertsService } from './rgpd-alerts.service';
+import { RgpdAuditService, RGPD_DEFAULT_RETENTION_DAYS } from './rgpd-audit.service';
+import { RgpdStatsService } from './rgpd-stats.service';
+import {
+  ListRgpdAlertsQueryDto,
+  RgpdStatsWindowQueryDto,
+  SearchRgpdEventsQueryDto,
+  UpdateRgpdAlertDto,
+} from './rgpd.types';
+
+type AuthenticatedRequest = { user?: { id: number } };
+
+@ApiTags('RGPD')
+@ApiBearerAuth('bearer')
+@UseGuards(AuthTokenGuard, RoleGuard)
+@Controller('rgpd')
+export class RgpdController {
+  constructor(
+    private readonly rgpdAuditService: RgpdAuditService,
+    private readonly rgpdAlertsService: RgpdAlertsService,
+    private readonly rgpdStatsService: RgpdStatsService,
+  ) {}
+
+  @ApiOperation({ summary: 'Configuration et durée de conservation du journal RGPD' })
+  @AccessModule('AUDIT')
+  @Get('config')
+  getConfig() {
+    const retentionDays = this.rgpdAuditService.retentionDays;
+    return {
+      retentionDays,
+      defaultRetentionDays: RGPD_DEFAULT_RETENTION_DAYS,
+      retentionLabel: `${Math.round(retentionDays / 30)} mois`,
+      recommendation: 'Recommandation CNIL sur la journalisation : 6 mois à 1 an',
+      recommendationUrl:
+        'https://www.cnil.fr/fr/la-cnil-publie-une-recommandation-relative-aux-mesures-de-journalisation',
+    };
+  }
+
+  @ApiOperation({ summary: 'Rechercher dans le journal de traçabilité RGPD' })
+  @AccessModule('AUDIT')
+  @Get('events')
+  search(@Query() query: SearchRgpdEventsQueryDto) {
+    return this.rgpdAuditService.search(query);
+  }
+
+  @ApiOperation({ summary: 'Exporter le journal filtré en CSV (tracé lui-même)' })
+  @AccessModule('AUDIT')
+  @Get('events/export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  async exportCsv(@Query() query: SearchRgpdEventsQueryDto, @Req() request: AuthenticatedRequest) {
+    // L'export du journal est journalisé comme tout export de données.
+    const csv = await this.rgpdAuditService.exportCsv(query);
+    void this.rgpdAuditService
+      .recordEvent({
+        userId: typeof request.user?.id === 'number' ? request.user.id : null,
+        action: RgpdAuditAction.EXPORT,
+        category: RgpdDataCategory.AUTRE,
+        entityType: 'rgpd_audit_events',
+        entityId: null,
+        detail: 'Export du journal RGPD (CSV)',
+      })
+      .catch(() => undefined);
+    return csv;
+  }
+
+  @ApiOperation({ summary: 'Lister les alertes RGPD' })
+  @AccessModule('AUDIT')
+  @Get('alerts')
+  listAlerts(@Query() query: ListRgpdAlertsQueryDto) {
+    return this.rgpdAlertsService.list(query);
+  }
+
+  @ApiOperation({ summary: "Changer le statut d'une alerte RGPD" })
+  @AccessModule('AUDIT')
+  @Patch('alerts/:id')
+  async updateAlert(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateRgpdAlertDto) {
+    const alert = await this.rgpdAlertsService.updateStatus(id, dto);
+    if (!alert) throw new NotFoundException('Alerte introuvable');
+    return alert;
+  }
+
+  @ApiOperation({ summary: 'Chiffres clés des 7 derniers jours' })
+  @AccessModule('AUDIT')
+  @Get('stats/summary')
+  summary() {
+    return this.rgpdStatsService.summary();
+  }
+
+  @ApiOperation({ summary: 'Événements par jour' })
+  @AccessModule('AUDIT')
+  @Get('stats/by-day')
+  byDay(@Query() query: RgpdStatsWindowQueryDto) {
+    return this.rgpdStatsService.byDay(query);
+  }
+
+  @ApiOperation({ summary: 'Activité quotidienne sur 12 mois (heatmap)' })
+  @AccessModule('AUDIT')
+  @Get('stats/heatmap')
+  heatmap() {
+    return this.rgpdStatsService.heatmap();
+  }
+
+  @ApiOperation({ summary: 'Répartition par type et par catégorie' })
+  @AccessModule('AUDIT')
+  @Get('stats/distribution')
+  distribution(@Query() query: RgpdStatsWindowQueryDto) {
+    return this.rgpdStatsService.distribution(query);
+  }
+}

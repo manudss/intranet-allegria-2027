@@ -1,0 +1,52 @@
+<div class="filters">
+  <label class="field">
+    <span>Du</span>
+    <input class="input" type="datetime-local" [ngModel]="from()" (ngModelChange)="from.set($event)" />
+  </label>
+  <label class="field">
+    <span>Au</span>
+    <input class="input" type="datetime-local" [ngModel]="to()" (ngModelChange)="to.set($event)" />
+  </label>
+  <label class="field">
+    <span>Utilisateur (id)</span>
+    <input class="input" type="number" min="1" [ngModel]="userId()" (ngModelChange)="userId.set($event)" />
+  </label>
+  <label class="field">
+    <span>Événement</span>
+    <select class="input" [ngModel]="action()" (ngModelChange)="action.set($event)">
+      <option value="">Tous types</option>
+      @for (value of actionOptions; track value) {
+        <option [value]="value">{{ actionLabels[value] }}</option>
+      }
+    </select>
+  </label>
+  <label class="field">
+    <span>Donnée concernée</span>
+    <select class="input" [ngModel]="category()" (ngModelChange)="category.set($event)">
+      <option value="">Toutes</option>
+      @for (value of categoryOptions; track value) {
+        <option [value]="value">{{ categoryLabels[value] }}</option>
+      }
+    </select>
+  </label>
+  <label class="field wide">
+    <span>Recherche</span>
+    <input class="input" [ngModel]="searchText()" (ngModelChange)="searchText.set($event)" placeholder="Dossier, élément, détail…" />
+  </label>
+  <button tuiButton type="button" (click)="applyFilters()">Filtrer</button>
+</div>
+
+@if (loading()) {
+  <app-loading-skeleton />
+} @else {
+  <app-data-table [rows]="items()" [columns]="columns" />
+  <div class="pager">
+    <a tuiButton appearance="flat" [href]="exportUrl()" download>Exporter le journal (CSV)</a>
+    @if (retentionDays() !== null) {
+      <span class="retention">Conservation : {{ retentionDays() }} jours, purge automatique</span>
+    }
+    <span>{{ total() }} résultat(s)</span>
+    <button tuiButton appearance="flat" type="button" [disabled]="offset() === 0" (click)="previousPage()">Précédent</button>
+    <button tuiButton appearance="flat" type="button" [disabled]="offset() + limit() >= total()" (click)="nextPage()">Suivant</button>
+  </div>
+}

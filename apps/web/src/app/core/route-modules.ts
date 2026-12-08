@@ -29,6 +29,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/acces/badges': 'BADGES',
   '/acces/attribution': 'BADGES',
   '/journal-benevoles': 'AUDIT',
+  '/rgpd': 'AUDIT',
   '/consignes-docs/gestion': 'DOCUMENTS',
   '/parametres-roles': 'ADMIN',
   '/donnees-exports': 'ADMIN',

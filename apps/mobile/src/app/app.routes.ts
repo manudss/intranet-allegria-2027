@@ -1,3 +1,4 @@
+import { rgpdRoleGuard } from './features/rgpd/rgpd-role.guard';
 import { Routes } from '@angular/router';
 import { scanRoleGuard } from './features/scan/scan-role.guard';
 import { authGuard } from './core/auth.guard';
@@ -104,6 +105,13 @@ export const appRoutes: Routes = [
         loadComponent: () =>
           import('./features/program/program').then((m) => m.ProgramComponent),
         title: 'Programme - ALEGRIA',
+      },
+      {
+        path: 'rgpd',
+        canActivate: [rgpdRoleGuard],
+        loadComponent: () =>
+          import('./features/rgpd/rgpd-journal.page').then((m) => m.RgpdJournalPage),
+        title: 'Traçabilité RGPD - ALEGRIA',
       },
       {
         path: 'infos',

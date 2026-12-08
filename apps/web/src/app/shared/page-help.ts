@@ -29,6 +29,10 @@ export const PAGE_HELP: Readonly<Record<string, PageHelp>> = {
   'equipes-operationnelles': { purpose: 'Les équipes de bénévoles qui font vivre le rassemblement, avec leur responsable.' },
   'missions-benevoles': { purpose: 'Les missions, leurs créneaux horaires et les bénévoles affectés.' },
   'journal-benevoles': { purpose: 'L’historique des changements sur les bénévoles et leurs missions.' },
+  'rgpd': {
+    purpose:
+      'La traçabilité RGPD : toutes les modifications et les accès aux données sensibles, les alertes, les statistiques et le registre des traitements.',
+  },
   hebergement: { purpose: 'Les logements des jeunes : familles d’accueil, hébergements collectifs et capacités.' },
   'hebergement/carte': { purpose: 'Les logements placés sur une carte.' },
   'hebergement/placement': { purpose: 'Placer les équipes dans les logements, avec une proposition à valider.' },

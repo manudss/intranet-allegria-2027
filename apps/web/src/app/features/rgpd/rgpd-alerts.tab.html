@@ -1,0 +1,62 @@
+<div class="filters">
+  <label class="field">
+    <span>Statut</span>
+    <select class="input" [ngModel]="statusFilter()" (ngModelChange)="setFilter($event)">
+      <option value="OPEN">À examiner</option>
+      <option value="RESOLVED">Traitées</option>
+      <option value="FALSE_POSITIVE">Fausses alertes</option>
+      <option value="">Toutes</option>
+    </select>
+  </label>
+</div>
+
+@if (loading()) {
+  <app-loading-skeleton />
+} @else if (items().length === 0) {
+  <tui-block class="empty">
+    Aucune alerte dans cet état. Les règles automatiques surveillent les volumes inhabituels,
+    les exports de données sensibles et les accès hors plage horaire habituelle.
+  </tui-block>
+} @else {
+  <div class="alert-list">
+    @for (alert of items(); track alert.id) {
+      <div class="alert-card" [class.critical]="alert.severity === 'CRITICAL'">
+        <span class="dot" [class.critical]="alert.severity === 'CRITICAL'"></span>
+        <div class="body">
+          <div class="head">
+            <b>{{ alert.message }}</b>
+            <tui-badge
+              [appearance]="alert.status === 'OPEN' ? 'warning' : 'neutral'"
+              [value]="statusLabels[alert.status]"
+              size="s"
+            ></tui-badge>
+          </div>
+          <div class="meta">
+            {{ formatDateTime(alert.createdAt) }} · {{ actorEmail(alert) }} · règle {{ alert.rule }}
+          </div>
+        </div>
+        @if (isOpen(alert)) {
+          <div class="actions">
+            <button
+              tuiButton
+              appearance="flat"
+              size="s"
+              type="button"
+              [disabled]="busyId() === alert.id"
+              (click)="mark(alert, 'RESOLVED')"
+            >Marquer traitée</button>
+            <button
+              tuiButton
+              appearance="flat"
+              size="s"
+              type="button"
+              [disabled]="busyId() === alert.id"
+              (click)="mark(alert, 'FALSE_POSITIVE')"
+            >Fausse alerte</button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+  <div class="pager"><span>{{ total() }} alerte(s)</span></div>
+}

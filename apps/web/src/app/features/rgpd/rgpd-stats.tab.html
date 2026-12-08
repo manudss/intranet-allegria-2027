@@ -1,0 +1,78 @@
+@if (loading()) {
+  <app-loading-skeleton />
+} @else {
+  <div class="kpis">
+    <div class="kpi">
+      <div class="value">{{ summary()?.modifications ?? 0 }}</div>
+      <div class="label">Modifications · 7 derniers jours</div>
+      <div class="trend">{{ modificationsTrend() }}</div>
+    </div>
+    <div class="kpi">
+      <div class="value">{{ summary()?.sensitiveAccess ?? 0 }}</div>
+      <div class="label">Accès aux données sensibles · 7 j</div>
+      <div class="trend">{{ sensitiveBreakdown() }}</div>
+    </div>
+    <div class="kpi">
+      <div class="value">{{ summary()?.exports ?? 0 }}</div>
+      <div class="label">Exports de données · 7 j</div>
+      <div class="trend">Tous tracés</div>
+    </div>
+    <div class="kpi alert">
+      <div class="value warn">{{ summary()?.openAlerts ?? 0 }}</div>
+      <div class="label">Alertes actives</div>
+      <div class="trend">Onglet Alertes</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Activité sur 12 mois</h3>
+    <p class="hint">Chaque carré = 1 jour (modifications + accès sensibles), comme le graphe de contributions GitHub.</p>
+    <div class="heatmap" role="img" aria-label="Activité quotidienne sur douze mois">
+      @for (cell of heatCells(); track cell.day) {
+        <i [attr.data-level]="cell.level" [title]="heatTooltip(cell)"></i>
+      }
+    </div>
+    <div class="legend">
+      Moins
+      <i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i>
+      Plus
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Événements par jour</h3>
+    <p class="hint">La période sélectionnée pilote aussi la répartition par type d'événement.</p>
+    <div class="window">
+      <label class="field">
+        <span>Du</span>
+        <input class="input" type="date" [ngModel]="from()" (ngModelChange)="from.set($event)" />
+      </label>
+      <label class="field">
+        <span>Au</span>
+        <input class="input" type="date" [ngModel]="to()" (ngModelChange)="to.set($event)" />
+      </label>
+      <button tuiButton appearance="flat" type="button" (click)="applyWindow()">Appliquer</button>
+    </div>
+    <div class="bars">
+      @for (day of byDay()?.days ?? []; track day.day) {
+        <div class="bar" [title]="day.day + ' : ' + day.total + ' événement(s)'">
+          <i [style.height.px]="barHeight(day.total)"></i>
+          <span>{{ day.day.slice(8) }}</span>
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Répartition par type d'événement</h3>
+    <div class="dist">
+      @for (row of distribution()?.byAction ?? []; track row.action) {
+        <div class="dist-row">
+          <div class="name">{{ actionLabels[row.action] }}</div>
+          <div class="track"><i [style.width.%]="distWidth(row.count)"></i></div>
+          <div class="pct">{{ distPercent(row.count) }} %</div>
+        </div>
+      }
+    </div>
+  </div>
+}

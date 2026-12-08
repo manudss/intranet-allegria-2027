@@ -1,0 +1,122 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it } from 'vitest';
+import { RgpdAlertsTab } from './rgpd-alerts.tab';
+import { RgpdJournalTab } from './rgpd-journal.tab';
+import { RgpdPage } from './rgpd.page';
+
+const EVENT = {
+  id: 1,
+  createdAt: '2027-07-20T12:00:00.000Z',
+  action: 'VIEW',
+  category: 'SANTE',
+  entityType: 'participant_health',
+  entityId: 1284,
+  detail: 'Vue détaillée',
+  user: { id: 3, email: 'sante@allegria.local' },
+};
+
+const ALERT = {
+  id: 5,
+  rule: 'SENSITIVE_EXPORT',
+  severity: 'CRITICAL',
+  status: 'OPEN',
+  message: 'Export de données santé',
+  createdAt: '2027-07-20T12:00:00.000Z',
+  user: { id: 2, email: 'coordination@allegria.local' },
+};
+
+describe('RgpdJournalTab', () => {
+  function setup() {
+    TestBed.configureTestingModule({
+      imports: [RgpdJournalTab],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const fixture = TestBed.createComponent(RgpdJournalTab);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    return { fixture, http, component: fixture.componentInstance };
+  }
+
+  it('charge le journal et affiche le total et la conservation', () => {
+    const { fixture, http } = setup();
+    http
+      .expectOne((r) => r.url === '/api/rgpd/events')
+      .flush({ items: [EVENT], total: 1, limit: 20, offset: 0, retentionDays: 183 });
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('1 résultat(s)');
+    expect(text).toContain('183 jours');
+    http.verify();
+  });
+
+  it("construit l'URL d'export avec les filtres mais sans pagination", () => {
+    const { http, component } = setup();
+    http
+      .expectOne((r) => r.url === '/api/rgpd/events')
+      .flush({ items: [], total: 0, limit: 20, offset: 0, retentionDays: 183 });
+    component.category.set('SANTE');
+    const url = component.exportUrl();
+    expect(url).toContain('/api/rgpd/events/export?');
+    expect(url).toContain('category=SANTE');
+    expect(url).not.toContain('limit=');
+    http.verify();
+  });
+});
+
+describe('RgpdAlertsTab', () => {
+  it('charge les alertes ouvertes et en marque une comme traitée', () => {
+    TestBed.configureTestingModule({
+      imports: [RgpdAlertsTab],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const fixture = TestBed.createComponent(RgpdAlertsTab);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http
+      .expectOne((r) => r.url === '/api/rgpd/alerts' && r.params.get('status') === 'OPEN')
+      .flush({ items: [ALERT], total: 1, limit: 50, offset: 0 });
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    component.mark({ ...ALERT, status: 'OPEN' } as never, 'RESOLVED');
+    const update = http.expectOne('/api/rgpd/alerts/5');
+    expect(update.request.method).toBe('PATCH');
+    expect(update.request.body).toEqual({ status: 'RESOLVED' });
+    update.flush({ ...ALERT, status: 'RESOLVED' });
+    http
+      .expectOne((r) => r.url === '/api/rgpd/alerts')
+      .flush({ items: [], total: 0, limit: 50, offset: 0 });
+    http.verify();
+  });
+});
+
+describe('RgpdPage', () => {
+  it("affiche le nombre d'alertes ouvertes dans l'onglet", () => {
+    TestBed.configureTestingModule({
+      imports: [RgpdPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const fixture = TestBed.createComponent(RgpdPage);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/rgpd/stats/summary').flush({
+      modifications: 12,
+      modificationsPrevious: 10,
+      sensitiveAccess: 5,
+      exports: 1,
+      openAlerts: 2,
+      sensitiveByCategory: [],
+    });
+    http
+      .expectOne((r) => r.url === '/api/rgpd/events')
+      .flush({ items: [], total: 0, limit: 20, offset: 0, retentionDays: 183 });
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Journal');
+    expect(text).toContain('Registre');
+    http.verify();
+  });
+});

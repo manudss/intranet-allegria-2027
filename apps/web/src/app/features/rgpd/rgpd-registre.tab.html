@@ -1,0 +1,65 @@
+<div class="grid-cards">
+  @for (treatment of treatments; track treatment.title) {
+    <div class="tcard" [class.sensitive]="treatment.sensitive">
+      <h3><tui-icon [icon]="treatment.icon" /> {{ treatment.title }}</h3>
+      <div class="trow"><span class="key">Finalité</span><span class="val">{{ treatment.purpose }}</span></div>
+      <div class="trow"><span class="key">Base légale</span><span class="val">{{ treatment.legalBasis }}</span></div>
+      <div class="trow"><span class="key">Conservation</span><span class="val">{{ treatment.retention }}</span></div>
+      <div class="trow"><span class="key">Accès</span><span class="val">{{ treatment.access }}</span></div>
+    </div>
+  }
+</div>
+
+<div class="registre-grid">
+  <div class="card">
+    <h3>Mesures en place</h3>
+    <div class="chips">
+      @for (measure of measures; track measure.label) {
+        <span class="chip" [class.ok]="measure.active">
+          {{ measure.active ? '✓ ' : '' }}{{ measure.label }}
+        </span>
+      }
+    </div>
+    @if (config(); as cfg) {
+      <p class="hint retention">
+        {{ cfg.retentionNote }}.
+        {{ cfg.recommendation }}.
+      </p>
+    }
+  </div>
+
+  <div class="card">
+    <h3>Qui a accès à quoi</h3>
+    <table class="matrix">
+      <thead>
+        <tr><th>Rôle</th><th>Participants</th><th>Santé</th><th>Bénévoles</th><th>Familles</th></tr>
+      </thead>
+      <tbody>
+        @for (row of accessMatrix; track row.role) {
+          <tr>
+            <td>{{ row.role }}</td>
+            <td [class.yes]="row.participants" [class.no]="!row.participants">{{ row.participants ? '✓' : '—' }}</td>
+            <td [class.yes]="row.sante" [class.no]="!row.sante">{{ row.sante ? '✓' : '—' }}</td>
+            <td [class.yes]="row.benevoles" [class.no]="!row.benevoles">{{ row.benevoles ? '✓' : '—' }}</td>
+            <td [class.yes]="row.familles" [class.no]="!row.familles">{{ row.familles ? '✓' : '—' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="hint">Matrice de départ, indicative ; les droits effectifs se règlent dans Paramètres et rôles.</p>
+  </div>
+
+  <div class="card">
+    <h3>Accès par catégorie · 30 j</h3>
+    <div class="donut-wrap">
+      <div class="donut" [style]="donutStyle()"><span>{{ donutTotal() }}</span></div>
+      <div class="keys">
+        @for (key of donutKeys(); track key.label) {
+          <span><i [style.background]="key.color"></i>{{ key.label }} · {{ key.count }}</span>
+        }
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="hint sources">Sources : cnil.fr — registre des traitements (art. 30), données sensibles (art. 9), recommandation sur la journalisation. Repères généraux, pas un avis juridique.</p>

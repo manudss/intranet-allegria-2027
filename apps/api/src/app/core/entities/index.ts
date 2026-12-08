@@ -96,3 +96,8 @@ export { GatheringCar } from './gathering-car.entity';
 export { GatheringCarStop } from './gathering-car-stop.entity';
 export { GatheringCarAssignment } from './gathering-car-assignment.entity';
 export { GatheringCarPerson } from './gathering-car-person.entity';
+export { RgpdAuditAction } from './rgpd-audit-action.enum';
+export { RgpdDataCategory, RGPD_SENSITIVE_CATEGORIES } from './rgpd-data-category.enum';
+export { RgpdAlertSeverity, RgpdAlertStatus } from './rgpd-alert.enums';
+export { RgpdAuditEvent } from './rgpd-audit-event.entity';
+export { RgpdAlert } from './rgpd-alert.entity';

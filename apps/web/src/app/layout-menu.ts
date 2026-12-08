@@ -116,6 +116,7 @@ export const NAV_GROUPS: MenuGroup[] = [
       { label: 'Utilisateurs', path: '/utilisateurs', icon: '@tui.users' },
       { label: 'Paramètres et rôles', path: '/parametres-roles', icon: '@tui.settings' },
       { label: 'Journal bénévoles', path: '/journal-benevoles', icon: '@tui.file-text' },
+      { label: 'RGPD · Traçabilité', path: '/rgpd', icon: '@tui.shield-check' },
       { label: 'Données et exports', path: '/donnees-exports', icon: '@tui.database' },
     ],
   },

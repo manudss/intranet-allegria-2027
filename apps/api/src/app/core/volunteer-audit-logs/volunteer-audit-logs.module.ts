@@ -21,6 +21,6 @@ import { VolunteerAuditLogsService } from './volunteer-audit-logs.service';
       useClass: AuditContextInterceptor,
     },
   ],
-  exports: [VolunteerAuditLogsService],
+  exports: [VolunteerAuditLogsService, AuditContextService],
 })
 export class VolunteerAuditLogsModule {}

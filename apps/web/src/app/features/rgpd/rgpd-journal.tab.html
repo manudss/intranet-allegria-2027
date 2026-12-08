@@ -1,0 +1,60 @@
+<div class="filters">
+  <tui-textfield iconStart="@tui.calendar" class="filter">
+    <label tuiLabel for="rgpd-periode">Période</label>
+    <input tuiInputDateRange id="rgpd-periode" [ngModel]="period()" (ngModelChange)="period.set($event)" />
+    <tui-calendar-range *tuiDropdown />
+  </tui-textfield>
+  <app-select-field
+    class="filter"
+    label="Utilisateur"
+    icon="@tui.user"
+    [searchable]="true"
+    [options]="userOptions()"
+    [value]="userId()"
+    (valueChange)="userId.set($event)"
+  />
+  <app-select-field
+    class="filter"
+    label="Événement"
+    [options]="actionSelectOptions"
+    [value]="action() || null"
+    (valueChange)="action.set($event ?? '')"
+  />
+  <app-select-field
+    class="filter"
+    label="Donnée concernée"
+    [options]="categorySelectOptions"
+    [value]="category() || null"
+    (valueChange)="category.set($event ?? '')"
+  />
+  <tui-textfield iconStart="@tui.search" class="filter wide">
+    <label tuiLabel for="rgpd-recherche">Recherche</label>
+    <input
+      tuiInput
+      id="rgpd-recherche"
+      placeholder="Dossier, élément, détail…"
+      [ngModel]="searchText()"
+      (ngModelChange)="searchText.set($event)"
+      (keydown.enter)="applyFilters()"
+    />
+  </tui-textfield>
+  <button tuiButton type="button" (click)="applyFilters()">Filtrer</button>
+</div>
+
+@if (loading()) {
+  <app-loading-skeleton />
+} @else {
+  <app-data-table [rows]="items()" [columns]="columns" [tools]="false" />
+  <div class="pager">
+    <button tuiButton appearance="flat" type="button" [disabled]="exporting()" (click)="exportCsv()">Exporter le journal (CSV)</button>
+    @if (exportError()) {
+      <span class="retention" role="alert">L'export a échoué, réessaie.</span>
+    }
+    @if (retentionNote(); as note) {
+      <span class="retention">{{ note }}</span>
+    }
+    <span>{{ total() }} résultat(s)</span>
+    <button tuiButton appearance="flat" type="button" [disabled]="offset() === 0" (click)="previousPage()">Précédent</button>
+    <button tuiButton appearance="flat" type="button" [disabled]="offset() + limit() >= total()" (click)="nextPage()">Suivant</button>
+  </div>
+}

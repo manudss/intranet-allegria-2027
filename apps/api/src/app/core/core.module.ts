@@ -17,6 +17,7 @@ import { VolunteersModule } from './volunteers/volunteers.module';
 import { VolunteerMissionsModule } from './volunteer-missions/volunteer-missions.module';
 import { VolunteerShiftAssignmentsModule } from './volunteer-shift-assignments/volunteer-shift-assignments.module';
 import { VolunteerAuditLogsModule } from './volunteer-audit-logs/volunteer-audit-logs.module';
+import { RgpdModule } from './rgpd/rgpd.module';
 import { OperationalDashboardModule } from './operational-dashboard/operational-dashboard.module';
 import { PublicRegistrationsModule } from './public-registrations/public-registrations.module';
 import { ProgramModule } from './program/program.module';
@@ -48,6 +49,7 @@ import { GatheringTransportsModule } from './gathering-transports/gathering-tran
     VolunteerMissionsModule,
     VolunteerShiftAssignmentsModule,
     VolunteerAuditLogsModule,
+    RgpdModule,
     VolunteerSkillsModule,
     HostFamiliesModule,
     AssignmentsModule,

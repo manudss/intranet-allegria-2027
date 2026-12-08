@@ -21,11 +21,7 @@ import { RgpdStatsTab } from './rgpd-stats.tab';
         <button tuiTab type="button">
           Alertes
           @if (openAlerts() > 0) {
-            <tui-badge
-              status="error"
-              [value]="openAlerts()"
-              size="s"
-            ></tui-badge>
+            <span tuiBadge size="s" appearance="negative">{{ openAlerts() }}</span>
           }
         </button>
         <button tuiTab type="button">Statistiques</button>

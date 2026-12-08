@@ -13,10 +13,10 @@
 @if (loading()) {
   <app-loading-skeleton />
 } @else if (items().length === 0) {
-  <tui-block class="empty">
+  <div class="empty">
     Aucune alerte dans cet état. Les règles automatiques surveillent les volumes inhabituels,
     les exports de données sensibles et les accès hors plage horaire habituelle.
-  </tui-block>
+  </div>
 } @else {
   <div class="alert-list">
     @for (alert of items(); track alert.id) {
@@ -25,11 +25,7 @@
         <div class="body">
           <div class="head">
             <b>{{ alert.message }}</b>
-            <tui-badge
-              [appearance]="alert.status === 'OPEN' ? 'warning' : 'neutral'"
-              [value]="statusLabels[alert.status]"
-              size="s"
-            ></tui-badge>
+            <span tuiBadge size="s" [appearance]="alert.status === 'OPEN' ? 'warning' : 'neutral'">{{ statusLabels[alert.status] }}</span>
           </div>
           <div class="meta">
             {{ formatDateTime(alert.createdAt) }} · {{ actorEmail(alert) }} · règle {{ alert.rule }}

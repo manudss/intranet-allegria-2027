@@ -28,7 +28,7 @@ describe('RgpdJournalPage', () => {
         },
       ],
       total: 1,
-      retentionDays: 183,
+      retentionNote: 'x',
     });
     http.expectOne('/api/rgpd/stats/by-day').flush({ days: [{ day: '2027-07-20', total: 3 }] });
     fixture.detectChanges();
@@ -37,7 +37,7 @@ describe('RgpdJournalPage', () => {
     fixture.componentInstance.select('SENSITIVE');
     const req = http.expectOne((r) => r.url === '/api/rgpd/events');
     expect(req.request.params.get('category')).toBe('SANTE');
-    req.flush({ items: [], total: 0, retentionDays: 183 });
+    req.flush({ items: [], total: 0, retentionNote: 'x' });
     http.verify();
   });
 });

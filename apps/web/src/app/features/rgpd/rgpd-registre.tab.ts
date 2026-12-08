@@ -54,7 +54,7 @@ const TREATMENTS: readonly Treatment[] = [
 
 const MEASURES: readonly { label: string; active: boolean }[] = [
   { label: 'Journalisation de tous les accès', active: true },
-  { label: 'Purge automatique des journaux', active: true },
+  { label: 'Journaux conservés jusqu\'à 6 mois après l\'événement', active: true },
   { label: 'Rôles et droits par équipe', active: true },
   { label: "Export « droit d'accès » par personne", active: true },
   { label: 'Anonymisation des vues restauration', active: true },

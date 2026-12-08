@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RgpdAuditAction, RgpdDataCategory } from '../entities';
-import { RGPD_DEFAULT_RETENTION_DAYS, RgpdAuditService } from './rgpd-audit.service';
+import { RGPD_RETENTION_NOTE, RgpdAuditService } from './rgpd-audit.service';
 
 function buildQueryBuilder(result: [unknown[], number]) {
   return {
@@ -15,16 +15,13 @@ function buildQueryBuilder(result: [unknown[], number]) {
   };
 }
 
-function buildService(qb: unknown, retentionDays?: string) {
+function buildService(qb: unknown) {
   const repository = {
     create: vi.fn((payload) => payload),
     save: vi.fn(async (payload) => ({ id: 1, ...payload })),
     createQueryBuilder: vi.fn(() => qb),
   };
-  const configService = {
-    get: vi.fn((key: string) => (key === 'RGPD_AUDIT_RETENTION_DAYS' ? retentionDays : undefined)),
-  };
-  const service = new RgpdAuditService(repository as never, configService as never);
+  const service = new RgpdAuditService(repository as never);
   return { service, repository };
 }
 
@@ -48,16 +45,14 @@ describe('RgpdAuditService', () => {
     expect(qb.skip).toHaveBeenCalledWith(20);
     expect(qb.take).toHaveBeenCalledWith(10);
     expect(qb.andWhere).toHaveBeenCalledTimes(8);
-    expect(result.retentionDays).toBe(RGPD_DEFAULT_RETENTION_DAYS);
+    expect(result.retentionNote).toBe(RGPD_RETENTION_NOTE);
   });
 
-  it("la durée de conservation est configurable et vaut 6 mois par défaut", () => {
-    const { service: byDefault } = buildService(buildQueryBuilder([[], 0]), undefined);
-    expect(byDefault.retentionDays).toBe(183);
-    const { service: custom } = buildService(buildQueryBuilder([[], 0]), '92');
-    expect(custom.retentionDays).toBe(92);
-    const { service: invalid } = buildService(buildQueryBuilder([[], 0]), 'abc');
-    expect(invalid.retentionDays).toBe(RGPD_DEFAULT_RETENTION_DAYS);
+  it("n'a pas de purge automatique et annonce la conservation 6 mois après l'événement", () => {
+    const { service } = buildService(buildQueryBuilder([[], 0]));
+    expect((service as unknown as Record<string, unknown>)['purgeExpiredEvents']).toBeUndefined();
+    expect(RGPD_RETENTION_NOTE).toContain("6 mois après l'événement");
+    expect(RGPD_RETENTION_NOTE).toContain('décommissionné');
   });
 
   it("exporte un CSV échappé avec l'identité de l'utilisateur", async () => {

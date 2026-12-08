@@ -41,7 +41,7 @@ export interface RgpdEventSearchResult {
   total: number;
   limit: number;
   offset: number;
-  retentionDays: number;
+  retentionNote: string;
 }
 
 export interface RgpdAlert {
@@ -94,9 +94,7 @@ export interface RgpdDistributionResult {
 }
 
 export interface RgpdConfig {
-  retentionDays: number;
-  defaultRetentionDays: number;
-  retentionLabel: string;
+  retentionNote: string;
   recommendation: string;
   recommendationUrl: string;
 }

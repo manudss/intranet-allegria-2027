@@ -1,5 +1,4 @@
-import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import {
@@ -19,51 +18,21 @@ export type RgpdEventPayload = {
   detail: string | null;
 };
 
-/** Durée par défaut : 6 mois, borne basse de la recommandation CNIL sur la journalisation (6 mois à 1 an). */
-export const RGPD_DEFAULT_RETENTION_DAYS = 183;
+/**
+ * Pas de purge automatique : tout est conservé pendant l'événement. La conservation de 6 mois
+ * (borne basse de la recommandation CNIL) court après l'événement, puis le serveur est décommissionné.
+ */
+export const RGPD_RETENTION_NOTE =
+  "Journaux conservés jusqu'à 6 mois après l'événement, puis serveur décommissionné";
 
 const MAX_DETAIL_LENGTH = 300;
 
 @Injectable()
-export class RgpdAuditService implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(RgpdAuditService.name);
-  private purgeTimer: NodeJS.Timeout | null = null;
-
+export class RgpdAuditService {
   constructor(
     @InjectRepository(RgpdAuditEvent)
     private readonly eventsRepository: Repository<RgpdAuditEvent>,
-    private readonly configService: ConfigService,
   ) {}
-
-  onModuleInit(): void {
-    void this.purgeExpiredEvents();
-    this.purgeTimer = setInterval(() => void this.purgeExpiredEvents(), 24 * 60 * 60 * 1000);
-    this.purgeTimer.unref();
-  }
-
-  onModuleDestroy(): void {
-    if (this.purgeTimer) clearInterval(this.purgeTimer);
-  }
-
-  get retentionDays(): number {
-    const fromEnv = Number(this.configService.get<string>('RGPD_AUDIT_RETENTION_DAYS'));
-    return Number.isFinite(fromEnv) && fromEnv > 0 ? Math.floor(fromEnv) : RGPD_DEFAULT_RETENTION_DAYS;
-  }
-
-  /** Purge automatique du journal au-delà de la durée de conservation configurée. */
-  async purgeExpiredEvents(): Promise<number> {
-    const cutoff = new Date(Date.now() - this.retentionDays * 24 * 60 * 60 * 1000);
-    const result = await this.eventsRepository
-      .createQueryBuilder()
-      .delete()
-      .where('"createdAt" < :cutoff', { cutoff })
-      .execute();
-    const deleted = result.affected ?? 0;
-    if (deleted > 0) {
-      this.logger.log(`Purge RGPD : ${deleted} événement(s) de plus de ${this.retentionDays} jours supprimés.`);
-    }
-    return deleted;
-  }
 
   async recordEvent(payload: RgpdEventPayload): Promise<RgpdAuditEvent> {
     const event = this.eventsRepository.create({
@@ -90,7 +59,7 @@ export class RgpdAuditService implements OnModuleInit, OnModuleDestroy {
     this.applyFilters(qb, query);
 
     const [items, total] = await qb.skip(offset).take(limit).getManyAndCount();
-    return { items, total, limit, offset, retentionDays: this.retentionDays };
+    return { items, total, limit, offset, retentionNote: RGPD_RETENTION_NOTE };
   }
 
   /** Export CSV du journal filtré (droit d'accès : filtrer par entityType + entityId de la personne). */

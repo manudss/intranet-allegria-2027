@@ -44,11 +44,11 @@ describe('RgpdJournalTab', () => {
     const { fixture, http } = setup();
     http
       .expectOne((r) => r.url === '/api/rgpd/events')
-      .flush({ items: [EVENT], total: 1, limit: 20, offset: 0, retentionDays: 183 });
+      .flush({ items: [EVENT], total: 1, limit: 20, offset: 0, retentionNote: "Journaux conservés jusqu'à 6 mois après l'événement, puis serveur décommissionné" });
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('1 résultat(s)');
-    expect(text).toContain('183 jours');
+    expect(text).toContain("6 mois après l'événement");
     http.verify();
   });
 
@@ -56,7 +56,7 @@ describe('RgpdJournalTab', () => {
     const { http, component } = setup();
     http
       .expectOne((r) => r.url === '/api/rgpd/events')
-      .flush({ items: [], total: 0, limit: 20, offset: 0, retentionDays: 183 });
+      .flush({ items: [], total: 0, limit: 20, offset: 0, retentionNote: "Journaux conservés jusqu'à 6 mois après l'événement, puis serveur décommissionné" });
     component.category.set('SANTE');
     const url = component.exportUrl();
     expect(url).toContain('/api/rgpd/events/export?');
@@ -112,7 +112,7 @@ describe('RgpdPage', () => {
     });
     http
       .expectOne((r) => r.url === '/api/rgpd/events')
-      .flush({ items: [], total: 0, limit: 20, offset: 0, retentionDays: 183 });
+      .flush({ items: [], total: 0, limit: 20, offset: 0, retentionNote: "Journaux conservés jusqu'à 6 mois après l'événement, puis serveur décommissionné" });
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Journal');

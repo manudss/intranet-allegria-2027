@@ -22,7 +22,7 @@
     </div>
     @if (config(); as cfg) {
       <p class="hint retention">
-        Conservation des journaux : {{ cfg.retentionLabel }} (purge automatique).
+        {{ cfg.retentionNote }}.
         {{ cfg.recommendation }}.
       </p>
     }

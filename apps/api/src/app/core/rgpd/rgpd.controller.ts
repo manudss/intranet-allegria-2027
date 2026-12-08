@@ -17,7 +17,7 @@ import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
 import { RgpdAuditAction, RgpdDataCategory } from '../entities';
 import { RgpdAlertsService } from './rgpd-alerts.service';
-import { RgpdAuditService, RGPD_DEFAULT_RETENTION_DAYS } from './rgpd-audit.service';
+import { RgpdAuditService, RGPD_RETENTION_NOTE } from './rgpd-audit.service';
 import { RgpdStatsService } from './rgpd-stats.service';
 import {
   ListRgpdAlertsQueryDto,
@@ -43,11 +43,8 @@ export class RgpdController {
   @AccessModule('AUDIT')
   @Get('config')
   getConfig() {
-    const retentionDays = this.rgpdAuditService.retentionDays;
     return {
-      retentionDays,
-      defaultRetentionDays: RGPD_DEFAULT_RETENTION_DAYS,
-      retentionLabel: `${Math.round(retentionDays / 30)} mois`,
+      retentionNote: RGPD_RETENTION_NOTE,
       recommendation: 'Recommandation CNIL sur la journalisation : 6 mois à 1 an',
       recommendationUrl:
         'https://www.cnil.fr/fr/la-cnil-publie-une-recommandation-relative-aux-mesures-de-journalisation',

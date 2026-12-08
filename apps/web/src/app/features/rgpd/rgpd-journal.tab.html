@@ -42,8 +42,8 @@
   <app-data-table [rows]="items()" [columns]="columns" />
   <div class="pager">
     <a tuiButton appearance="flat" [href]="exportUrl()" download>Exporter le journal (CSV)</a>
-    @if (retentionDays() !== null) {
-      <span class="retention">Conservation : {{ retentionDays() }} jours, purge automatique</span>
+    @if (retentionNote(); as note) {
+      <span class="retention">{{ note }}</span>
     }
     <span>{{ total() }} résultat(s)</span>
     <button tuiButton appearance="flat" type="button" [disabled]="offset() === 0" (click)="previousPage()">Précédent</button>

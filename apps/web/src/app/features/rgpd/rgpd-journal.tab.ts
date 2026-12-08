@@ -36,7 +36,7 @@ export class RgpdJournalTab implements OnInit {
   readonly limit = signal(20);
   readonly offset = signal(0);
   readonly loading = signal(true);
-  readonly retentionDays = signal<number | null>(null);
+  readonly retentionNote = signal<string | null>(null);
 
   readonly from = signal('');
   readonly to = signal('');
@@ -106,7 +106,7 @@ export class RgpdJournalTab implements OnInit {
       next: (result) => {
         this.items.set(result.items);
         this.total.set(result.total);
-        this.retentionDays.set(result.retentionDays);
+        this.retentionNote.set(result.retentionNote);
         this.loading.set(false);
       },
       error: () => {

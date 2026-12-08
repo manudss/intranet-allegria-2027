@@ -18,7 +18,7 @@ export interface RgpdMobileEvent {
 interface EventsResult {
   items: RgpdMobileEvent[];
   total: number;
-  retentionDays: number;
+  retentionNote: string;
 }
 
 interface ByDayResult {
@@ -51,8 +51,8 @@ const CATEGORIES: Record<string, string> = {
       <h1>Traçabilité RGPD</h1>
       <p class="sub">
         Qui a consulté ou modifié les données.
-        @if (retentionDays() > 0) {
-          Conservation : {{ retentionDays() }} jours.
+        @if (retentionNote()) {
+          {{ retentionNote() }}.
         }
       </p>
 
@@ -127,7 +127,7 @@ export class RgpdJournalPage {
   readonly events = signal<RgpdMobileEvent[]>([]);
   readonly loading = signal(true);
   readonly error = signal(false);
-  readonly retentionDays = signal(0);
+  readonly retentionNote = signal('');
   private readonly days = signal<{ day: string; total: number }[]>([]);
   readonly bars = computed(() => {
     const days = this.days();
@@ -174,7 +174,7 @@ export class RgpdJournalPage {
     this.http.get<EventsResult>('/api/rgpd/events', { params }).subscribe({
       next: (r) => {
         this.events.set(r.items);
-        this.retentionDays.set(r.retentionDays);
+        this.retentionNote.set(r.retentionNote);
         this.loading.set(false);
       },
       error: () => {

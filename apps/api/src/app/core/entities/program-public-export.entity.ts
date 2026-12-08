@@ -1,10 +1,27 @@
 import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 
+export interface PublicExportTrajetStep {
+  label: string;
+}
+
+export interface PublicExportTrajet {
+  name: string;
+  fromPlaceName: string | null;
+  toPlaceName: string | null;
+  distanceM: number | null;
+  durationMinutes: number | null;
+  steps: string[];
+  vigilances: { label: string; note: string | null }[];
+  posts: { label: string; volunteersNeeded: number; instruction: string | null }[];
+}
+
 export interface PublicExportSequence {
   title: string;
   startTime: string;
   endTime: string;
   location: string;
+  /** Trajet à pied lié (créneau « déplacement » publié) ; absent sinon. */
+  trajet?: PublicExportTrajet;
 }
 
 /**

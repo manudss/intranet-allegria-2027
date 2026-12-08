@@ -95,6 +95,56 @@
               @if (seq.notes) {
                 <span class="notes">{{ seq.notes }}</span>
               }
+              @if (seq.trajetId) {
+                <section class="trajet" aria-label="Déplacement à pied">
+                  @if (trajetOf(seq); as trajet) {
+                    <details class="trajet-details">
+                      <summary class="trajet-head">
+                        🚶 {{ trajet.name }} · {{ trajetDistanceLabel(trajet) }} ·
+                        {{ trajetDurationLabel(trajet) }}
+                      </summary>
+                    <p class="trajet-line trajet-route">
+                      De {{ trajet.fromPlaceName ?? 'lieu de départ' }} à
+                      {{ trajet.toPlaceName ?? "lieu d'arrivée" }}
+                    </p>
+                    @if (trajet.steps.length) {
+                      <ol class="trajet-steps">
+                        @for (step of trajet.steps; track $index) {
+                          <li>{{ step }}</li>
+                        }
+                      </ol>
+                    }
+                    @if (trajet.vigilances.length) {
+                      <ul class="trajet-vigilances">
+                        @for (v of trajet.vigilances; track $index) {
+                          <li>⚠ {{ v.label }}@if (v.note) { — {{ v.note }} }</li>
+                        }
+                      </ul>
+                    }
+                    @if (trajet.posts.length) {
+                      <ul class="trajet-posts">
+                        @for (post of trajet.posts; track $index) {
+                          <li>👤 {{ post.label }}@if (post.instruction) { — {{ post.instruction }} }</li>
+                        }
+                      </ul>
+                    }
+                    @if (trajet.notes) {
+                      <p class="trajet-notes">{{ trajet.notes }}</p>
+                    }
+                    <details #trajetMapDetails class="trajet-map" (toggle)="toggleTrajetMap(seq, trajetMapDetails.open)">
+                      <summary>Carte du trajet</summary>
+                      @if (hasTrajetMapOpen(seq)) {
+                        <app-trajet-map [trajet]="trajet" [label]="'Carte du trajet ' + trajet.name" />
+                      }
+                    </details>
+                    </details>
+                  } @else {
+                    <p class="trajet-line trajet-meta">
+                      🚶 Trajet lié n° {{ seq.trajetId }} — détail en cours de chargement…
+                    </p>
+                  }
+                </section>
+              }
             </div>
           </li>
         }

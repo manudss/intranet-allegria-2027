@@ -62,8 +62,14 @@
         </h4>
         <ul>
           @for (sequence of loc.sequences; track sequence.id) {
-          <li [class.frozen]="sequence.status === ProgramSequenceStatus.FROZEN">
+          <li
+            [class.frozen]="sequence.status === ProgramSequenceStatus.FROZEN"
+            [class.trajet]="!!sequence.trajetId"
+          >
             <strong>{{ sequence.startTime }} – {{ sequence.endTime }}</strong>
+            @if (sequence.trajetId) {
+            <span class="state-tag state-trajet" [title]="trajetLabel(sequence)">Trajet</span>
+            }
             <span class="track-chip" [style.color]="trackColor(sequence.track)">
               @for (logo of trackLogos(sequence.track); track logo) {
               <img class="track-logo" [src]="logo" [alt]="trackLabel(sequence.track)" />
@@ -258,6 +264,18 @@
       </div>
       }
 
+      @if (travelWarnings().length) {
+      <div class="travel-warnings" role="alert">
+        @for (warning of travelWarnings(); track warning.lane + warning.from + warning.to) {
+        <p>
+          <tui-icon icon="@tui.triangle-alert" />
+          {{ warning.gapMinutes }} min entre {{ warning.from }} et {{ warning.to }}, trajet estimé
+          {{ warning.neededMinutes }} min (marge incluse) · {{ warning.lane }}
+        </p>
+        }
+      </div>
+      }
+
       <div class="calendar-legend" aria-hidden="true">
         <span class="legend-item"><i class="swatch swatch-changed"></i>Modifié (à valider)</span>
         <span class="legend-item"><i class="swatch swatch-new"></i>Nouveau</span>
@@ -284,6 +302,7 @@
         <button
           type="button"
           class="track-card common"
+          [class.trajet]="!!common.trajetId"
           [class.search-hit]="searchStateOf(common) === 'hit'"
           [class.search-dim]="searchStateOf(common) === 'dim'"
           (click)="onSequenceClick($event, common)"
@@ -294,8 +313,13 @@
               <img class="track-logo" src="/assets/branches/es.jpg" alt="ES" />
             </span>
             <strong>{{ common.startTime }} – {{ common.endTime }} · {{ common.title }}</strong>
+            @if (common.trajetId) {
+            <span class="state-tag state-trajet" [title]="trajetLabel(common)">Trajet</span>
+            }
           </header>
-          <span class="track-meta">Commun · {{ common.location }}</span>
+          <span class="track-meta"
+            >Commun · {{ trajetLabel(common) ?? common.location }}</span
+          >
         </button>
         } @else {
         <div class="tracks-row">
@@ -304,6 +328,7 @@
             type="button"
             class="track-card"
             [style.border-left-color]="trackColor(ProgramSequenceTrack.TA)"
+            [class.trajet]="!!ta.trajetId"
             [class.search-hit]="searchStateOf(ta) === 'hit'"
             [class.search-dim]="searchStateOf(ta) === 'dim'"
             (click)="onSequenceClick($event, ta)"
@@ -311,8 +336,11 @@
             <header>
               <img class="track-logo" src="/assets/branches/ta.jpg" alt="TA" />
               <strong>{{ ta.startTime }} – {{ ta.endTime }} · {{ ta.title }}</strong>
+              @if (ta.trajetId) {
+              <span class="state-tag state-trajet" [title]="trajetLabel(ta)">Trajet</span>
+              }
             </header>
-            <span class="track-meta">TA · {{ ta.location }}</span>
+            <span class="track-meta">TA · {{ trajetLabel(ta) ?? ta.location }}</span>
           </button>
           } @else {
           <div class="tracks-empty" aria-hidden="true"></div>
@@ -321,6 +349,7 @@
             type="button"
             class="track-card"
             [style.border-left-color]="trackColor(ProgramSequenceTrack.ES)"
+            [class.trajet]="!!es.trajetId"
             [class.search-hit]="searchStateOf(es) === 'hit'"
             [class.search-dim]="searchStateOf(es) === 'dim'"
             (click)="onSequenceClick($event, es)"
@@ -328,8 +357,11 @@
             <header>
               <img class="track-logo" src="/assets/branches/es.jpg" alt="ES" />
               <strong>{{ es.startTime }} – {{ es.endTime }} · {{ es.title }}</strong>
+              @if (es.trajetId) {
+              <span class="state-tag state-trajet" [title]="trajetLabel(es)">Trajet</span>
+              }
             </header>
-            <span class="track-meta">ES · {{ es.location }}</span>
+            <span class="track-meta">ES · {{ trajetLabel(es) ?? es.location }}</span>
           </button>
           } @else {
           <div class="tracks-empty" aria-hidden="true"></div>
@@ -369,14 +401,21 @@
         <button
           type="button"
           class="track-card"
+          [class.trajet]="!!sequence.trajetId"
           [class.search-hit]="searchStateOf(sequence) === 'hit'"
           [class.search-dim]="searchStateOf(sequence) === 'dim'"
           (click)="onSequenceClick($event, sequence)"
         >
           <header>
             <strong>{{ sequence.startTime }} – {{ sequence.endTime }} · {{ sequence.title }}</strong>
+            @if (sequence.trajetId) {
+            <span class="state-tag state-trajet" [title]="trajetLabel(sequence)">Trajet</span>
+            }
           </header>
-          <span class="track-meta">{{ trackLabel(sequence.track) }} · {{ sequence.location }}</span>
+          <span class="track-meta"
+            >{{ trackLabel(sequence.track) }} ·
+            {{ trajetLabel(sequence) ?? sequence.location }}</span
+          >
         </button>
         </ng-template>
       </section>
@@ -422,6 +461,7 @@
                 <div
                   class="sequence-block"
                   [class]="'cat-' + block.category"
+                  [class.trajet]="!!block.sequence?.trajetId"
                   [class.frozen]="block.frozen"
                   [class.changed]="block.change === 'changed'"
                   [class.blocked]="block.change === 'blocked'"
@@ -454,6 +494,10 @@
                     <span class="state-tag state-frozen">Figé</span>
                     } @if (block.sequence?.visibility === ProgramSequenceVisibility.PUBLIC) {
                     <span class="state-tag state-public">Public</span>
+                    } @if (block.sequence?.trajetId) {
+                    <span class="state-tag state-trajet" [title]="trajetLabel(block.sequence)"
+                      >Trajet</span
+                    >
                     }
                   </header>
                   <h3>

@@ -22,6 +22,7 @@ import {
   ProgramSequenceTrack,
   ProgramPublicExport,
   ProgramSequenceVisibility,
+  Trajet,
 } from '../entities';
 import { ProgramRecalcService } from './program-recalc.service';
 import { computeEndTime, minutesToTime, timeToMinutes } from './program-time.util';
@@ -629,6 +630,10 @@ export class ProgramService {
       const sequence = await this.loadSequence(manager, sequenceId);
       if (dto.missionIds)
         await this.missionTiming?.assertMembership(manager, sequenceId, dto.missionIds);
+      if (patch.trajetId != null) {
+        const trajetCount = await manager.count(Trajet, { where: { id: patch.trajetId } });
+        if (!trajetCount) throw new BadRequestException('Trajet introuvable.');
+      }
       const moved: string[] = [];
       if (hasPlace) {
         if (dto.placeId === null) {
@@ -1337,6 +1342,7 @@ export class ProgramService {
   private validateMetadata(dto: {
     notes?: string | null;
     volunteerTeamId?: number | null;
+    trajetId?: number | null;
     visibility?: ProgramSequenceVisibility;
     minDurationMinutes?: number | null;
     minMarginMinutes?: number | null;
@@ -1360,6 +1366,10 @@ export class ProgramService {
     if (dto.volunteerTeamId !== undefined) {
       this.assertOptionalInt(dto.volunteerTeamId, 'L’équipe', 1);
       patch.volunteerTeamId = dto.volunteerTeamId;
+    }
+    if (dto.trajetId !== undefined) {
+      this.assertOptionalInt(dto.trajetId, 'Le trajet', 1);
+      patch.trajetId = dto.trajetId;
     }
     if (dto.minDurationMinutes !== undefined) {
       this.assertOptionalInt(dto.minDurationMinutes, 'La durée minimale', 0, MAX_DURATION_MINUTES);
@@ -1412,6 +1422,16 @@ export class ProgramService {
       list.push(sequence);
       byDate.set(sequence.eventDate, list);
     }
+    // Trajets liés aux créneaux publiés : le détail (étapes, vigilances, postes)
+    // part dans l'instantané pour l'appli sans connexion, y compris hors-ligne.
+    const trajetIds = [...new Set(sequences.map((s) => s.trajetId).filter((id): id is number => id !== null))];
+    const trajets = trajetIds.length
+      ? await this.dataSource.manager.find(Trajet, {
+          where: trajetIds.map((id) => ({ id })),
+          relations: { fromPlace: true, toPlace: true },
+        })
+      : [];
+    const trajetById = new Map(trajets.map((trajet) => [trajet.id, trajet]));
     return this.dataSource.transaction(async (manager) => {
       await this.missionTiming?.lock(manager);
       const tx = manager.getRepository(ProgramPublicExport);
@@ -1420,12 +1440,33 @@ export class ProgramService {
         await tx.save(
           tx.create({
             eventDate: date,
-            sequences: daySequences.map((sequence) => ({
-              title: sequence.title,
-              startTime: sequence.startTime,
-              endTime: sequence.endTime,
-              location: sequence.location,
-            })),
+            sequences: daySequences.map((sequence) => {
+              const trajet = sequence.trajetId !== null ? trajetById.get(sequence.trajetId) : undefined;
+              return {
+                title: sequence.title,
+                startTime: sequence.startTime,
+                endTime: sequence.endTime,
+                location: sequence.location,
+                ...(trajet
+                  ? {
+                      trajet: {
+                        name: trajet.name,
+                        fromPlaceName: trajet.fromPlace?.name ?? null,
+                        toPlaceName: trajet.toPlace?.name ?? null,
+                        distanceM: trajet.distanceM,
+                        durationMinutes: trajet.durationMinutes,
+                        steps: trajet.steps,
+                        vigilances: trajet.vigilances.map(({ label, note }) => ({ label, note })),
+                        posts: trajet.posts.map(({ label, volunteersNeeded, instruction }) => ({
+                          label,
+                          volunteersNeeded,
+                          instruction,
+                        })),
+                      },
+                    }
+                  : {}),
+              };
+            }),
             generatedByUserId: user.id,
             generatedAt,
           }),

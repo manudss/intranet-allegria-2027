@@ -744,6 +744,8 @@ async function run(): Promise<void> {
     try {
       await queryRunner.query(`
         TRUNCATE TABLE
+          "rgpd_alerts",
+          "rgpd_audit_events",
           "trajets",
           "places_access_log",
           "place_volunteer_teams",

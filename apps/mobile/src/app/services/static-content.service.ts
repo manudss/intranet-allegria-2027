@@ -22,11 +22,24 @@ export interface ContactsContent {
   contacts: ContactEntry[];
 }
 
+/** Trajet à pied publié avec le créneau (instantané public, utilisable hors-ligne). */
+export interface PublicTrajet {
+  name: string;
+  fromPlaceName: string | null;
+  toPlaceName: string | null;
+  distanceM: number | null;
+  durationMinutes: number | null;
+  steps: string[];
+  vigilances: { label: string; note: string | null }[];
+  posts: { label: string; volunteersNeeded: number; instruction: string | null }[];
+}
+
 export interface PublicSequence {
   title: string;
   startTime: string;
   endTime: string;
   location: string;
+  trajet?: PublicTrajet;
 }
 
 export interface PublicProgramDay {

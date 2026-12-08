@@ -1,24 +1,27 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { LoadingSkeletonComponent } from '../../shared/loading-skeleton.component';
 import { catchError, of } from 'rxjs';
-import { ProgramApiService } from '../../services/api.services';
+import { ProgramApiService, TrajetsApiService } from '../../services/api.services';
 import {
   ProgramDay,
   ProgramSequence,
   ProgramSequenceStatus,
   ProgramSequenceTrack,
+  TrajetItem,
 } from '../../models/models';
 import { dayLabel, defaultDay, eventDays } from '../../core/event-dates';
+import { TrajetMapComponent } from '../../shared/trajet-map.component';
 
 @Component({
   selector: 'app-program',
   standalone: true,
-  imports: [LoadingSkeletonComponent],
+  imports: [LoadingSkeletonComponent, TrajetMapComponent],
   templateUrl: './program.html',
   styleUrl: './program.scss',
 })
 export class ProgramComponent {
   private readonly programApi = inject(ProgramApiService);
+  private readonly trajetsApi = inject(TrajetsApiService);
 
   readonly days = eventDays();
   readonly dayLabel = dayLabel;
@@ -30,6 +33,9 @@ export class ProgramComponent {
   readonly loading = signal(true);
   readonly failed = signal(false);
   readonly locationFilter = signal<string | null>(null);
+  readonly trajets = signal<Record<number, TrajetItem>>({});
+  /** Cartes dont la carte du trajet est dépliée (Leaflet initialisé à la demande). */
+  readonly mapOpen = signal<Set<number>>(new Set());
   readonly trackFilter = signal<'ALL' | ProgramSequenceTrack>('ALL');
   readonly trackOptions: { value: 'ALL' | ProgramSequenceTrack; label: string }[] = [
     { value: 'ALL', label: 'Tous' },
@@ -85,6 +91,52 @@ export class ProgramComponent {
     this.locationFilter.update((current) => (current === location ? null : location));
   }
 
+  trajetOf(sequence: ProgramSequence): TrajetItem | null {
+    const id = sequence.trajetId;
+    return id ? (this.trajets()[id] ?? null) : null;
+  }
+
+  trajetDistanceLabel(trajet: TrajetItem): string {
+    return trajet.distanceM != null
+      ? `${(trajet.distanceM / 1000).toFixed(1).replace('.', ',')} km`
+      : '—';
+  }
+
+  trajetDurationLabel(trajet: TrajetItem): string {
+    if (trajet.durationMinutes == null) return '—';
+    const hours = Math.floor(trajet.durationMinutes / 60);
+    const minutes = trajet.durationMinutes % 60;
+    return hours > 0 ? `${hours} h ${String(minutes).padStart(2, '0')}` : `${minutes} min`;
+  }
+
+  toggleTrajetMap(sequence: ProgramSequence, open: boolean): void {
+    const id = sequence.id;
+    this.mapOpen.update((current) => {
+      const next = new Set(current);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  hasTrajetMapOpen(sequence: ProgramSequence): boolean {
+    return this.mapOpen().has(sequence.id);
+  }
+
+  private loadLinkedTrajets(sequences: ProgramSequence[]): void {
+    const known = this.trajets();
+    for (const sequence of sequences) {
+      const trajetId = sequence.trajetId;
+      if (!trajetId || known[trajetId]) continue;
+      this.trajetsApi.getTrajet(trajetId).subscribe({
+        next: (trajet) => this.trajets.update((current) => ({ ...current, [trajetId]: trajet })),
+        error: () => {
+          /* le créneau reste lisible sans le détail du trajet */
+        },
+      });
+    }
+  }
+
   private loadDay(date: string) {
     this.loading.set(true);
     this.failed.set(false);
@@ -99,6 +151,7 @@ export class ProgramComponent {
       .subscribe((day) => {
         this.day.set(day);
         this.loading.set(false);
+        if (day) this.loadLinkedTrajets(day.sequences);
       });
     this.programApi
       .getChangeLog(date)

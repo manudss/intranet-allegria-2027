@@ -92,3 +92,41 @@
   color: var(--allegria-muted);
   font-size: 0.85rem;
 }
+
+/* Trajet à pied publié avec le créneau (replié par défaut) */
+.trajet {
+  border-top: 1px dashed var(--tui-border-normal);
+  padding-top: 0.4rem;
+  margin-top: 0.35rem;
+}
+.trajet summary {
+  cursor: pointer;
+}
+.trajet-head {
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.trajet-line {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+}
+.trajet-route {
+  color: var(--allegria-muted);
+}
+.trajet-steps,
+.trajet-vigilances,
+.trajet-posts {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+  display: grid;
+  gap: 0.15rem;
+}
+.trajet-vigilances,
+.trajet-posts {
+  list-style: none;
+  padding-left: 0.2rem;
+}
+.trajet-vigilances {
+  color: #8a5200;
+}

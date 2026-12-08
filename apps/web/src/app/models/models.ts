@@ -584,6 +584,8 @@ export interface ProgramSequence {
   id: number;
   placeId?: number | null;
   roomId?: number | null;
+  /** Trajet lié : le créneau est un déplacement (null sinon). */
+  trajetId?: number | null;
   eventDate: string;
   location: string;
   title: string;
@@ -708,6 +710,8 @@ export interface ProgramSequenceUpdatePayload {
   /** Lieu du référentiel (null = détacher sans changer la ligne). Un libellé différent déplace la séquence en fin de la ligne du lieu. */
   placeId?: number | null;
   roomId?: number | null;
+  /** Trajet lié (créneau « déplacement ») ; null détache le trajet. */
+  trajetId?: number | null;
 }
 
 export interface ProgramChangeLogEntry {

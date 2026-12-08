@@ -47,6 +47,7 @@
 
 .inline-error {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   margin-bottom: 0.75rem;
@@ -418,3 +419,29 @@
 .cat-mixte { color: #6b5f52; }
 .state.s-full { color: #c62828; }
 .state.s-almost { color: #8a6d1a; }
+
+/* Fiche trajet complète d'un créneau « déplacement ». */
+.deplacement-fiche > dd {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.deplacement-head { margin: 0; }
+.deplacement-meta { margin: 0; color: var(--tui-text-secondary); }
+
+.deplacement-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.deplacement-sub {
+  display: block;
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin-top: 0.25rem;
+}
+
+.deplacement-steps,
+.deplacement-list { margin: 0; padding-inline-start: 1.25rem; }

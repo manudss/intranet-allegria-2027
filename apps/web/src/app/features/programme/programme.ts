@@ -38,6 +38,8 @@ import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { buildChain, PROGRAM_EVENT_DAYS } from './schedule-chain.util';
 import { minutesToTime, timeToMinutes } from './schedule-time.util';
 import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
+import { TrajetsApiService } from '../trajets/trajets.api';
+import { TrajetItem } from '../trajets/trajets.models';
 
 const MAIN_LOCATION = 'Grande salle';
 
@@ -181,6 +183,7 @@ interface OverviewDay {
 })
 export class ProgrammePage {
   private readonly api = inject(ProgramApiService);
+  private readonly trajetsApi = inject(TrajetsApiService);
   private readonly gatheringApi = inject(GatheringGroupsApiService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
@@ -440,6 +443,16 @@ export class ProgrammePage {
   readonly eventDate = computed(() => this.days[this.dayIndex()]);
 
   readonly allSequences = signal<ProgramSequence[]>([]);
+  readonly trajets = signal<TrajetItem[]>([]);
+
+  /** Libellé « Départ → Arrivée » du trajet lié au créneau, null si le créneau est sur place. */
+  trajetLabel(sequence: ProgramSequence): string | null {
+    if (!sequence.trajetId) return null;
+    const trajet = this.trajets().find((t) => t.id === sequence.trajetId);
+    if (!trajet) return 'Trajet';
+    return `${trajet.fromPlaceName ?? ''} → ${trajet.toPlaceName ?? ''}`.trim();
+  }
+
   readonly changeLog = signal<ProgramChangeLogEntry[]>([]);
   readonly loading = signal(false);
 
@@ -458,6 +471,57 @@ export class ProgrammePage {
   });
 
   readonly location = signal(MAIN_LOCATION);
+
+  /**
+   * Transitions de lieu insuffisantes dans le jour affiché : deux créneaux consécutifs d'une même
+   * ligne d'agenda dont les lieux effectifs diffèrent (pour un créneau-trajet, les extrémités du
+   * trajet comptent), avec un trou plus court que le trajet correspondant (marge incluse).
+   * Avertissement seul : aucun créneau de déplacement n'est créé. Sans trajet connu entre les deux
+   * lieux, pas d'estimation possible, donc pas d'avertissement.
+   */
+  readonly travelWarnings = computed(() => {
+    const date = this.eventDate();
+    const trajets = this.trajets();
+    const warnings: { lane: string; from: string; to: string; gapMinutes: number; neededMinutes: number }[] = [];
+    for (const lane of this.locationsForDay()) {
+      const sequences = this.allSequences()
+        .filter((s) => s.eventDate === date && s.location === lane)
+        .slice()
+        .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+      // Lieu effectif au début / à la fin du créneau : pour un créneau-trajet, ce sont les
+      // extrémités du trajet (son lieu structuré est détaché), sinon le lieu structuré du créneau.
+      const endPlaceOf = (s: ProgramSequence): number | null => {
+        const t = s.trajetId ? trajets.find((x) => x.id === s.trajetId) : undefined;
+        return t ? t.toPlaceId : (s.placeId ?? null);
+      };
+      const startPlaceOf = (s: ProgramSequence): number | null => {
+        const t = s.trajetId ? trajets.find((x) => x.id === s.trajetId) : undefined;
+        return t ? t.fromPlaceId : (s.placeId ?? null);
+      };
+      for (let i = 0; i + 1 < sequences.length; i++) {
+        const a = sequences[i];
+        const b = sequences[i + 1];
+        const fromPlaceId = endPlaceOf(a);
+        const toPlaceId = startPlaceOf(b);
+        if (!fromPlaceId || !toPlaceId || fromPlaceId === toPlaceId) continue;
+        const trajet = trajets.find(
+          (t) => t.fromPlaceId === fromPlaceId && t.toPlaceId === toPlaceId,
+        );
+        if (!trajet || trajet.durationMinutes == null) continue;
+        const gapMinutes = timeToMinutes(b.startTime) - timeToMinutes(a.endTime);
+        if (gapMinutes < trajet.durationMinutes) {
+          warnings.push({
+            lane,
+            from: trajet.fromPlaceName ?? '',
+            to: trajet.toPlaceName ?? '',
+            gapMinutes,
+            neededMinutes: trajet.durationMinutes,
+          });
+        }
+      }
+    }
+    return warnings;
+  });
 
   readonly chain = computed<ProgramSequence[]>(() =>
     buildChain(this.allSequences(), this.eventDate(), this.location()),
@@ -812,6 +876,10 @@ export class ProgrammePage {
     // Lien profond (ex. depuis la fiche événement) : /programme?date=YYYY-MM-DD&lieu=…
     this.applyQueryParams(this.route.snapshot.queryParamMap);
     this.loadDay();
+    this.trajetsApi.list().subscribe({
+      next: (trajets) => this.trajets.set(trajets),
+      error: () => this.trajets.set([]),
+    });
     // Le menu contextuel est positionné près du pointeur : tout défilement (page ou grille)
     // le détacherait de son créneau, on le ferme donc. On écoute wheel/touchmove plutôt que
     // scroll : un défilement déclenché par le code (ex. mise au point d'un créneau avant clic)

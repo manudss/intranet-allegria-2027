@@ -9,6 +9,7 @@ import {
   RgpdAuditEvent,
   RgpdDataCategory,
 } from '../entities';
+import { joinActor, toActor } from './rgpd-audit.service';
 import { ListRgpdAlertsQueryDto, UpdateRgpdAlertDto } from './rgpd.types';
 
 /** Règles d'alerte automatique du dispositif RGPD. */
@@ -106,17 +107,14 @@ export class RgpdAlertsService {
   async list(query: ListRgpdAlertsQueryDto) {
     const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 200);
     const offset = Math.max(Number(query.offset) || 0, 0);
-    const qb = this.alertsRepository
-      .createQueryBuilder('alert')
-      .leftJoin('alert.user', 'user')
-      .addSelect(['user.id', 'user.email'])
+    const qb = joinActor(this.alertsRepository.createQueryBuilder('alert'), 'alert')
       .orderBy('alert.createdAt', 'DESC')
       .addOrderBy('alert.id', 'DESC');
     if (query.status) {
       qb.andWhere('alert.status = :status', { status: query.status });
     }
     const [items, total] = await qb.skip(offset).take(limit).getManyAndCount();
-    return { items, total, limit, offset };
+    return { items: items.map((alert) => ({ ...alert, user: toActor(alert.user) })), total, limit, offset };
   }
 
   async countOpen(): Promise<number> {

@@ -81,7 +81,19 @@ describe('RgpdAuditService', () => {
     const { service } = buildService(qb);
     await service.search({});
     expect(qb.leftJoin).toHaveBeenCalledWith('event.user', 'user');
-    expect(qb.addSelect).toHaveBeenCalledWith(['user.id', 'user.email']);
+    const selected = qb.addSelect.mock.calls.flat(2) as string[];
+    expect(selected).toContain('user.email');
+    expect(selected.some((column) => /password/i.test(column))).toBe(false);
+  });
+
+  it("renvoie l'utilisateur réduit à id, email et libellés de rôles", async () => {
+    const row = {
+      id: 1,
+      user: { id: 3, email: 'sante@allegria.local', passwordHash: 'secret', userRoles: [{ role: { label: 'Équipe santé' } }] },
+    };
+    const { service } = buildService(buildQueryBuilder([[row], 1]));
+    const result = await service.search({});
+    expect(result.items[0].user).toEqual({ id: 3, email: 'sante@allegria.local', roles: ['Équipe santé'] });
   });
 
   it('refuse un filtre numérique invalide avec une erreur 400', async () => {

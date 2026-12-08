@@ -150,6 +150,8 @@ export class DataTableComponent<T extends { readonly id: number }> implements On
   readonly rows = input.required<readonly T[]>();
   readonly columns = input.required<readonly DataTableColumn<T>[]>();
   readonly lineActions = input<readonly DataTableAction<T>[]>([]);
+  /** Affiche les boutons « Afficher les filtres » et « Configurer les colonnes ». */
+  readonly tools = input(true);
   readonly rowSelected = output<T>();
   readonly actionSelected = output<DataTableActionEvent<T>>();
 

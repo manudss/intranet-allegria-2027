@@ -1,7 +1,11 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { TuiDayRange } from '@taiga-ui/cdk';
+import { TuiInputDateRange } from '@taiga-ui/kit';
 import { DataTableColumn } from '../../shared/data-table';
+import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import {
+  RgpdActor,
   RgpdApiService,
   RgpdAuditAction,
   RgpdDataCategory,
@@ -13,13 +17,14 @@ import {
   RGPD_ACTION_LABELS,
   RGPD_CATEGORY_LABELS,
   rgpdEntityLabel,
+  rgpdActorLabel,
   rgpdFormatDateTime,
 } from './rgpd.labels';
 
 @Component({
   selector: 'app-rgpd-journal-tab',
   standalone: true,
-  imports: [...SHARED_IMPORTS],
+  imports: [...SHARED_IMPORTS, ...TuiInputDateRange, SelectFieldComponent],
   templateUrl: './rgpd-journal.tab.html',
   styleUrls: ['./rgpd.tab.scss'],
 })
@@ -38,12 +43,24 @@ export class RgpdJournalTab implements OnInit {
   readonly loading = signal(true);
   readonly retentionNote = signal<string | null>(null);
 
-  readonly from = signal('');
-  readonly to = signal('');
-  readonly userId = signal('');
+  readonly period = signal<TuiDayRange | null>(null);
+  readonly userId = signal<number | null>(null);
+  readonly actors = signal<RgpdActor[]>([]);
   readonly action = signal<RgpdAuditAction | ''>('');
   readonly category = signal<RgpdDataCategory | ''>('');
   readonly searchText = signal('');
+
+  readonly userOptions = computed<SelectOption<number>[]>(() =>
+    this.actors().map((actor) => ({ value: actor.id, label: rgpdActorLabel(actor) })),
+  );
+  readonly actionSelectOptions: SelectOption<RgpdAuditAction>[] = this.actionOptions.map((value) => ({
+    value,
+    label: RGPD_ACTION_LABELS[value],
+  }));
+  readonly categorySelectOptions: SelectOption<RgpdDataCategory>[] = this.categoryOptions.map((value) => ({
+    value,
+    label: RGPD_CATEGORY_LABELS[value],
+  }));
 
   readonly columns: readonly DataTableColumn<RgpdEvent>[] = [
     {
@@ -58,7 +75,7 @@ export class RgpdJournalTab implements OnInit {
       key: 'user',
       label: 'Utilisateur',
       type: 'text',
-      value: (row) => row.user?.email ?? 'Compte supprimé',
+      value: (row) => rgpdActorLabel(row.user),
       presentation: { type: 'icon', icon: () => '@tui.user' },
     },
     {
@@ -97,6 +114,10 @@ export class RgpdJournalTab implements OnInit {
   ];
 
   ngOnInit(): void {
+    this.api.listActors().subscribe({
+      next: (actors) => this.actors.set(actors),
+      error: () => this.actors.set([]),
+    });
     this.load();
   }
 
@@ -164,12 +185,16 @@ export class RgpdJournalTab implements OnInit {
   }
 
   private currentSearch(): RgpdEventSearch {
+    const period = this.period();
+    const from = period ? period.from.toLocalNativeDate() : null;
+    const to = period ? period.to.toLocalNativeDate() : null;
+    to?.setHours(23, 59, 59, 999);
     return {
       limit: this.limit(),
       offset: this.offset(),
-      from: this.from(),
-      to: this.to(),
-      userId: this.userId(),
+      from: from ? from.toISOString() : '',
+      to: to ? to.toISOString() : '',
+      userId: this.userId() === null ? '' : String(this.userId()),
       action: this.action(),
       category: this.category(),
       q: this.searchText(),

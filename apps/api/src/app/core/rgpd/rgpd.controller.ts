@@ -51,6 +51,13 @@ export class RgpdController {
     };
   }
 
+  @ApiOperation({ summary: 'Personnes présentes dans le journal (filtre utilisateur)' })
+  @AccessModule('AUDIT')
+  @Get('users')
+  listUsers() {
+    return this.rgpdAuditService.listActors();
+  }
+
   @ApiOperation({ summary: 'Rechercher dans le journal de traçabilité RGPD' })
   @AccessModule('AUDIT')
   @Get('events')

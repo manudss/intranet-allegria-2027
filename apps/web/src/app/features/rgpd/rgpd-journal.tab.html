@@ -1,45 +1,50 @@
 <div class="filters">
-  <label class="field">
-    <span>Du</span>
-    <input class="input" type="datetime-local" [ngModel]="from()" (ngModelChange)="from.set($event)" />
-  </label>
-  <label class="field">
-    <span>Au</span>
-    <input class="input" type="datetime-local" [ngModel]="to()" (ngModelChange)="to.set($event)" />
-  </label>
-  <label class="field">
-    <span>Utilisateur (id)</span>
-    <input class="input" type="number" min="1" [ngModel]="userId()" (ngModelChange)="userId.set($event)" />
-  </label>
-  <label class="field">
-    <span>Événement</span>
-    <select class="input" [ngModel]="action()" (ngModelChange)="action.set($event)">
-      <option value="">Tous types</option>
-      @for (value of actionOptions; track value) {
-        <option [value]="value">{{ actionLabels[value] }}</option>
-      }
-    </select>
-  </label>
-  <label class="field">
-    <span>Donnée concernée</span>
-    <select class="input" [ngModel]="category()" (ngModelChange)="category.set($event)">
-      <option value="">Toutes</option>
-      @for (value of categoryOptions; track value) {
-        <option [value]="value">{{ categoryLabels[value] }}</option>
-      }
-    </select>
-  </label>
-  <label class="field wide">
-    <span>Recherche</span>
-    <input class="input" [ngModel]="searchText()" (ngModelChange)="searchText.set($event)" placeholder="Dossier, élément, détail…" />
-  </label>
+  <tui-textfield iconStart="@tui.calendar" class="filter">
+    <label tuiLabel for="rgpd-periode">Période</label>
+    <input tuiInputDateRange id="rgpd-periode" [ngModel]="period()" (ngModelChange)="period.set($event)" />
+    <tui-calendar-range *tuiDropdown />
+  </tui-textfield>
+  <app-select-field
+    class="filter"
+    label="Utilisateur"
+    icon="@tui.user"
+    [searchable]="true"
+    [options]="userOptions()"
+    [value]="userId()"
+    (valueChange)="userId.set($event)"
+  />
+  <app-select-field
+    class="filter"
+    label="Événement"
+    [options]="actionSelectOptions"
+    [value]="action() || null"
+    (valueChange)="action.set($event ?? '')"
+  />
+  <app-select-field
+    class="filter"
+    label="Donnée concernée"
+    [options]="categorySelectOptions"
+    [value]="category() || null"
+    (valueChange)="category.set($event ?? '')"
+  />
+  <tui-textfield iconStart="@tui.search" class="filter wide">
+    <label tuiLabel for="rgpd-recherche">Recherche</label>
+    <input
+      tuiInput
+      id="rgpd-recherche"
+      placeholder="Dossier, élément, détail…"
+      [ngModel]="searchText()"
+      (ngModelChange)="searchText.set($event)"
+      (keydown.enter)="applyFilters()"
+    />
+  </tui-textfield>
   <button tuiButton type="button" (click)="applyFilters()">Filtrer</button>
 </div>
 
 @if (loading()) {
   <app-loading-skeleton />
 } @else {
-  <app-data-table [rows]="items()" [columns]="columns" />
+  <app-data-table [rows]="items()" [columns]="columns" [tools]="false" />
   <div class="pager">
     <button tuiButton appearance="flat" type="button" [disabled]="exporting()" (click)="exportCsv()">Exporter le journal (CSV)</button>
     @if (exportError()) {

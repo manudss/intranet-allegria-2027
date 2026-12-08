@@ -43,24 +43,55 @@
     <h3>Événements par jour</h3>
     <p class="hint">La période sélectionnée pilote aussi la répartition par type d'événement.</p>
     <div class="window">
-      <label class="field">
-        <span>Du</span>
-        <input class="input" type="date" [ngModel]="from()" (ngModelChange)="from.set($event)" />
-      </label>
-      <label class="field">
-        <span>Au</span>
-        <input class="input" type="date" [ngModel]="to()" (ngModelChange)="to.set($event)" />
-      </label>
-      <button tuiButton appearance="flat" type="button" (click)="applyWindow()">Appliquer</button>
+      <tui-textfield iconStart="@tui.calendar" class="filter">
+        <label tuiLabel for="rgpd-stats-periode">Période</label>
+        <input
+          tuiInputDateRange
+          id="rgpd-stats-periode"
+          [ngModel]="period()"
+          (ngModelChange)="setPeriod($event)"
+        />
+        <tui-calendar-range *tuiDropdown />
+      </tui-textfield>
+      <div class="bar-legend">
+        <span><i class="mod"></i> Modifications et créations</span>
+        <span><i class="sens"></i> Accès sensibles et exports</span>
+      </div>
     </div>
     <div class="bars">
       @for (day of byDay()?.days ?? []; track day.day) {
-        <div class="bar" [title]="day.day + ' : ' + day.total + ' événement(s)'">
-          <i [style.height.px]="barHeight(day.total)"></i>
+        <div
+          class="bar"
+          [title]="day.day + ' : ' + day.modifications + ' modification(s), ' + sensitiveCount(day) + ' accès sensible(s) / export(s)'"
+        >
+          <div class="stack">
+            <i class="sens" [style.height.px]="barHeight(sensitiveCount(day))"></i>
+            <i class="mod" [style.height.px]="barHeight(day.modifications)"></i>
+          </div>
           <span>{{ day.day.slice(8) }}</span>
         </div>
       }
     </div>
+  </div>
+
+  <div class="card">
+    <h3>Alertes récentes</h3>
+    <p class="hint">Règles automatiques : rafale de consultations, hors plage horaire, export sensible.</p>
+    @if (recentAlerts().length === 0) {
+      <div class="empty">Aucune alerte.</div>
+    } @else {
+      <ul class="recent-alerts">
+        @for (alert of recentAlerts(); track alert.id) {
+          <li>
+            <span class="dot" [class.critical]="alert.severity === 'CRITICAL'"></span>
+            <div>
+              <b>{{ alert.message }}</b>
+              <div class="meta">{{ formatDateTime(alert.createdAt) }} · {{ actorLabel(alert.user) }} · {{ ruleLabel(alert.rule) }}</div>
+            </div>
+          </li>
+        }
+      </ul>
+    }
   </div>
 
   <div class="card">

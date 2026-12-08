@@ -1,14 +1,23 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { TuiDay, TuiDayRange } from '@taiga-ui/cdk';
+import { TuiInputDateRange } from '@taiga-ui/kit';
 import { forkJoin } from 'rxjs';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import {
+  RgpdAlert,
   RgpdApiService,
   RgpdByDayResult,
   RgpdDistributionResult,
   RgpdHeatmapResult,
   RgpdSummary,
 } from './rgpd-api.service';
-import { RGPD_ACTION_LABELS, RGPD_CATEGORY_LABELS } from './rgpd.labels';
+import {
+  RGPD_ACTION_LABELS,
+  RGPD_CATEGORY_LABELS,
+  rgpdActorLabel,
+  rgpdFormatDateTime,
+  rgpdRuleLabel,
+} from './rgpd.labels';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HEATMAP_WEEKS = 53;
@@ -22,7 +31,7 @@ interface HeatCell {
 @Component({
   selector: 'app-rgpd-stats-tab',
   standalone: true,
-  imports: [...SHARED_IMPORTS],
+  imports: [...SHARED_IMPORTS, ...TuiInputDateRange],
   templateUrl: './rgpd-stats.tab.html',
   styleUrls: ['./rgpd.tab.scss'],
 })
@@ -38,8 +47,17 @@ export class RgpdStatsTab implements OnInit {
   readonly heatmap = signal<RgpdHeatmapResult | null>(null);
   readonly distribution = signal<RgpdDistributionResult | null>(null);
 
-  readonly from = signal(this.isoDay(new Date(Date.now() - 29 * DAY_MS)));
-  readonly to = signal(this.isoDay(new Date()));
+  readonly recentAlerts = signal<RgpdAlert[]>([]);
+  readonly ruleLabel = rgpdRuleLabel;
+  readonly actorLabel = rgpdActorLabel;
+  readonly formatDateTime = rgpdFormatDateTime;
+
+  /** Période analysée : 30 derniers jours par défaut, modifiable avec le sélecteur de dates Taiga. */
+  readonly period = signal<TuiDayRange | null>(
+    new TuiDayRange(TuiDay.fromLocalNativeDate(new Date(Date.now() - 29 * DAY_MS)), TuiDay.currentLocal()),
+  );
+  readonly from = computed(() => this.dayOf(this.period()?.from));
+  readonly to = computed(() => this.dayOf(this.period()?.to));
 
   readonly maxDayTotal = computed(() =>
     Math.max(1, ...(this.byDay()?.days.map((day) => day.total) ?? [1])),
@@ -76,22 +94,23 @@ export class RgpdStatsTab implements OnInit {
       byDay: this.api.byDay(this.from(), this.to()),
       heatmap: this.api.heatmap(),
       distribution: this.api.distribution(this.from(), this.to()),
+      alerts: this.api.listAlerts(''),
     }).subscribe({
       next: (result) => {
         this.summary.set(result.summary);
         this.byDay.set(result.byDay);
         this.heatmap.set(result.heatmap);
         this.distribution.set(result.distribution);
+        this.recentAlerts.set(result.alerts.items.slice(0, 4));
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
     });
   }
 
-  applyWindow(): void {
-    if (this.from() !== '' && this.to() !== '' && this.from() <= this.to()) {
-      this.load();
-    }
+  setPeriod(period: TuiDayRange | null): void {
+    this.period.set(period);
+    if (period) this.load();
   }
 
   modificationsTrend(): string {
@@ -112,7 +131,12 @@ export class RgpdStatsTab implements OnInit {
   }
 
   barHeight(count: number): number {
-    return Math.max(3, Math.round((count / this.maxDayTotal()) * 140));
+    return count === 0 ? 0 : Math.max(3, Math.round((count / this.maxDayTotal()) * 140));
+  }
+
+  /** Accès sensibles + exports : la part « orange » de la barre ; le reste (modifications) est rouge. */
+  sensitiveCount(day: { sensitiveViews: number; exports: number }): number {
+    return day.sensitiveViews + day.exports;
   }
 
   distWidth(count: number): number {
@@ -126,6 +150,10 @@ export class RgpdStatsTab implements OnInit {
 
   heatTooltip(cell: HeatCell): string {
     return `${cell.day} : ${cell.count} événement(s)`;
+  }
+
+  private dayOf(day: TuiDay | undefined): string {
+    return day ? this.isoDay(day.toLocalNativeDate()) : '';
   }
 
   private isoDay(date: Date): string {

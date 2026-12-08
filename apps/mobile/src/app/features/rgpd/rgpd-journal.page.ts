@@ -12,8 +12,33 @@ export interface RgpdMobileEvent {
   entityType: string;
   entityId: number | null;
   detail: string | null;
-  user: { id: number; email: string } | null;
+  user: { id: number; email: string; roles?: string[] } | null;
 }
+
+export interface RgpdMobileAlert {
+  id: number;
+  rule: string;
+  severity: 'WARNING' | 'CRITICAL';
+  status: 'OPEN' | 'RESOLVED' | 'FALSE_POSITIVE';
+  message: string;
+  createdAt: string;
+  user: { id: number; email: string; roles?: string[] } | null;
+}
+
+interface AlertsResult {
+  items: RgpdMobileAlert[];
+  total: number;
+}
+
+interface SummaryResult {
+  modifications: number;
+  modificationsPrevious: number;
+  sensitiveAccess: number;
+  exports: number;
+  openAlerts: number;
+}
+
+export type RgpdView = 'journal' | 'alerts' | 'stats';
 
 interface EventsResult {
   items: RgpdMobileEvent[];
@@ -23,6 +48,12 @@ interface EventsResult {
 
 interface ByDayResult {
   days: { day: string; total: number }[];
+}
+
+export function rgpdMobileWho(user: { email: string; roles?: string[] } | null): string {
+  if (!user) return 'Système';
+  const roles = user.roles ?? [];
+  return roles.length ? `${user.email} · ${roles.slice(0, 2).join(', ')}` : user.email;
 }
 
 export const RGPD_MOBILE_ACTIONS: Record<string, string> = {
@@ -56,6 +87,55 @@ const CATEGORIES: Record<string, string> = {
         }
       </p>
 
+      @if (openAlerts() > 0 && view() !== 'alerts') {
+        <div class="banner" role="status">
+          <span><b>{{ openAlerts() }} alerte(s)</b> à examiner.</span>
+          <button type="button" (click)="show('alerts')">Examiner</button>
+        </div>
+      }
+
+      <nav class="tabs" aria-label="Sections RGPD">
+        <button type="button" [class.on]="view() === 'journal'" (click)="show('journal')">Journal</button>
+        <button type="button" [class.on]="view() === 'alerts'" (click)="show('alerts')">
+          Alertes@if (openAlerts() > 0) { ({{ openAlerts() }}) }
+        </button>
+        <button type="button" [class.on]="view() === 'stats'" (click)="show('stats')">Stats</button>
+      </nav>
+
+      @if (view() === 'alerts') {
+        @if (alerts().length === 0) {
+          <p class="state">Aucune alerte à examiner.</p>
+        }
+        @for (a of alerts(); track a.id) {
+          <article class="ev sens">
+            <div class="top">
+              <strong>{{ a.message }}</strong>
+              <span class="date">{{ when(a.createdAt) }}</span>
+            </div>
+            <div class="who">{{ who(a.user) }}</div>
+            <div class="row-actions">
+              <button type="button" (click)="markAlert(a, 'RESOLVED')">Marquer traitée</button>
+              <button type="button" (click)="markAlert(a, 'FALSE_POSITIVE')">Fausse alerte</button>
+            </div>
+          </article>
+        }
+      } @else if (view() === 'stats') {
+        @if (summary(); as k) {
+          <div class="kpis">
+            <div><b>{{ k.modifications }}</b><span>Modifications · 7 j</span></div>
+            <div><b>{{ k.sensitiveAccess }}</b><span>Accès sensibles · 7 j</span></div>
+            <div><b>{{ k.exports }}</b><span>Exports · 7 j</span></div>
+            <div class="warn"><b>{{ k.openAlerts }}</b><span>Alertes actives</span></div>
+          </div>
+        } @else {
+          <p class="state">Chargement…</p>
+        }
+        <div class="mini" aria-label="Activité des 14 derniers jours">
+          @for (d of bars(); track d.day) {
+            <i [style.height.%]="d.height" [title]="d.day + ' : ' + d.total"></i>
+          }
+        </div>
+      } @else {
       <div class="chips" role="group" aria-label="Filtrer le journal">
         @for (f of filters; track f.key) {
           <button
@@ -91,8 +171,9 @@ const CATEGORIES: Record<string, string> = {
           <div class="line">
             {{ categoryLabel(e.category) }} · {{ e.entityType }}@if (e.entityId !== undefined && e.entityId !== null) { #{{ e.entityId }} }
           </div>
-          <div class="who">{{ e.user?.email ?? 'Système' }}</div>
+          <div class="who">{{ who(e.user) }}</div>
         </article>
+      }
       }
     </section>
   `,
@@ -112,6 +193,17 @@ const CATEGORIES: Record<string, string> = {
     .date, .who { color: #777; font-size: 11.5px; }
     .line { margin: 3px 0; }
     .state { color: #777; font-size: 13px; }
+    .banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-left: 4px solid #f5a623; background: #fff3df; color: #7a4a00; border-radius: 8px; font-size: 13px; }
+    .banner button, .row-actions button { border: 1px solid #ececf1; background: #fff; border-radius: 8px; padding: 6px 11px; font-size: 12.5px; }
+    .tabs { display: flex; gap: 6px; }
+    .tabs button { flex: 1; border: 1px solid #ececf1; background: #fff; border-radius: 10px; padding: 8px 6px; font-size: 13px; }
+    .tabs button.on { background: #d52f57; border-color: #d52f57; color: #fff; }
+    .row-actions { display: flex; gap: 8px; margin-top: 8px; }
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .kpis div { background: #fff; border: 1px solid #ececf1; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+    .kpis b { font-size: 22px; }
+    .kpis span { color: #777; font-size: 11.5px; }
+    .kpis .warn b { color: #b02240; }
   `,
 })
 export class RgpdJournalPage {
@@ -128,6 +220,11 @@ export class RgpdJournalPage {
   readonly loading = signal(true);
   readonly error = signal(false);
   readonly retentionNote = signal('');
+  readonly view = signal<RgpdView>('journal');
+  readonly alerts = signal<RgpdMobileAlert[]>([]);
+  readonly openAlerts = signal(0);
+  readonly summary = signal<SummaryResult | null>(null);
+  readonly who = rgpdMobileWho;
   private readonly days = signal<{ day: string; total: number }[]>([]);
   readonly bars = computed(() => {
     const days = this.days();
@@ -140,6 +237,40 @@ export class RgpdJournalPage {
     this.http.get<ByDayResult>('/api/rgpd/stats/by-day').subscribe({
       next: (r) => this.days.set(r.days.slice(-14)),
       error: () => this.days.set([]),
+    });
+    this.loadSummary();
+  }
+
+  private loadSummary(): void {
+    this.http.get<SummaryResult>('/api/rgpd/stats/summary').subscribe({
+      next: (r) => {
+        this.summary.set(r);
+        this.openAlerts.set(r.openAlerts);
+      },
+      error: () => this.summary.set(null),
+    });
+  }
+
+  private loadAlerts(): void {
+    this.http
+      .get<AlertsResult>('/api/rgpd/alerts', { params: new HttpParams().set('status', 'OPEN') })
+      .subscribe({
+        next: (r) => this.alerts.set(r.items),
+        error: () => this.alerts.set([]),
+      });
+  }
+
+  show(view: RgpdView): void {
+    this.view.set(view);
+    if (view === 'alerts') this.loadAlerts();
+  }
+
+  markAlert(alert: RgpdMobileAlert, status: 'RESOLVED' | 'FALSE_POSITIVE'): void {
+    this.http.patch(`/api/rgpd/alerts/${alert.id}`, { status }).subscribe({
+      next: () => {
+        this.loadAlerts();
+        this.loadSummary();
+      },
     });
   }
 

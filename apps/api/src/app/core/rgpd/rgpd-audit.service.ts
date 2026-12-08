@@ -1,13 +1,35 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import {
   RGPD_SENSITIVE_CATEGORIES,
   RgpdAuditAction,
   RgpdAuditEvent,
   RgpdDataCategory,
 } from '../entities';
+import { User } from '../entities';
 import { SearchRgpdEventsQueryDto } from './rgpd.types';
+
+/** Personne à l'origine d'un événement : jamais plus que id, email et libellés de rôles. */
+export type RgpdActor = { id: number; email: string; roles: string[] };
+
+/**
+ * Joint l'utilisateur d'un événement ou d'une alerte en ne sélectionnant que id, email et
+ * libellés de rôles (jamais le hash du mot de passe).
+ */
+export function joinActor<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, alias: string): SelectQueryBuilder<T> {
+  return qb
+    .leftJoin(`${alias}.user`, 'user')
+    .leftJoin('user.userRoles', 'userRole')
+    .leftJoin('userRole.role', 'role')
+    .addSelect(['user.id', 'user.email', 'userRole.userId', 'userRole.roleId', 'role.id', 'role.label']);
+}
+
+export function toActor(user: User | null | undefined): RgpdActor | null {
+  if (!user) return null;
+  const roles = (user.userRoles ?? []).map((row) => row.role?.label).filter((label): label is string => !!label);
+  return { id: user.id, email: user.email, roles: [...new Set(roles)] };
+}
 
 export type RgpdEventPayload = {
   userId: number | null;
@@ -50,25 +72,39 @@ export class RgpdAuditService {
     const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
     const offset = Math.max(Number(query.offset) || 0, 0);
 
-    const qb = this.eventsRepository
-      .createQueryBuilder('event')
-      .leftJoin('event.user', 'user')
-      .addSelect(['user.id', 'user.email'])
+    const qb = joinActor(this.eventsRepository.createQueryBuilder('event'), 'event')
       .orderBy('event.createdAt', 'DESC')
       .addOrderBy('event.id', 'DESC');
 
     this.applyFilters(qb, query);
 
     const [items, total] = await qb.skip(offset).take(limit).getManyAndCount();
-    return { items, total, limit, offset, retentionNote: RGPD_RETENTION_NOTE };
+    return {
+      items: items.map((event) => ({ ...event, user: toActor(event.user) })),
+      total,
+      limit,
+      offset,
+      retentionNote: RGPD_RETENTION_NOTE,
+    };
+  }
+
+  /** Personnes présentes dans le journal (filtre « Utilisateur »), avec leurs rôles. */
+  async listActors(): Promise<RgpdActor[]> {
+    const users = await this.eventsRepository.manager
+      .getRepository(User)
+      .createQueryBuilder('user')
+      .leftJoin('user.userRoles', 'userRole')
+      .leftJoin('userRole.role', 'role')
+      .select(['user.id', 'user.email', 'userRole.userId', 'userRole.roleId', 'role.id', 'role.label'])
+      .where('EXISTS (SELECT 1 FROM rgpd_audit_events e WHERE e.user_id = user.id)')
+      .orderBy('user.email', 'ASC')
+      .getMany();
+    return users.map((user) => toActor(user) as RgpdActor);
   }
 
   /** Export CSV du journal filtré (droit d'accès : filtrer par entityType + entityId de la personne). */
   async exportCsv(query: SearchRgpdEventsQueryDto): Promise<string> {
-    const qb = this.eventsRepository
-      .createQueryBuilder('event')
-      .leftJoin('event.user', 'user')
-      .addSelect(['user.id', 'user.email'])
+    const qb = joinActor(this.eventsRepository.createQueryBuilder('event'), 'event')
       .orderBy('event.createdAt', 'DESC')
       .addOrderBy('event.id', 'DESC');
     this.applyFilters(qb, query);
@@ -78,7 +114,7 @@ export class RgpdAuditService {
     const rows = items.map((event) =>
       [
         event.createdAt.toISOString(),
-        event.user?.email ?? 'compte supprimé',
+        toActor(event.user)?.email ?? 'compte supprimé',
         event.action,
         event.category,
         event.entityId !== null ? `${event.entityType}#${event.entityId}` : event.entityType,

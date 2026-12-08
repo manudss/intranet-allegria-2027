@@ -1,12 +1,13 @@
 import { Component, inject, OnInit, output, signal } from '@angular/core';
+import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { RgpdAlert, RgpdAlertStatus, RgpdApiService } from './rgpd-api.service';
-import { RGPD_ALERT_STATUS_LABELS, rgpdFormatDateTime } from './rgpd.labels';
+import { RGPD_ALERT_STATUS_LABELS, rgpdActorLabel, rgpdFormatDateTime, rgpdRuleLabel } from './rgpd.labels';
 
 @Component({
   selector: 'app-rgpd-alerts-tab',
   standalone: true,
-  imports: [...SHARED_IMPORTS],
+  imports: [...SHARED_IMPORTS, SelectFieldComponent],
   templateUrl: './rgpd-alerts.tab.html',
   styleUrls: ['./rgpd.tab.scss'],
 })
@@ -17,6 +18,13 @@ export class RgpdAlertsTab implements OnInit {
 
   readonly statusLabels = RGPD_ALERT_STATUS_LABELS;
   readonly formatDateTime = rgpdFormatDateTime;
+  readonly ruleLabel = rgpdRuleLabel;
+  readonly statusOptions: SelectOption<RgpdAlertStatus | 'ALL'>[] = [
+    { value: 'OPEN', label: 'À examiner' },
+    { value: 'RESOLVED', label: 'Traitées' },
+    { value: 'FALSE_POSITIVE', label: 'Fausses alertes' },
+    { value: 'ALL', label: 'Toutes' },
+  ];
 
   readonly items = signal<RgpdAlert[]>([]);
   readonly total = signal(0);
@@ -44,6 +52,10 @@ export class RgpdAlertsTab implements OnInit {
     });
   }
 
+  onStatusChange(value: string | null): void {
+    this.setFilter(value === null || value === 'ALL' ? '' : (value as RgpdAlertStatus));
+  }
+
   setFilter(status: RgpdAlertStatus | ''): void {
     this.statusFilter.set(status);
     this.load();
@@ -62,7 +74,7 @@ export class RgpdAlertsTab implements OnInit {
   }
 
   actorEmail(alert: RgpdAlert): string {
-    return alert.user?.email ?? 'Compte supprimé';
+    return rgpdActorLabel(alert.user);
   }
 
   isOpen(alert: RgpdAlert): boolean {

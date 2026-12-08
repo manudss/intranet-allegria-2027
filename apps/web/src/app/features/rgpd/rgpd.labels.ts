@@ -1,4 +1,4 @@
-import { RgpdAlertStatus, RgpdAuditAction, RgpdDataCategory } from './rgpd-api.service';
+import { RgpdActor, RgpdAlertStatus, RgpdAuditAction, RgpdDataCategory } from './rgpd-api.service';
 
 export const RGPD_ACTION_LABELS: Record<RgpdAuditAction, string> = {
   CREATE: 'Création',
@@ -60,4 +60,23 @@ export function rgpdFormatDateTime(value: string): string {
     ' ' +
     date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   );
+}
+
+/** « email » ou « email · Rôle, Rôle +2 » pour reconnaître la personne et son rôle. */
+export function rgpdActorLabel(actor: RgpdActor | null | undefined): string {
+  if (!actor) return 'Compte supprimé';
+  const roles = actor.roles ?? [];
+  if (roles.length === 0) return actor.email;
+  const shown = roles.slice(0, 2).join(', ');
+  return `${actor.email} · ${shown}${roles.length > 2 ? ` +${roles.length - 2}` : ''}`;
+}
+
+export const RGPD_RULE_LABELS: Record<string, string> = {
+  SENSITIVE_EXPORT: 'Export de données sensibles',
+  SENSITIVE_BURST: 'Rafale de consultations',
+  OFF_HOURS: 'Accès hors plage habituelle',
+};
+
+export function rgpdRuleLabel(rule: string): string {
+  return RGPD_RULE_LABELS[rule] ?? rule;
 }

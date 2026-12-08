@@ -10,6 +10,7 @@ export type RgpdAlertStatus = 'OPEN' | 'RESOLVED' | 'FALSE_POSITIVE';
 export interface RgpdActor {
   id: number;
   email: string;
+  roles?: string[];
 }
 
 export interface RgpdEvent {
@@ -125,6 +126,10 @@ export class RgpdApiService {
       params: toParams({ ...search }),
       responseType: 'blob',
     });
+  }
+
+  listActors(): Observable<RgpdActor[]> {
+    return this.http.get<RgpdActor[]>('/api/rgpd/users');
   }
 
   listAlerts(status?: RgpdAlertStatus | ''): Observable<RgpdAlertListResult> {

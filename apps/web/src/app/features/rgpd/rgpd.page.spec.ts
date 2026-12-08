@@ -37,6 +37,7 @@ describe('RgpdJournalTab', () => {
     const fixture = TestBed.createComponent(RgpdJournalTab);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/rgpd/users').flush([{ id: 2, email: 'coordination@allegria.local', roles: ['Coordination'] }]);
     return { fixture, http, component: fixture.componentInstance };
   }
 
@@ -115,13 +116,19 @@ describe('RgpdPage', () => {
       openAlerts: 2,
       sensitiveByCategory: [],
     });
+    http.expectOne('/api/rgpd/users').flush([]);
     http
       .expectOne((r) => r.url === '/api/rgpd/events')
       .flush({ items: [], total: 0, limit: 20, offset: 0, retentionNote: "Journaux conservés jusqu'à 6 mois après l'événement, puis serveur décommissionné" });
+    http
+      .expectOne((r) => r.url === '/api/rgpd/alerts' && r.params.get('status') === 'OPEN')
+      .flush({ items: [ALERT], total: 1, limit: 50, offset: 0 });
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Journal');
     expect(text).toContain('Registre');
+    expect(text).toContain('2 alerte(s) à examiner');
+    expect(text).toContain('export de données santé');
     http.verify();
   });
 });

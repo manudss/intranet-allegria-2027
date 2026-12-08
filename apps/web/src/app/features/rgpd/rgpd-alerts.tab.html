@@ -1,13 +1,11 @@
 <div class="filters">
-  <label class="field">
-    <span>Statut</span>
-    <select class="input" [ngModel]="statusFilter()" (ngModelChange)="setFilter($event)">
-      <option value="OPEN">À examiner</option>
-      <option value="RESOLVED">Traitées</option>
-      <option value="FALSE_POSITIVE">Fausses alertes</option>
-      <option value="">Toutes</option>
-    </select>
-  </label>
+  <app-select-field
+    class="filter"
+    label="Statut"
+    [options]="statusOptions"
+    [value]="statusFilter() || 'ALL'"
+    (valueChange)="onStatusChange($event)"
+  />
 </div>
 
 @if (loading()) {
@@ -28,7 +26,7 @@
             <span tuiBadge size="s" [appearance]="alert.status === 'OPEN' ? 'warning' : 'neutral'">{{ statusLabels[alert.status] }}</span>
           </div>
           <div class="meta">
-            {{ formatDateTime(alert.createdAt) }} · {{ actorEmail(alert) }} · règle {{ alert.rule }}
+            {{ formatDateTime(alert.createdAt) }} · {{ actorEmail(alert) }} · {{ ruleLabel(alert.rule) }}
           </div>
         </div>
         @if (isOpen(alert)) {

@@ -110,6 +110,18 @@ jobs:
           # secret ORACLE_DEMO_ENV (stable entre deploiements, jamais dans le depot ni dans les logs),
           # sauf si le .env en definit deja une.
           HEALTH_KEY=$(printf 'allegria-health-demo' | openssl dgst -sha256 -hmac "$DEMO_ENV" -binary | base64)
+          # Cle effective : celle du .env si definie, sinon la cle derivee. Passee aux etapes
+          # suivantes (le seed des dossiers sante en a besoin, voir etape Migrations) via
+          # GITHUB_ENV, masquee dans les logs. Jamais dans le depot.
+          if printf '%s\n' "$DEMO_ENV" | grep -q '^FAMILY_HEALTH_ENCRYPTION_KEY='; then
+            EFFECTIVE_KEY=$(printf '%s\n' "$DEMO_ENV" | grep '^FAMILY_HEALTH_ENCRYPTION_KEY=' | head -1 | cut -d= -f2-)
+          else
+            EFFECTIVE_KEY="$HEALTH_KEY"
+          fi
+          if [ -n "$EFFECTIVE_KEY" ]; then
+            echo "::add-mask::$EFFECTIVE_KEY"
+            echo "FAMILY_HEALTH_ENCRYPTION_KEY=$EFFECTIVE_KEY" >> "$GITHUB_ENV"
+          fi
           { printf '%s\n' "$DEMO_ENV" | grep -v -E '^(DEMO_HOST|SITE_HOST|INTRANET_HOST|MOBILE_HOST)='; printf '%s\n' "$DEMO_ENV" | grep -q '^FAMILY_HEALTH_DEMO_OPEN=' || echo "FAMILY_HEALTH_DEMO_OPEN=fictional-only"; printf '%s\n' "$DEMO_ENV" | grep -q '^FAMILY_HEALTH_ENCRYPTION_KEY=' || echo "FAMILY_HEALTH_ENCRYPTION_KEY=${HEALTH_KEY}"; echo "SITE_HOST=${SITE_HOST}"; echo "INTRANET_HOST=${INTRANET_HOST}"; echo "MOBILE_HOST=${MOBILE_HOST}"; echo "API_IMAGE=${IMAGE}:${GITHUB_SHA}"; } | ssh demo 'umask 077; cat > /opt/alegria/.env.new && mv /opt/alegria/.env.new /opt/alegria/.env'
 
       - name: Start PostgreSQL and back it up
@@ -130,6 +142,11 @@ jobs:
           get() { printf '%s\n' "$DEMO_ENV" | grep "^$1=" | head -1 | cut -d= -f2-; }
           export DB_HOST=127.0.0.1 DB_PORT=15432 DB_NAME="$(get DB_NAME)" DB_USER="$(get DB_USER)" DB_PASSWORD="$(get DB_PASSWORD)"
           echo "::add-mask::$DB_PASSWORD"
+          # FAMILY_HEALTH_ENCRYPTION_KEY vient de GITHUB_ENV (etape "Copy compose files and write .env") :
+          # meme cle que l'API de la VM, sinon les dossiers sante fictifs semes ici seraient illisibles.
+          if [ -z "${FAMILY_HEALTH_ENCRYPTION_KEY:-}" ]; then
+            echo "Attention : pas de cle sante dans l'environnement, les dossiers sante fictifs seront sautes (0 dossier)."
+          fi
           ssh -f -N -L 15432:127.0.0.1:5432 demo
           sleep 2
           npm run migration:run

@@ -112,7 +112,7 @@ export class FamilyRegistrationService {
       return familyPreviewHealthEnabled(this.config) ? 'DIGITAL_DEMO' : 'PAPER';
     }
     if (familyRealHealthConfigured(this.config)) return 'DIGITAL_APPROVED';
-    // The Oracle stack also requires the ordinary demo-health opt-in and respects the admin switch.
+    // The Oracle stack also requires the ordinary demo-health opt-in.
     return familyOracleHealthEnv(this.config) && (await familyDemoHealthOpen(this.config, this.db))
       ? 'DIGITAL_DEMO'
       : 'PAPER';

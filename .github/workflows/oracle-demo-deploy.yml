@@ -105,8 +105,8 @@ jobs:
         run: |
           set -eu
           scp deploy/oracle/compose.yml deploy/oracle/Caddyfile demo:/opt/alegria/
-          # Dossier sante de demonstration (donnees fictives, decision d'Emmanuel du 4 dec. 2026) :
-          # ouvert par defaut, un admin peut le fermer dans Parametres. Cle AES jetable derivee du
+          # Dossier sante toujours ouvert sur cette demo Oracle, donnees fictives uniquement.
+          # Cle AES jetable derivee du
           # secret ORACLE_DEMO_ENV (stable entre deploiements, jamais dans le depot ni dans les logs),
           # sauf si le .env en definit deja une.
           HEALTH_KEY=$(printf 'allegria-health-demo' | openssl dgst -sha256 -hmac "$DEMO_ENV" -binary | base64)
@@ -122,7 +122,7 @@ jobs:
             echo "::add-mask::$EFFECTIVE_KEY"
             echo "FAMILY_HEALTH_ENCRYPTION_KEY=$EFFECTIVE_KEY" >> "$GITHUB_ENV"
           fi
-          { printf '%s\n' "$DEMO_ENV" | grep -v -E '^(DEMO_HOST|SITE_HOST|INTRANET_HOST|MOBILE_HOST)='; printf '%s\n' "$DEMO_ENV" | grep -q '^FAMILY_HEALTH_DEMO_OPEN=' || echo "FAMILY_HEALTH_DEMO_OPEN=fictional-only"; printf '%s\n' "$DEMO_ENV" | grep -q '^FAMILY_HEALTH_ENCRYPTION_KEY=' || echo "FAMILY_HEALTH_ENCRYPTION_KEY=${HEALTH_KEY}"; echo "SITE_HOST=${SITE_HOST}"; echo "INTRANET_HOST=${INTRANET_HOST}"; echo "MOBILE_HOST=${MOBILE_HOST}"; echo "API_IMAGE=${IMAGE}:${GITHUB_SHA}"; } | ssh demo 'umask 077; cat > /opt/alegria/.env.new && mv /opt/alegria/.env.new /opt/alegria/.env'
+          { printf '%s\n' "$DEMO_ENV" | grep -v -E '^(DEMO_HOST|SITE_HOST|INTRANET_HOST|MOBILE_HOST|FAMILY_HEALTH_DEMO_OPEN)='; printf '%s\n' "$DEMO_ENV" | grep -q '^FAMILY_HEALTH_ENCRYPTION_KEY=' || echo "FAMILY_HEALTH_ENCRYPTION_KEY=${HEALTH_KEY}"; echo "SITE_HOST=${SITE_HOST}"; echo "INTRANET_HOST=${INTRANET_HOST}"; echo "MOBILE_HOST=${MOBILE_HOST}"; echo "API_IMAGE=${IMAGE}:${GITHUB_SHA}"; } | ssh demo 'umask 077; cat > /opt/alegria/.env.new && mv /opt/alegria/.env.new /opt/alegria/.env'
 
       - name: Start PostgreSQL and back it up
         run: |

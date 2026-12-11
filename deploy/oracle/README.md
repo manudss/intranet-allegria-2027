@@ -13,7 +13,7 @@ derriere Caddy (HTTPS automatique). Chaque push sur `main` la met a jour (`.gith
 - L'essai Oracle se termine le 18 decembre 2026 : les ressources payees par les credits sont supprimees a ce moment.
 
 - Le formulaire santé de l’espace famille utilise le mode `DIGITAL_DEMO` uniquement avec l’opt-in
-  de cette composition Oracle, l’activation de la santé de démo, une clé jetable valide et l’option
-  « Fermer le dossier santé de démonstration » décochée dans les paramètres. L’envoi final reste
-  fermé sur les données de démo. Le déploiement vérifie les deux états sur le site public.
+  de cette composition Oracle et une clé jetable valide. Le formulaire et l’enregistrement des
+  fiches fictives restent ouverts après chaque déploiement, sans option de fermeture. L’envoi final
+  de l’inscription reste fermé. Le déploiement vérifie ces états sur le site public.
 - Un déploiement manuel d’une branche utilise uniquement le tag du commit et ne relance pas le seed.

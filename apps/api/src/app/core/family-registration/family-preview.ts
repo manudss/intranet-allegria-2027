@@ -76,7 +76,7 @@ export function familyPreviewHealthEnabled(config: Pick<ConfigService, 'get'>): 
   );
 }
 
-/** Admin option (access_options) that closes the demo health circuit. Absent = open in a demo. */
+/** Optional admin setting for non-Oracle demo environments only. */
 export const HEALTH_DEMO_CLOSED_OPTION = 'HEALTH_DEMO_CLOSED';
 /**
  * Demo environment opt-in (Oracle demo, PR previews), fictional data only. Never set on
@@ -116,6 +116,8 @@ export async function familyDemoHealthOpen(
     !familyHealthKeyValid(config)
   )
     return false;
+  // The isolated Oracle stack keeps fictional collection enabled across admin changes and deploys.
+  if (familyOracleHealthEnv(config)) return true;
   const [option] = await db.query('SELECT enabled FROM access_options WHERE key = $1', [
     HEALTH_DEMO_CLOSED_OPTION,
   ]);

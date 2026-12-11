@@ -92,7 +92,7 @@ describe('isolated fictional health demo', () => {
     };
     it.each([
       ['Oracle open', oracle, false, 'DIGITAL_DEMO'],
-      ['Oracle closed by admin', oracle, true, 'PAPER'],
+      ['Oracle ignores a previously saved admin closure', oracle, true, 'DIGITAL_DEMO'],
       ['no Oracle opt-in', { ...oracle, FAMILY_HEALTH_ORACLE_FAMILY_DEMO: '' }, false, 'PAPER'],
       ['no demo health opt-in', { ...oracle, FAMILY_HEALTH_DEMO_OPEN: '' }, false, 'PAPER'],
       ['invalid key', { ...oracle, FAMILY_HEALTH_ENCRYPTION_KEY: 'invalid' }, false, 'PAPER'],

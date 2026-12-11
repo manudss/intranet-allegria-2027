@@ -70,7 +70,7 @@ export class ParametresRoles implements OnInit {
   private readonly http = inject(HttpClient);
 
   protected readonly showGlobal = signal(false);
-  protected readonly healthDemoClosed = signal(false);
+  protected readonly healthDemoClosed = signal<boolean | undefined>(undefined);
   protected readonly tab = signal<'matrix' | 'user' | 'logs'>('matrix');
   protected readonly catalog = signal<Catalog | null>(null);
   protected readonly rules = signal<Rule[]>([]);
@@ -126,7 +126,7 @@ export class ParametresRoles implements OnInit {
     this.http.get<Record<string, boolean>>('/api/access/options').subscribe({
       next: (o) => {
         this.showGlobal.set(o['GROUP_SCOPE_SHOW_OTHER_TEAMS'] === true);
-        this.healthDemoClosed.set(o['HEALTH_DEMO_CLOSED'] === true);
+        this.healthDemoClosed.set(o['HEALTH_DEMO_CLOSED']);
       },
     });
     this.http.get<GroupRow[]>('/api/groups').subscribe({ next: (g) => this.groups.set(g) });
@@ -224,7 +224,7 @@ export class ParametresRoles implements OnInit {
     this.http.put<Record<string, boolean>>('/api/access/options', { key, enabled }).subscribe({
       next: (o) => {
         this.showGlobal.set(o['GROUP_SCOPE_SHOW_OTHER_TEAMS'] === true);
-        this.healthDemoClosed.set(o['HEALTH_DEMO_CLOSED'] === true);
+        this.healthDemoClosed.set(o['HEALTH_DEMO_CLOSED']);
         this.ok('Option enregistrée.');
       },
       error: (e) => this.fail(e?.error?.message ?? 'Enregistrement refusé.'),

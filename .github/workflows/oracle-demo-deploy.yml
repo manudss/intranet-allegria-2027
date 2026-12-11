@@ -58,7 +58,7 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
-            ${{ env.IMAGE }}:latest
+            ${{ github.ref == 'refs/heads/main' && format('{0}:latest', env.IMAGE) || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -151,7 +151,7 @@ jobs:
           sleep 2
           npm run migration:run
           FIRST=no; ssh demo 'test -f /opt/alegria/.seeded' || FIRST=yes
-          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.reseed }}" = "true" ] || [ "$FIRST" = "yes" ]; then
+          if [ "${GITHUB_REF}" = "refs/heads/main" ] && { [ "${{ github.event_name == 'workflow_dispatch' && inputs.reseed }}" = "true" ] || [ "$FIRST" = "yes" ]; }; then
             echo "Seeding fictitious demo data (reseed requested or first deploy)."
             npx tsx apps/api/src/database/seeds/seed.ts --profile=medium
             ssh demo 'touch /opt/alegria/.seeded'
@@ -181,3 +181,9 @@ jobs:
             for i in $(seq 1 30); do curl -fsS -o /dev/null -w "$H %{http_code}\n" "https://$H/health" && ok=yes && break; sleep 5; done
             [ "$ok" = yes ] || exit 1
           done
+
+      - name: Check fictional health in the family portal
+        run: |
+          set -eu
+          curl -fsS "https://$SITE_HOST/api/public/family-space/rules" |
+            jq -e '.healthMode == "DIGITAL_DEMO" and .registrationOpen == false' >/dev/null

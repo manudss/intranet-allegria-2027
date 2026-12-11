@@ -5,9 +5,13 @@ import {
   requestSignatureCode,
   verifySignatureCode,
 } from './signature-code';
-import { familyPreviewHealthEnabled } from './family-preview';
 import {
+  familyDemoHealthOpen,
+  familyHealthKeyValid,
+  familyOracleHealthEnv,
   familyPreviewEnabled,
+  familyPreviewHealthEnabled,
+  familyRealHealthConfigured,
   familyPreviewMailEnabled,
   familyPreviewRecipientAllowed,
   PREVIEW_FAMILY_EMAIL,
@@ -99,20 +103,19 @@ export class FamilyRegistrationService {
         familyPreviewEnabled(this.config) && rows[0]?.rules?.previewDemoSeed === true
           ? rows[0].rules.previewHealthSamples
           : undefined,
-      healthMode:
-        familyPreviewHealthEnabled(this.config) &&
-        Buffer.from(this.config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY', ''), 'base64')
-          .length === 32
-          ? 'DIGITAL_DEMO'
-          : !familyPreviewEnabled(this.config) &&
-              this.config.get('FAMILY_HEALTH_APPROVAL_REFERENCE') &&
-              Buffer.from(this.config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY', ''), 'base64')
-                .length === 32 &&
-              this.config.get('FAMILY_HEALTH_DECLARATION_TEXT') &&
-              this.config.get('FAMILY_HEALTH_DECLARATION_VERSION')
-            ? 'DIGITAL_APPROVED'
-            : 'PAPER',
+      healthMode: await this.healthMode(),
     };
+  }
+  private async healthMode(): Promise<FamilyRules['healthMode']> {
+    if (!familyHealthKeyValid(this.config)) return 'PAPER';
+    if (familyPreviewEnabled(this.config)) {
+      return familyPreviewHealthEnabled(this.config) ? 'DIGITAL_DEMO' : 'PAPER';
+    }
+    if (familyRealHealthConfigured(this.config)) return 'DIGITAL_APPROVED';
+    // The Oracle stack also requires the ordinary demo-health opt-in and respects the admin switch.
+    return familyOracleHealthEnv(this.config) && (await familyDemoHealthOpen(this.config, this.db))
+      ? 'DIGITAL_DEMO'
+      : 'PAPER';
   }
   async previewSession() {
     if (!familyPreviewEnabled(this.config))

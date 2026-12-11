@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { RegistrationHealthService, seal } from './registration-health.service';
+import { FamilyRegistrationService } from './family-registration.service';
 import { familyPreviewHealthEnabled } from './family-preview';
 import { EMPTY_HEALTH } from '@mej-allegria/shared';
 const env = {
@@ -76,6 +77,55 @@ describe('isolated fictional health demo', () => {
       });
       expect(await h.mode()).toBe('approved');
       expect((await h.declaration()).text).toBe('texte réel');
+    });
+  });
+  describe('family portal rules on the Oracle demo stack', () => {
+    const oracle = {
+      FAMILY_HEALTH_ORACLE_FAMILY_DEMO: 'fictional-only',
+      FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
+      FAMILY_HEALTH_ENCRYPTION_KEY: env.FAMILY_HEALTH_ENCRYPTION_KEY,
+    };
+    const approved = {
+      FAMILY_HEALTH_APPROVAL_REFERENCE: 'ref',
+      FAMILY_HEALTH_DECLARATION_VERSION: 'v1',
+      FAMILY_HEALTH_DECLARATION_TEXT: 'texte réel',
+    };
+    it.each([
+      ['Oracle open', oracle, false, 'DIGITAL_DEMO'],
+      ['Oracle closed by admin', oracle, true, 'PAPER'],
+      ['no Oracle opt-in', { ...oracle, FAMILY_HEALTH_ORACLE_FAMILY_DEMO: '' }, false, 'PAPER'],
+      ['no demo health opt-in', { ...oracle, FAMILY_HEALTH_DEMO_OPEN: '' }, false, 'PAPER'],
+      ['invalid key', { ...oracle, FAMILY_HEALTH_ENCRYPTION_KEY: 'invalid' }, false, 'PAPER'],
+      ['production remains closed', {}, false, 'PAPER'],
+      [
+        'a qualified circuit keeps precedence',
+        { ...oracle, ...approved },
+        false,
+        'DIGITAL_APPROVED',
+      ],
+      ['existing PR preview remains fictional', env, false, 'DIGITAL_DEMO'],
+    ] as const)('%s', async (_label, config, closed, expected) => {
+      const db = {
+        query: async (sql: string, parameters?: string[]) => {
+          if (sql.includes('registration_settings')) {
+            return [{ rules: { previewDemoSeed: true, registrationOpen: true } }];
+          }
+          if (sql.includes('access_options')) {
+            expect(parameters).toEqual(['HEALTH_DEMO_CLOSED']);
+            return closed ? [{ enabled: true }] : [];
+          }
+          return [];
+        },
+      };
+      const rules = await new FamilyRegistrationService(
+        db as never,
+        new ConfigService(config),
+      ).rules();
+      expect(rules.healthMode).toBe(expected);
+      if (config !== env) {
+        expect(rules.registrationOpen).toBe(false);
+        expect(rules.previewDemo).toBe(false);
+      }
     });
   });
   it('staff gets only submitted fictional samples, not drafts or other families', async () => {

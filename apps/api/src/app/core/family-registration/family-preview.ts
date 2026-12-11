@@ -85,3 +85,39 @@ export const HEALTH_DEMO_CLOSED_OPTION = 'HEALTH_DEMO_CLOSED';
 export function familyDemoHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
   return config.get('FAMILY_HEALTH_DEMO_OPEN') === 'fictional-only';
 }
+
+export function familyOracleHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
+  return config.get('FAMILY_HEALTH_ORACLE_FAMILY_DEMO') === 'fictional-only';
+}
+
+export function familyHealthKeyValid(config: Pick<ConfigService, 'get'>): boolean {
+  return (
+    Buffer.from(config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY') ?? '', 'base64').length === 32
+  );
+}
+
+export function familyRealHealthConfigured(config: Pick<ConfigService, 'get'>): boolean {
+  return !!(
+    config.get('FAMILY_HEALTH_APPROVAL_REFERENCE') &&
+    config.get('FAMILY_HEALTH_ENCRYPTION_KEY') &&
+    config.get('FAMILY_HEALTH_DECLARATION_VERSION') &&
+    config.get('FAMILY_HEALTH_DECLARATION_TEXT')
+  );
+}
+
+export async function familyDemoHealthOpen(
+  config: Pick<ConfigService, 'get'>,
+  db: { query: (sql: string, parameters: string[]) => Promise<{ enabled: boolean }[]> },
+): Promise<boolean> {
+  if (
+    familyPreviewEnabled(config) ||
+    familyRealHealthConfigured(config) ||
+    !familyDemoHealthEnv(config) ||
+    !familyHealthKeyValid(config)
+  )
+    return false;
+  const [option] = await db.query('SELECT enabled FROM access_options WHERE key = $1', [
+    HEALTH_DEMO_CLOSED_OPTION,
+  ]);
+  return option?.enabled !== true;
+}

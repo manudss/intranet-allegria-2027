@@ -85,9 +85,9 @@ export class RegistrationHealthService {
     private readonly config: ConfigService,
     private readonly families: FamilyRegistrationService,
   ) {}
-  /** Fictional demo mode, with the same environment and admin checks used by the family portal. */
+  /** Fictional demo mode, with the same environment checks used by the family portal. */
   async demoOpen() {
-    return familyDemoHealthOpen(this.config, this.db);
+    return familyDemoHealthOpen(this.config);
   }
   /** What the staff pages show: 'demo' (fictional data), 'approved' (real circuit) or 'closed'. */
   async mode(): Promise<'demo' | 'approved' | 'closed'> {
@@ -96,7 +96,7 @@ export class RegistrationHealthService {
   }
   async enabled() {
     if (familyPreviewEnabled(this.config))
-      return familyPreviewHealthEnabled(this.config) && familyHealthKeyValid(this.config);
+      return (familyPreviewHealthEnabled(this.config) && familyHealthKeyValid(this.config)) || this.demoOpen();
     if (familyRealHealthConfigured(this.config)) return true;
     return this.demoOpen();
   }

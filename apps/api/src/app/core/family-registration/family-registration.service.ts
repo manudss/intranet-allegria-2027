@@ -8,7 +8,6 @@ import {
 import {
   familyDemoHealthOpen,
   familyHealthKeyValid,
-  familyOracleHealthEnv,
   familyPreviewEnabled,
   familyPreviewHealthEnabled,
   familyRealHealthConfigured,
@@ -90,32 +89,32 @@ export class FamilyRegistrationService {
     const delegations = await this.db.query(
       'SELECT id, name, diocese FROM groups ORDER BY name',
     );
+    const healthMode = this.healthMode();
     return {
       ...DEFAULT_FAMILY_RULES,
       ...rows[0]?.rules,
       delegations,
-      registrationOpen: rows[0]?.rules?.previewDemoSeed
-        ? familyPreviewEnabled(this.config) && rows[0].rules.registrationOpen === true
-        : rows[0]?.rules?.registrationOpen === true,
+      registrationOpen: rows[0]?.rules?.registrationOpen === true &&
+        (familyPreviewEnabled(this.config) ||
+          (!rows[0]?.rules?.previewDemoSeed && healthMode !== 'DIGITAL_DEMO')),
       previewDemo: familyPreviewEnabled(this.config) && rows[0]?.rules?.previewDemoSeed === true,
       previewMailEnabled: familyPreviewMailEnabled(this.config),
       previewHealthSamples:
         familyPreviewEnabled(this.config) && rows[0]?.rules?.previewDemoSeed === true
           ? rows[0].rules.previewHealthSamples
           : undefined,
-      healthMode: await this.healthMode(),
+      healthMode,
     };
   }
-  private async healthMode(): Promise<FamilyRules['healthMode']> {
+  private healthMode(): FamilyRules['healthMode'] {
     if (!familyHealthKeyValid(this.config)) return 'PAPER';
     if (familyPreviewEnabled(this.config)) {
-      return familyPreviewHealthEnabled(this.config) ? 'DIGITAL_DEMO' : 'PAPER';
+      return familyPreviewHealthEnabled(this.config) || familyDemoHealthOpen(this.config)
+        ? 'DIGITAL_DEMO'
+        : 'PAPER';
     }
     if (familyRealHealthConfigured(this.config)) return 'DIGITAL_APPROVED';
-    // The Oracle stack also requires the ordinary demo-health opt-in.
-    return familyOracleHealthEnv(this.config) && (await familyDemoHealthOpen(this.config, this.db))
-      ? 'DIGITAL_DEMO'
-      : 'PAPER';
+    return familyDemoHealthOpen(this.config) ? 'DIGITAL_DEMO' : 'PAPER';
   }
   async previewSession() {
     if (!familyPreviewEnabled(this.config))

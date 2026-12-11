@@ -1,7 +1,5 @@
 import { NotFoundException, BadRequestException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { ConfigService } from '@nestjs/config';
-import { familyOracleHealthEnv, HEALTH_DEMO_CLOSED_OPTION } from '../family-registration/family-preview';
 import {
   ACCESS_MODULE_CODES,
   ACCESS_SUBJECT_KINDS,
@@ -46,10 +44,7 @@ const CACHE_TTL_MS = 15_000;
 export class AccessRightsService {
   private cache = new Map<string, { at: number; value: Record<string, EffectiveGrant> }>();
 
-  constructor(
-    private readonly dataSource: DataSource,
-    private readonly config: ConfigService,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
   invalidate(): void {
     this.cache.clear();
@@ -476,13 +471,7 @@ export class AccessRightsService {
   }
 
   /** Interrupteurs d'administration. Inconnu ou absent = désactivé (refus par défaut). */
-  static readonly OPTION_KEYS = ['GROUP_SCOPE_SHOW_OTHER_TEAMS', HEALTH_DEMO_CLOSED_OPTION] as const;
-
-  private optionKeys(): readonly string[] {
-    return AccessRightsService.OPTION_KEYS.filter(
-      (key) => key !== HEALTH_DEMO_CLOSED_OPTION || !familyOracleHealthEnv(this.config),
-    );
-  }
+  static readonly OPTION_KEYS = ['GROUP_SCOPE_SHOW_OTHER_TEAMS'] as const;
 
   async getOption(key: string): Promise<boolean> {
     const rows: { enabled: boolean }[] = await this.dataSource.query(
@@ -494,12 +483,12 @@ export class AccessRightsService {
 
   async listOptions(): Promise<Record<string, boolean>> {
     const out: Record<string, boolean> = {};
-    for (const key of this.optionKeys()) out[key] = await this.getOption(key);
+    for (const key of AccessRightsService.OPTION_KEYS) out[key] = await this.getOption(key);
     return out;
   }
 
   async setOption(key: string, enabled: boolean, actor: Actor) {
-    if (!this.optionKeys().includes(key)) {
+    if (!(AccessRightsService.OPTION_KEYS as readonly string[]).includes(key)) {
       throw new BadRequestException('Option inconnue');
     }
     await this.dataSource.query(

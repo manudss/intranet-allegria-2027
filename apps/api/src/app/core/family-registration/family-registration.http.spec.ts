@@ -420,9 +420,12 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
     });
     expect(JSON.stringify(await admin.json())).not.toContain('Transmitted medical instruction');
   });
-  it('saves an authenticated Oracle fictional health draft despite a stale closure, without opening registration', async () => {
+  it.each([
+    ['Oracle', { FAMILY_HEALTH_ORACLE_FAMILY_DEMO: 'fictional-only' }],
+    ['Render', { RENDER_SERVICE_NAME: 'al-pr90-api', RENDER_EXTERNAL_HOSTNAME: 'al-pr90-api-3abc.onrender.com' }],
+  ] as const)('saves an authenticated %s fictional health draft despite a stale closure, without opening registration', async (_provider, environment) => {
     Object.assign(configValues, {
-      FAMILY_HEALTH_ORACLE_FAMILY_DEMO: 'fictional-only',
+      ...environment,
       FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
       FAMILY_HEALTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     });

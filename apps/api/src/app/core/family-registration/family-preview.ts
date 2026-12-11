@@ -76,18 +76,23 @@ export function familyPreviewHealthEnabled(config: Pick<ConfigService, 'get'>): 
   );
 }
 
-/** Optional admin setting for non-Oracle demo environments only. */
-export const HEALTH_DEMO_CLOSED_OPTION = 'HEALTH_DEMO_CLOSED';
-/**
- * Demo environment opt-in (Oracle demo, PR previews), fictional data only. Never set on
- * production. The throwaway encryption key comes from the environment, never from the code.
- */
+/** The provisioning paths set the opt-in only for disposable preview databases. */
 export function familyDemoHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
   return config.get('FAMILY_HEALTH_DEMO_OPEN') === 'fictional-only';
 }
 
 export function familyOracleHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
   return config.get('FAMILY_HEALTH_ORACLE_FAMILY_DEMO') === 'fictional-only';
+}
+
+export function familyRenderHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
+  const name = String(config.get('RENDER_SERVICE_NAME') ?? '');
+  const hostname = String(config.get('RENDER_EXTERNAL_HOSTNAME') ?? '');
+  const service = /^(al-pr[1-9][0-9]*-api)(?:-[a-z0-9]+)?$/.exec(name);
+  if (!service || !familyDemoHealthEnv(config)) return false;
+  // Render can suffix a generated service hostname. Require the same PR number on both values.
+  const hostService = /^(al-pr[1-9][0-9]*-api)(?:-[a-z0-9]+)?\.onrender\.com$/.exec(hostname);
+  return service[1] === hostService?.[1];
 }
 
 export function familyHealthKeyValid(config: Pick<ConfigService, 'get'>): boolean {
@@ -105,21 +110,9 @@ export function familyRealHealthConfigured(config: Pick<ConfigService, 'get'>): 
   );
 }
 
-export async function familyDemoHealthOpen(
-  config: Pick<ConfigService, 'get'>,
-  db: { query: (sql: string, parameters: string[]) => Promise<{ enabled: boolean }[]> },
-): Promise<boolean> {
-  if (
-    familyPreviewEnabled(config) ||
-    familyRealHealthConfigured(config) ||
-    !familyDemoHealthEnv(config) ||
-    !familyHealthKeyValid(config)
-  )
-    return false;
-  // The isolated Oracle stack keeps fictional collection enabled across admin changes and deploys.
-  if (familyOracleHealthEnv(config)) return true;
-  const [option] = await db.query('SELECT enabled FROM access_options WHERE key = $1', [
-    HEALTH_DEMO_CLOSED_OPTION,
-  ]);
-  return option?.enabled !== true;
+export function familyDemoHealthOpen(config: Pick<ConfigService, 'get'>): boolean {
+  if (familyRealHealthConfigured(config) || !familyHealthKeyValid(config)) return false;
+  return (
+    familyRenderHealthEnv(config) || (familyOracleHealthEnv(config) && familyDemoHealthEnv(config))
+  );
 }

@@ -16,6 +16,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      render_demo_image_only:
+        description: 'Build only an immutable image for the isolated Render demo; do not deploy Oracle'
+        type: boolean
+        default: false
       reseed:
         description: 'Reseed : efface les donnees de demo et les recree depuis le seed'
         type: boolean
@@ -58,12 +62,13 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
-            ${{ github.ref == 'refs/heads/main' && format('{0}:latest', env.IMAGE) || '' }}
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('{0}:latest', env.IMAGE) || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
   deploy:
     name: Deploy to the Oracle VM
+    if: github.event_name != 'workflow_dispatch' || inputs.render_demo_image_only != true
     needs: image
     runs-on: ubuntu-latest
     timeout-minutes: 30

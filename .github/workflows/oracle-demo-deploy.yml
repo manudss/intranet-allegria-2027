@@ -20,6 +20,10 @@ on:
         description: 'Build only an immutable image for the isolated Render demo; do not deploy Oracle'
         type: boolean
         default: false
+      render_demo_deploy:
+        description: 'Deploy the immutable image to a NEW free service in Alegria Render dev (requires image-only)'
+        type: boolean
+        default: false
       reseed:
         description: 'Reseed : efface les donnees de demo et les recree depuis le seed'
         type: boolean
@@ -45,6 +49,8 @@ jobs:
     name: Build and push demo image
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      digest: ${{ steps.docker.outputs.digest }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -56,6 +62,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
+        id: docker
         with:
           context: .
           file: Dockerfile.preview
@@ -68,7 +75,7 @@ jobs:
 
   deploy:
     name: Deploy to the Oracle VM
-    if: github.event_name != 'workflow_dispatch' || inputs.render_demo_image_only != true
+    if: github.event_name != 'workflow_dispatch' || (inputs.render_demo_image_only != true && inputs.render_demo_deploy != true)
     needs: image
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -192,3 +199,78 @@ jobs:
           set -eu
           curl -fsS "https://$SITE_HOST/api/public/family-space/rules" |
             jq -e '.healthMode == "DIGITAL_DEMO" and .registrationOpen == false' >/dev/null
+
+  isolated-render-demo:
+    name: Deploy a new free image service in Alegria Render dev
+    if: github.event_name == 'workflow_dispatch' && inputs.render_demo_image_only && inputs.render_demo_deploy && !inputs.reseed && github.ref == 'refs/heads/fix/oracle-family-health-mode'
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check the exact Neon project and the fictional parent before creating a branch
+        id: guard
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          [ "$NEON_PROJECT_ID" = noisy-wind-48690750 ]
+          curl -fsS -H "Authorization: Bearer $NEON_API_KEY" "https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches" > "$RUNNER_TEMP/demo-branches.json"
+          jq -e '(.branches | length) < 10 and ([.branches[] | select(.name == "preview/main" and .default == false)] | length) == 1 and ([.branches[] | select(.name == "preview/render-image-pr-90")] | length) == 0' "$RUNNER_TEMP/demo-branches.json" >/dev/null
+          echo "parent=$(jq -er '.branches[] | select(.name == "preview/main") | .id' "$RUNNER_TEMP/demo-branches.json")" >> "$GITHUB_OUTPUT"
+          echo "expires=$(date -u --date '+7 days' +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+      - uses: neondatabase/create-branch-action@v6
+        id: neon
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          parent_branch: preview/main
+          branch_name: preview/render-image-pr-90
+          expires_at: ${{ steps.guard.outputs.expires }}
+      - name: Verify child lineage and issue dedicated credentials
+        id: creds
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_BRANCH_ID: ${{ steps.neon.outputs.branch_id }}
+          NEON_PARENT: ${{ steps.guard.outputs.parent }}
+          NEON_DB_URL: ${{ steps.neon.outputs.db_url_pooled }}
+          NEON_DB_URL_DIRECT: ${{ steps.neon.outputs.db_url }}
+        run: |
+          set -euo pipefail
+          [[ "$NEON_BRANCH_ID" =~ ^br-[a-z0-9-]+$ ]]
+          curl -fsS -H "Authorization: Bearer $NEON_API_KEY" "https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches/$NEON_BRANCH_ID" |
+            jq -e --arg parent "$NEON_PARENT" '.branch.parent_id == $parent and .branch.name == "preview/render-image-pr-90" and .branch.default == false' >/dev/null
+          node scripts/neon-branch-credentials.mjs
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Prepare the isolated fictional data and disposable key
+        id: demo-key
+        env:
+          DATABASE_URL: ${{ steps.creds.outputs.db_url_pooled }}
+          DATABASE_URL_DIRECT: ${{ steps.creds.outputs.db_url }}
+          DB_SSL: 'true'
+        run: |
+          set -euo pipefail
+          key=$(openssl rand -base64 32)
+          echo "::add-mask::$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          export FAMILY_HEALTH_ENCRYPTION_KEY="$key"
+          npm ci
+          npm run migration:run
+          npx tsx apps/api/src/database/seeds/seed.ts --profile=small
+      - name: Create only the new zero-cost image service in the verified Render dev environment
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
+          RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
+          DEMO_DB_URL: ${{ steps.creds.outputs.db_url_pooled }}
+          DEMO_DB_URL_DIRECT: ${{ steps.creds.outputs.db_url }}
+          DEMO_HEALTH_KEY: ${{ steps.demo-key.outputs.key }}
+          DEMO_IMAGE: ghcr.io/manudss/intranet-allegria-2027-demo@${{ needs.image.outputs.digest }}
+        run: node scripts/render-isolated-demo-image.mjs

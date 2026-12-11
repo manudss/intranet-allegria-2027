@@ -132,15 +132,6 @@
     que cette case n’ouvre jamais : les jeunes nommés hors de ses groupes, et les familles d’accueil
     (identité, adresse), qui restent masquées pour tout compte limité à des groupes.
   </label>
-  <label class="hint">
-    <input
-      type="checkbox"
-      [checked]="healthDemoClosed()"
-      (change)="toggleOption('HEALTH_DEMO_CLOSED', $any($event.target).checked)"
-    />
-    Fermer le dossier santé de démonstration (données fictives). Ouvert par défaut sur les
-    environnements de démonstration ; sans effet en production.
-  </label>
   <p class="hint">
     Portées : « Groupes autorisés » est filtrée par le serveur sur les participants, les groupes,
     les équipes de rassemblement, les dossiers santé, les badges (participants uniquement), les

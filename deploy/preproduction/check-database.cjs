@@ -27,6 +27,15 @@ function expectedRole(mode, { PREPROD_RUNTIME_ROLE, PREPROD_MIGRATION_ROLE }) {
   return mode === 'runtime' ? PREPROD_RUNTIME_ROLE : PREPROD_MIGRATION_ROLE;
 }
 
+function verifySession({ actual, stream, host, branch, db, role }) {
+  if (!/^br-[a-z0-9-]+$/.test(branch ?? '') ||
+    stream?.encrypted !== true || stream?.authorized !== true ||
+    actual?.db !== db || actual?.role !== role ||
+    actual?.endpoint_id !== host.split('.')[0] || actual?.branch_id !== branch) {
+    throw new Error('database identity or client TLS mismatch');
+  }
+}
+
 async function check() {
   const role = expectedRole(process.argv[2], process.env);
   const { Client } = require("pg");
@@ -35,17 +44,20 @@ async function check() {
     await client.connect();
     const { rows: [actual] } = await client.query(`
       SELECT current_database() AS db, current_user AS role,
-        (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS tls`);
-    if (actual.db !== process.env.PREPROD_EXPECTED_DB || actual.role !== role || actual.tls !== true) {
-      throw new Error('database identity mismatch');
-    }
+        current_setting('neon.endpoint_id', true) AS endpoint_id,
+        current_setting('neon.branch_id', true) AS branch_id`);
+    // Neon terminates client TLS at its proxy; pg_stat_ssl observes the separate
+    // connection behind the proxy. Inspect the actual certificate-checked socket.
+    verifySession({ actual, role, stream: client.connection.stream,
+      host: process.env.PREPROD_EXPECTED_HOST, branch: process.env.PREPROD_EXPECTED_BRANCH_ID,
+      db: process.env.PREPROD_EXPECTED_DB });
     console.log('Dedicated preproduction database verified over TLS.');
   } finally {
     await client.end();
   }
 }
 
-module.exports = { expectedRole, verifiedConnection };
+module.exports = { expectedRole, verifiedConnection, verifySession };
 if (require.main === module) check().catch(() => {
   // Driver errors can include secrets. Do not print the URL or driver details in GitHub logs.
   console.error('Preproduction database verification failed; no migration performed.');

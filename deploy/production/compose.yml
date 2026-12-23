@@ -22,7 +22,9 @@ services:
     user: node
     mem_limit: 1g
     healthcheck:
-      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      # Liveness must not wake the Neon compute during periods with no traffic.
+      # The one-shot smoke checks database connectivity after each release.
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api').then(r=>r.json()).then(body=>process.exit(body.message==='Hello API'?0:1)).catch(()=>process.exit(1))"]
       interval: 5s
       timeout: 3s
       retries: 18

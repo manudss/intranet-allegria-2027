@@ -1,4 +1,4 @@
-import { IsBoolean, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class LoginDto {
@@ -13,6 +13,23 @@ export class LoginDto {
   @MinLength(8)
   @MaxLength(128)
   password!: string;
+}
+
+export class AuthMailRequestDto {
+  @IsString()
+  @MaxLength(254)
+  @Matches(/^[^@\s]+@[^@\s]+\.[^@\s]+$/)
+  email!: string;
+
+  @IsIn(['web', 'mobile'])
+  surface!: 'web' | 'mobile';
+}
+
+export class PasswordResetDto {
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  newPassword!: string;
 }
 
 export class CreateUserDto {

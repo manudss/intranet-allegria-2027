@@ -1,11 +1,12 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User, UserRole } from '../entities';
-import { NeonAuth, neonCookie, type NeonIdentity } from './neon-auth';
+import { NeonAuth, neonConfig, neonCookie, type NeonIdentity } from './neon-auth';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(UserRole) private readonly userRoles: Repository<UserRole>,
@@ -20,6 +21,43 @@ export class AuthService {
       throw new UnauthorizedException('Ce compte n’a pas accès à Alegria.');
     }
     return { user, cookies: session.cookies };
+  }
+
+  async requestAuthMail(email: string, surface: 'web' | 'mobile', kind: 'reset' | 'magic'): Promise<string[]> {
+    // Do not even ask the sandbox provider to deliver to non-fixture recipients,
+    // disabled users, unlinked accounts or non-application service identities.
+    if (!email.endsWith('@allegria.local')) return [];
+    const account = await this.users.findOneBy({ email, isActive: true });
+    if (!account?.neonAuthId) return [];
+    const { origin } = neonConfig();
+    try {
+      if (kind === 'reset') {
+        await this.neon.requestPasswordReset(email, `${origin}/api/auth/password-reset/callback/${surface}`);
+        return [];
+      }
+      return await this.neon.requestMagicLink(email, `${origin}/api/auth/magic-link/callback/${surface}`,
+        `${origin}${surface === 'mobile' ? '/m/login' : '/login'}?auth=magic-error`);
+    } catch {
+      // Same acknowledgement for known/unknown addresses and upstream refusal.
+      // Do not put mailbox addresses, raw links or provider payloads in logs.
+      this.logger.warn('Le fournisseur n’a pas confirmé une demande de courriel de connexion.');
+      return [];
+    }
+  }
+
+  resetPassword(token: string, newPassword: string) {
+    return this.neon.resetPassword(token, newPassword);
+  }
+
+  async finishMagicLink(verifier: string, header: string | undefined) {
+    const session = await this.neon.finishMagicLink(verifier, header);
+    if (!session) return null;
+    const user = await this.findApplicationUser(session.user);
+    if (!user) {
+      await this.neon.signOut(session.cookie);
+      return null;
+    }
+    return session.cookies;
   }
 
   async resolveSession(header: string | undefined) {

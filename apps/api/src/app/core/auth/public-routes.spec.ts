@@ -55,7 +55,7 @@ const all: Ctor[] = [
 ];
 
 describe('public routes allow-list', () => {
-  it('only exposes health, login, the three POST-only registration endpoints and the published program snapshot', () => {
+  it('only exposes the expected health, auth, public registration and published program routes', () => {
     const publicRoutes = all
       .flatMap(routesOf)
       .filter((r) => r.isPublic)
@@ -68,6 +68,12 @@ describe('public routes allow-list', () => {
         'GET /health',
         'POST /auth/login',
         'POST /auth/logout',
+        'GET /auth/email-options',
+        'POST /auth/password-reset/request',
+        'GET /auth/password-reset/callback/:surface',
+        'POST /auth/password-reset/complete',
+        'POST /auth/magic-link/request',
+        'GET /auth/magic-link/callback/:surface',
         'POST /public/host-family-registrations',
         'POST /public/participant-registrations',
         'POST /public/volunteer-applications',

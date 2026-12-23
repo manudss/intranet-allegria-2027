@@ -1,8 +1,9 @@
 <main class="login">
     <section class="card">
       <img src="assets/logo-allegria.svg" alt="Alegria 2027" />
-      <h1>Connexion</h1>
+      <h1>{{ heading() }}</h1>
       <p>Application Jour J des bénévoles</p>
+      @if (mailMode() === 'login') {
       <form novalidate (submit)="onSubmit($event)">
         <tui-textfield [class.field-pristine]="!loginForm.email().touched()">
           <label tuiLabel for="email">Adresse e-mail</label>
@@ -46,5 +47,42 @@
           {{ loading() ? 'Connexion…' : 'Se connecter' }}
         </button>
       </form>
+      @if (mailEnabled()) {
+        <nav class="auth-actions" aria-label="Options de connexion">
+          <button tuiButton size="s" appearance="flat" type="button" (click)="showMailMode('forgot')">Mot de passe oublié ?</button>
+          <button tuiButton size="s" appearance="flat" type="button" (click)="showMailMode('magic')">Se connecter par lien</button>
+        </nav>
+      }
+      } @else {
+        <form novalidate (submit)="submitMail($event)">
+          @if (mailMode() === 'reset') {
+            <tui-textfield>
+              <label tuiLabel for="next-password">Nouveau mot de passe</label>
+              <input tuiInput id="next-password" type="password" autocomplete="new-password" maxlength="128"
+                [value]="nextPassword()" (input)="nextPassword.set($any($event.target).value)" />
+            </tui-textfield>
+            <tui-textfield>
+              <label tuiLabel for="confirm-password">Confirmer le mot de passe</label>
+              <input tuiInput id="confirm-password" type="password" autocomplete="new-password" maxlength="128"
+                [value]="confirmPassword()" (input)="confirmPassword.set($any($event.target).value)" />
+            </tui-textfield>
+          } @else {
+            <tui-textfield>
+              <label tuiLabel for="mail-email">Adresse e-mail</label>
+              <input tuiInput id="mail-email" type="email" autocomplete="email" maxlength="254"
+                [value]="mailEmail()" (input)="mailEmail.set($any($event.target).value)" />
+            </tui-textfield>
+            @if (mailMode() === 'magic') {
+              <p>Ouvrez le lien dans ce navigateur.</p>
+            }
+          }
+          <button tuiButton type="submit" appearance="primary" [disabled]="mailBusy()">
+            {{ mailBusy() ? 'Un instant…' : mailMode() === 'reset' ? 'Modifier le mot de passe' : 'Envoyer le lien' }}
+          </button>
+          <button tuiButton size="s" type="button" appearance="flat" [disabled]="mailBusy()" (click)="showMailMode('login')">Retour à la connexion</button>
+        </form>
+      }
+      @if (mailError()) { <p class="error" role="alert">{{ mailError() }}</p> }
+      @if (mailNotice()) { <p role="status">{{ mailNotice() }}</p> }
     </section>
   </main>

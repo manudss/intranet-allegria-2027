@@ -641,6 +641,18 @@ export class AuthApiService {
   login(credentials: LoginCredentials) {
     return this.http.post<LoginResponse>('/api/auth/login', credentials);
   }
+  emailOptions() {
+    return this.http.get<{ enabled: boolean }>('/api/auth/email-options');
+  }
+
+  requestAuthMail(kind: 'magic-link' | 'password-reset', email: string, surface: 'web' | 'mobile') {
+    return this.http.post<void>(`/api/auth/${kind}/request`, { email, surface });
+  }
+
+  completePasswordReset(newPassword: string) {
+    return this.http.post<void>('/api/auth/password-reset/complete', { newPassword });
+  }
+
   logout() {
     return this.http.post<void>('/api/auth/logout', {});
   }

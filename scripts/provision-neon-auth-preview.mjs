@@ -22,6 +22,13 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   const branch = env.NEON_BRANCH_ID ?? '';
   const project = env.NEON_PROJECT_ID ?? '';
   const appOrigin = env.NEON_AUTH_APP_ORIGIN ?? '';
+  const sandbox = env.NEON_AUTH_EMAIL_LINKS_MODE === 'sandbox';
+  const receiver = env.MAILTRAP_SANDBOX_REGION === 'us' ? 'sandbox.smtp.mailtrap.io' :
+    env.MAILTRAP_SANDBOX_REGION === 'eu' ? 'sandbox.smtp.eu.mailtrap.io' : null;
+  if (env.NEON_AUTH_EMAIL_LINKS_MODE && !sandbox) throw new Error('Unsupported preview mail mode.');
+  if (sandbox && (!(hosted || (!proof && pr)) || !receiver || !env.MAILTRAP_SANDBOX_USERNAME || !env.MAILTRAP_SANDBOX_PASSWORD)) {
+    throw new Error('Select verified private sandbox SMTP credentials for this hosted fictional preview.');
+  }
   if (env.GITHUB_REPOSITORY !== REPO || (!proof && !/^[1-9][0-9]{0,5}$/.test(pr)) || !branchId.test(branch) ||
       !projectId.test(project) || !env.NEON_API_KEY || env.NEON_AUTH_PROVISION_SCOPE !== 'fictional-preview-only' ||
       (localProof ? appOrigin !== 'http://localhost:3000' : !new RegExp(`^https://${hosted ? `al-na-${run}` : `al-pr${pr}`}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin))) {
@@ -106,7 +113,11 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
       !endpoint.hostname.endsWith('.neon.tech') || endpoint.pathname.replace(/\/$/, '') !== `/${DATABASE}/auth`) {
     throw new Error('Auth URL does not match the verified isolated DB endpoint.');
   }
-  const conf = { enabled: true, require_email_verification: false, send_verification_email_on_sign_up: false, send_verification_email_on_sign_in: false };
+  const conf = {
+    enabled: true, require_email_verification: false, send_verification_email_on_sign_up: false,
+    send_verification_email_on_sign_in: false,
+    ...(sandbox ? { revoke_sessions_on_password_reset: true } : {}),
+  };
   await api('PATCH', `${target}/auth/email_and_password`, { ...conf, disable_sign_up: false });
   const email = `provision-${randomBytes(8).toString('hex')}@allegria.local`;
   const password = randomBytes(32).toString('base64url');
@@ -130,6 +141,25 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   if (settings.disable_sign_up !== true || settings.enabled !== true || settings.require_email_verification !== false) {
     throw new Error('Neon auth settings did not match the isolated preview policy.');
   }
+  if (sandbox) {
+    // The branch was fresh, unpublished and previously proven to have no Auth.
+    // Nevertheless, no inherited webhook may divert any sandbox message.
+    const hook = await api('GET', `${target}/auth/webhooks`);
+    if (hook.enabled !== false) throw new Error('Preview mail requires webhook delivery to be disabled.');
+    const sender = 'auth@allegria.example';
+    await api('PATCH', `${target}/auth/email_provider`, {
+      type: 'standard', host: receiver, port: 587,
+      username: env.MAILTRAP_SANDBOX_USERNAME, password: env.MAILTRAP_SANDBOX_PASSWORD,
+      sender_email: sender, sender_name: 'Alegria (preview)',
+    });
+    await api('PATCH', `${target}/auth/plugins/magic-link`, { enabled: true, expires_in: 5, disable_sign_up: true });
+    const [mail, plugins] = await Promise.all([
+      api('GET', `${target}/auth/email_provider`), api('GET', `${target}/auth/plugins`),
+    ]);
+    if (mail.type !== 'standard' || mail.host !== receiver || mail.port !== 587 || mail.sender_email !== sender ||
+        plugins.magic_link?.enabled !== true || plugins.magic_link?.disable_sign_up !== true || plugins.magic_link?.expires_in !== 5 ||
+        settings.revoke_sessions_on_password_reset !== true) throw new Error('Preview mail settings did not pass readback.');
+  }
   if (!localProof) await api('POST', `${target}/auth/domains`, { domain: appOrigin, auth_provider: 'better_auth' }, { emptyCreated: true });
   await api('PATCH', `${target}/auth/allow_localhost`, { allow_localhost: localProof });
   const [authCheck, domainsCheck, localhostCheck] = await Promise.all([
@@ -144,6 +174,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
     NEON_AUTH_BASE_URL: base, NEON_AUTH_APP_ORIGIN: appOrigin,
     NEON_AUTH_SERVICE_EMAIL: email, NEON_AUTH_SERVICE_PASSWORD: password,
     NEON_AUTH_SEED_TARGET: 'disposable-preview',
+    ...(sandbox ? { NEON_AUTH_EMAIL_LINKS_MODE: 'sandbox' } : {}),
     ...(proof ? { NEON_AUTH_PROOF_RUN_ID: run } : {}),
   };
 }

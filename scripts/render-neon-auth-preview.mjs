@@ -83,11 +83,14 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   if (values.NEON_AUTH_APP_ORIGIN !== service.serviceDetails.url || labels.some((key) => !values[key])) {
     throw new Error('Credentials do not come from the verified disposable preview configuration.');
   }
+  const emailMode = values.NEON_AUTH_EMAIL_LINKS_MODE;
+  if (emailMode && emailMode !== 'sandbox') throw new Error('Only sandbox auth email is allowed in preview.');
   const expiry = Date.parse(e.NEON_AUTH_PILOT_EXPIRES_AT ?? '');
   if (pilot && (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 240 * 60_000)) throw new Error('A bounded Render pilot expiration is required.');
   await api('PUT', `${path}/env-vars`, [
     ...labels.map((key) => ({ key, value: values[key] })),
     ...(pilot ? [{ key: 'NEON_AUTH_PILOT_EXPIRES_AT', value: e.NEON_AUTH_PILOT_EXPIRES_AT }] : []),
+    ...(emailMode ? [{ key: 'NEON_AUTH_EMAIL_LINKS_MODE', value: emailMode }] : []),
     { key: 'PREVIEW_DEPLOYMENT', value: 'true' },
     { key: 'NEON_AUTH_PREVIEW_LOCK', value: 'configured' },
     { key: 'CORS_ORIGIN', value: service.serviceDetails.url },

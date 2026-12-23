@@ -115,6 +115,10 @@ jobs:
           NEON_BRANCH_ID: ${{ steps.branch.outputs.id }}
           NEON_AUTH_APP_ORIGIN: ${{ steps.reserve.outputs.url }}
           NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
+          NEON_AUTH_EMAIL_LINKS_MODE: ${{ vars.NEON_AUTH_PREVIEW_EMAIL_MODE }}
+          MAILTRAP_SANDBOX_REGION: ${{ vars.MAILTRAP_SANDBOX_REGION }}
+          MAILTRAP_SANDBOX_USERNAME: ${{ secrets.MAILTRAP_SANDBOX_USERNAME }}
+          MAILTRAP_SANDBOX_PASSWORD: ${{ secrets.MAILTRAP_SANDBOX_PASSWORD }}
         run: node scripts/provision-neon-auth-preview.mjs
 
       - name: Seed the fictional application data and Neon accounts

@@ -17,10 +17,13 @@ const child = { id: 'br-pr93', name: 'preview/pr-93', parent_id: 'br-template', 
 const parent = { id: 'br-template', name: 'preview/template', project_id: 'test-project', default: false };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
-function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = false, badConnection = false, signupFails = false, missingDomain = false } = {}) {
+function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = false, badConnection = false, signupFails = false, missingDomain = false, activeWebhook = false, wrongSandbox = false } = {}) {
   const calls = [];
   let enabled = alreadyHasAuth;
   let signupClosed = false;
+  let revokeOnReset = false;
+  let mail = {};
+  let magic = {};
   const fetcher = async (url, opts) => {
     const method = opts.method;
     const path = url.pathname;
@@ -36,7 +39,10 @@ function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = fal
       if (path === target) return json({ branch: childBranch });
       if (path === template) return json({ branch: parentBranch });
       if (path === auth) return enabled ? json({ auth_provider: 'better_auth', branch_id: child.id, db_name: db, base_url: base }) : json({}, 404);
-      if (path === `${auth}/email_and_password`) return json({ disable_sign_up: signupClosed, enabled: true, require_email_verification: false });
+      if (path === `${auth}/email_and_password`) return json({ disable_sign_up: signupClosed, enabled: true, require_email_verification: false, revoke_sessions_on_password_reset: revokeOnReset });
+      if (path === `${auth}/webhooks`) return json({ enabled: activeWebhook });
+      if (path === `${auth}/email_provider`) return json({ ...mail, password: undefined, ...(wrongSandbox ? { host: 'live.smtp.mailtrap.io' } : {}) });
+      if (path === `${auth}/plugins`) return json({ magic_link: magic });
       if (path === `${auth}/domains`) return json({ domains: missingDomain ? [] : [{ domain: env.NEON_AUTH_APP_ORIGIN }] });
       if (path === `${auth}/allow_localhost`) return json({ allow_localhost: false });
       if (path === `${target}/roles`) return json({ roles: [] });
@@ -57,7 +63,11 @@ function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = fal
       enabled = true;
       return json({ auth_provider: 'better_auth', base_url: base });
     }
-    if (method === 'PATCH' && path === `${auth}/email_and_password`) signupClosed = body.disable_sign_up;
+    if (method === 'PATCH' && path === `${auth}/email_and_password`) {
+      signupClosed = body.disable_sign_up;
+      revokeOnReset = body.revoke_sessions_on_password_reset;
+    } else if (method === 'PATCH' && path === `${auth}/email_provider`) mail = body;
+    else if (method === 'PATCH' && path === `${auth}/plugins/magic-link`) magic = body;
     else if (method === 'PUT' && path === `${auth}/users/provider-user/role`) assert.deepEqual(body, { roles: ['admin'] });
     else if (method === 'POST' && path === `${auth}/domains`) {
       assert.equal(signupClosed, true);
@@ -108,4 +118,31 @@ test('rejects a bodyless domain creation if the exact HTTPS origin is not subseq
   let attested = false;
   await assert.rejects(provisionPreview(env, { ...fixture, attestDatabase: async () => { attested = true; } }), /branch and origin review failed/);
   assert.equal(attested, false);
+});
+
+const mailEnv = { ...env, NEON_AUTH_EMAIL_LINKS_MODE: 'sandbox', MAILTRAP_SANDBOX_REGION: 'eu',
+  MAILTRAP_SANDBOX_USERNAME: 'fixture-user', MAILTRAP_SANDBOX_PASSWORD: 'fixture-pass' };
+
+test('only enables mail after private sandbox readback and registration-off magic link', async () => {
+  const fixture = fake();
+  const result = await provisionPreview(mailEnv, { ...fixture, attestDatabase: async () => {} });
+  assert.equal(result.NEON_AUTH_EMAIL_LINKS_MODE, 'sandbox');
+  assert.equal('MAILTRAP_SANDBOX_PASSWORD' in result, false);
+  const smtp = fixture.writes().find((item) => item.path.endsWith('/email_provider'));
+  assert.equal(smtp.body.host, 'sandbox.smtp.eu.mailtrap.io');
+  const plugin = fixture.writes().find((item) => item.path.endsWith('/magic-link'));
+  assert.deepEqual(plugin.body, { enabled: true, expires_in: 5, disable_sign_up: true });
+  assert.ok(fixture.writes().indexOf(smtp) < fixture.writes().findIndex((item) => item.path.endsWith('/domains')));
+});
+
+test('refuses unrecognized mail mode, missing sandbox credentials, inherited webhook or wrong readback', async () => {
+  for (const mutation of [{ NEON_AUTH_EMAIL_LINKS_MODE: 'live' }, { MAILTRAP_SANDBOX_PASSWORD: '' }, { MAILTRAP_SANDBOX_REGION: '__proto__' }]) {
+    const fixture = fake();
+    await assert.rejects(provisionPreview({ ...mailEnv, ...mutation }, fixture));
+    assert.deepEqual(fixture.calls, []);
+  }
+  for (const fixture of [fake({ activeWebhook: true }), fake({ wrongSandbox: true })]) {
+    await assert.rejects(provisionPreview(mailEnv, fixture), /webhook delivery|settings did not pass/);
+    assert.equal(fixture.writes().some((call) => call.path.endsWith('/domains')), false);
+  }
 });

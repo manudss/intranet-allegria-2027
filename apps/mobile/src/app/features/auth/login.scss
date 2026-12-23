@@ -30,3 +30,9 @@ form {
   color: var(--tui-status-negative);
   margin: 0;
 }
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}

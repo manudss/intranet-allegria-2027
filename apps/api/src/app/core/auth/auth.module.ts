@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Role, User, UserRole } from '../entities';
 import { AccessRightsService } from '../access-rights/access-rights.service';
@@ -15,7 +16,7 @@ import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User, Role, UserRole])],
+  imports: [TypeOrmModule.forFeature([User, Role, UserRole]), ThrottlerModule.forRoot([{ name: 'auth-mail', ttl: 600000, limit: 8 }])],
   controllers: [AuthController, UsersController, RolesController],
   providers: [
     NeonAuth,

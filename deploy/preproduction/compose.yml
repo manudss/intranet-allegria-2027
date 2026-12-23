@@ -8,6 +8,7 @@ services:
       NODE_ENV: production
       PORT: '3000'
       PREVIEW_DEPLOYMENT: 'true'
+      PREPROD_DISABLE_EXTERNAL_MAP_SERVICES: 'true'
       FAMILY_HEALTH_DEMO_OPEN: ''
       FAMILY_MAIL_PROVIDER: disabled
       CORS_ORIGIN: https://${PREPROD_INTRANET_HOST},https://${PREPROD_SITE_HOST},https://${PREPROD_MOBILE_HOST}

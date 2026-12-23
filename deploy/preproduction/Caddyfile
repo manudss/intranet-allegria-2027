@@ -4,6 +4,7 @@
 	@internalDocs path /api/docs /api/docs/* /api/docs-json /api/docs-yaml
 	respond @internalDocs 404
 	header X-Robots-Tag "noindex, nofollow"
+	header Content-Security-Policy "connect-src 'self'; frame-src 'none'; object-src 'none'; img-src 'self' data: blob:"
 	header Cache-Control "private, no-store"
 	encode zstd gzip
 }

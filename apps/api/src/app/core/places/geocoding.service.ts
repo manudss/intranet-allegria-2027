@@ -1,4 +1,4 @@
-import { BadGatewayException, BadRequestException, Injectable } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 
 export type GeocodeCandidate = {
   label: string;
@@ -39,6 +39,9 @@ export class GeocodingService {
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms));
 
   async search(query: string): Promise<GeocodeCandidate[]> {
+    if (process.env['PREPROD_DISABLE_EXTERNAL_MAP_SERVICES'] === 'true') {
+      throw new ServiceUnavailableException('La recherche externe est désactivée en préproduction ; placez le point à la main sur la carte.');
+    }
     const q = query.trim().replace(/\s+/g, ' ');
     if (q.length < MIN_QUERY_LENGTH) throw new BadRequestException('Saisissez une adresse plus complète');
     const key = q.toLowerCase();

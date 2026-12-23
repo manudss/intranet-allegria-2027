@@ -1,4 +1,4 @@
-import { BadGatewayException, BadRequestException, Injectable } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 
 type Fetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
@@ -41,6 +41,9 @@ export class RoutingService {
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms));
 
   async snap(waypoints: [number, number][]): Promise<SnappedRoute> {
+    if (process.env['PREPROD_DISABLE_EXTERNAL_MAP_SERVICES'] === 'true') {
+      throw new ServiceUnavailableException('Le calcul externe est désactivé en préproduction ; le tracé manuel reste disponible.');
+    }
     if (waypoints.length < 2) throw new BadRequestException('Deux points au moins.');
     if (waypoints.length > MAX_WAYPOINTS) throw new BadRequestException(`${MAX_WAYPOINTS} points au plus : gardez les points de passage clés.`);
     for (const p of waypoints) {

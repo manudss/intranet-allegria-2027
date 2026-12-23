@@ -6,10 +6,11 @@ import {
   verifySignatureCode,
 } from './signature-code';
 import {
-  familyDemoHealthEnv,
+  familyDemoHealthOpen,
+  familyHealthKeyValid,
+  familyRealHealthConfigured,
   familyPreviewEnabled,
   familyPreviewHealthEnabled,
-  HEALTH_DEMO_CLOSED_OPTION,
   PREVIEW_FAMILY_EMAIL,
 } from './family-preview';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
@@ -84,41 +85,9 @@ export class RegistrationHealthService {
     private readonly config: ConfigService,
     private readonly families: FamilyRegistrationService,
   ) {}
-  private realCircuitConfigured() {
-    return !!(
-      this.config.get('FAMILY_HEALTH_APPROVAL_REFERENCE') &&
-      this.config.get('FAMILY_HEALTH_ENCRYPTION_KEY') &&
-      this.config.get('FAMILY_HEALTH_DECLARATION_VERSION') &&
-      this.config.get('FAMILY_HEALTH_DECLARATION_TEXT')
-    );
-  }
-  private keyValid() {
-    return (
-      Buffer.from(this.config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY', ''), 'base64').length ===
-      32
-    );
-  }
-  /** Admin switch (access_options HEALTH_DEMO_CLOSED): absent = open while the environment is a demo. */
-  private async demoClosedByAdmin() {
-    const rows: { enabled: boolean }[] = await this.db.query(
-      'SELECT enabled FROM access_options WHERE key = $1',
-      [HEALTH_DEMO_CLOSED_OPTION],
-    );
-    return rows[0]?.enabled === true;
-  }
-  /**
-   * Demo mode: fictional data only. Needs the environment opt-in (never set on production) and a
-   * throwaway encryption key from the environment. An admin can close it. Never overrides the
-   * approved production circuit nor the PR-specific previews.
-   */
+  /** Fictional demo mode, with the same environment checks used by the family portal. */
   async demoOpen() {
-    return (
-      !familyPreviewEnabled(this.config) &&
-      !this.realCircuitConfigured() &&
-      familyDemoHealthEnv(this.config) &&
-      this.keyValid() &&
-      !(await this.demoClosedByAdmin())
-    );
+    return familyDemoHealthOpen(this.config);
   }
   /** What the staff pages show: 'demo' (fictional data), 'approved' (real circuit) or 'closed'. */
   async mode(): Promise<'demo' | 'approved' | 'closed'> {
@@ -127,8 +96,8 @@ export class RegistrationHealthService {
   }
   async enabled() {
     if (familyPreviewEnabled(this.config))
-      return familyPreviewHealthEnabled(this.config) && this.keyValid();
-    if (this.realCircuitConfigured()) return true;
+      return (familyPreviewHealthEnabled(this.config) && familyHealthKeyValid(this.config)) || this.demoOpen();
+    if (familyRealHealthConfigured(this.config)) return true;
     return this.demoOpen();
   }
   async declaration() {

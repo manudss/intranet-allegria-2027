@@ -5,9 +5,12 @@ import {
   requestSignatureCode,
   verifySignatureCode,
 } from './signature-code';
-import { familyPreviewHealthEnabled } from './family-preview';
 import {
+  familyDemoHealthOpen,
+  familyHealthKeyValid,
   familyPreviewEnabled,
+  familyPreviewHealthEnabled,
+  familyRealHealthConfigured,
   familyPreviewMailEnabled,
   familyPreviewRecipientAllowed,
   PREVIEW_FAMILY_EMAIL,
@@ -86,33 +89,32 @@ export class FamilyRegistrationService {
     const delegations = await this.db.query(
       'SELECT id, name, diocese FROM groups ORDER BY name',
     );
+    const healthMode = this.healthMode();
     return {
       ...DEFAULT_FAMILY_RULES,
       ...rows[0]?.rules,
       delegations,
-      registrationOpen: rows[0]?.rules?.previewDemoSeed
-        ? familyPreviewEnabled(this.config) && rows[0].rules.registrationOpen === true
-        : rows[0]?.rules?.registrationOpen === true,
+      registrationOpen: rows[0]?.rules?.registrationOpen === true &&
+        (familyPreviewEnabled(this.config) ||
+          (!rows[0]?.rules?.previewDemoSeed && healthMode !== 'DIGITAL_DEMO')),
       previewDemo: familyPreviewEnabled(this.config) && rows[0]?.rules?.previewDemoSeed === true,
       previewMailEnabled: familyPreviewMailEnabled(this.config),
       previewHealthSamples:
         familyPreviewEnabled(this.config) && rows[0]?.rules?.previewDemoSeed === true
           ? rows[0].rules.previewHealthSamples
           : undefined,
-      healthMode:
-        familyPreviewHealthEnabled(this.config) &&
-        Buffer.from(this.config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY', ''), 'base64')
-          .length === 32
-          ? 'DIGITAL_DEMO'
-          : !familyPreviewEnabled(this.config) &&
-              this.config.get('FAMILY_HEALTH_APPROVAL_REFERENCE') &&
-              Buffer.from(this.config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY', ''), 'base64')
-                .length === 32 &&
-              this.config.get('FAMILY_HEALTH_DECLARATION_TEXT') &&
-              this.config.get('FAMILY_HEALTH_DECLARATION_VERSION')
-            ? 'DIGITAL_APPROVED'
-            : 'PAPER',
+      healthMode,
     };
+  }
+  private healthMode(): FamilyRules['healthMode'] {
+    if (!familyHealthKeyValid(this.config)) return 'PAPER';
+    if (familyPreviewEnabled(this.config)) {
+      return familyPreviewHealthEnabled(this.config) || familyDemoHealthOpen(this.config)
+        ? 'DIGITAL_DEMO'
+        : 'PAPER';
+    }
+    if (familyRealHealthConfigured(this.config)) return 'DIGITAL_APPROVED';
+    return familyDemoHealthOpen(this.config) ? 'DIGITAL_DEMO' : 'PAPER';
   }
   async previewSession() {
     if (!familyPreviewEnabled(this.config))

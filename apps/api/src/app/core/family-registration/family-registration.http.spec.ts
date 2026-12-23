@@ -420,6 +420,47 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
     });
     expect(JSON.stringify(await admin.json())).not.toContain('Transmitted medical instruction');
   });
+  it.each([
+    ['Oracle', { FAMILY_HEALTH_ORACLE_FAMILY_DEMO: 'fictional-only' }],
+    ['Render', { RENDER_SERVICE_NAME: 'al-pr90-api', RENDER_EXTERNAL_HOSTNAME: 'al-pr90-api-3abc.onrender.com' }],
+  ] as const)('saves an authenticated %s fictional health draft despite a stale closure, without opening registration', async (_provider, environment) => {
+    Object.assign(configValues, {
+      ...environment,
+      FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
+      FAMILY_HEALTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    });
+    await pg.exec("CREATE TABLE access_options (key text PRIMARY KEY, enabled boolean NOT NULL); INSERT INTO access_options VALUES ('HEALTH_DEMO_CLOSED', true)");
+    const portal = url + '/api/public/family-space';
+    const rules = await fetch(portal + '/rules');
+    expect(await rules.json()).toMatchObject({ healthMode: 'DIGITAL_DEMO', registrationOpen: false });
+    const owner = await login();
+    const other = await login('other-fiction@example.test');
+    const family = await service.add(owner.space.id, 0);
+    const youth = portal + '/youths/' + family.youths[0].id;
+    const write = (suffix: string, method: string, body: unknown, cookie = owner.cookie) =>
+      fetch(youth + suffix, {
+        method,
+        headers: { Cookie: cookie, Origin: url, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const draft = {
+      revision: 0,
+      health: {
+        answers: { foodAllergy: 'Consigne FICTIVE pour le test' },
+        presence: { foodAllergy: 'YES' },
+        foodAllergens: [],
+        page: 0,
+      },
+    };
+    expect((await write('/health', 'PATCH', draft, '')).status).toBe(401);
+    expect((await write('/health', 'PATCH', draft, other.cookie)).status).toBe(404);
+    expect((await write('/health', 'PATCH', draft)).status).toBe(200);
+    const saved = await fetch(youth + '/health', { headers: { Cookie: owner.cookie } });
+    expect(await saved.json()).toMatchObject({ revision: 1, answers: draft.health.answers });
+    expect(JSON.stringify((await pg.query('SELECT envelope FROM registration_health')).rows))
+      .not.toContain(draft.health.answers.foodAllergy);
+    expect((await write('/submit', 'POST', { revision: family.revision, accepted: true })).status).toBe(403);
+  });
   it('keeps live PDF previews owner-only and side-effect free, then requires the distinct signature code over HTTP', async () => {
     Object.assign(configValues, {
       FAMILY_HEALTH_APPROVAL_REFERENCE: 'FICTION ONLY',

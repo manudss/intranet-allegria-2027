@@ -11,11 +11,11 @@ import { NoticeService } from './notice.service';
 const run = (status: number, url = '/api/me/volunteer') => {
   const show = vi.fn();
   const navigateByUrl = vi.fn();
-  const logout = vi.fn();
+  const sessionExpired = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
-      { provide: AuthService, useValue: { logout } },
+      { provide: AuthService, useValue: { sessionExpired } },
       { provide: Router, useValue: { navigateByUrl } },
       { provide: NoticeService, useValue: { show } },
     ],
@@ -26,7 +26,7 @@ const run = (status: number, url = '/api/me/volunteer') => {
       throwError(() => new HttpErrorResponse({ status })),
     ),
   ).subscribe({ error: (error: HttpErrorResponse) => (caught = error) });
-  return { show, navigateByUrl, logout, caught: caught as HttpErrorResponse | null };
+  return { show, navigateByUrl, sessionExpired, caught: caught as HttpErrorResponse | null };
 };
 
 describe('httpErrorInterceptor', () => {
@@ -38,17 +38,18 @@ describe('httpErrorInterceptor', () => {
     expect(caught?.status).toBe(403);
   });
 
-  it('déconnecte sur 401 hors login, sans alerte', () => {
-    const { show, logout } = run(401);
-    expect(logout).toHaveBeenCalledOnce();
+  it('traite la session comme expirée sur 401 hors login, sans alerte', () => {
+    const { show, sessionExpired, caught } = run(401);
+    expect(sessionExpired).toHaveBeenCalledOnce();
     expect(show).not.toHaveBeenCalled();
+    expect(caught?.status).toBe(401);
   });
 
   it('ne fait rien de spécial sur une erreur serveur', () => {
-    const { show, navigateByUrl, logout, caught } = run(500);
+    const { show, navigateByUrl, sessionExpired, caught } = run(500);
     expect(show).not.toHaveBeenCalled();
     expect(navigateByUrl).not.toHaveBeenCalled();
-    expect(logout).not.toHaveBeenCalled();
+    expect(sessionExpired).not.toHaveBeenCalled();
     expect(caught?.status).toBe(500);
   });
 });

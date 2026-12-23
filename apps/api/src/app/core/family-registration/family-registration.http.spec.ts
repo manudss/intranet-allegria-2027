@@ -408,7 +408,7 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
     );
     const endpoint = url + '/api/family-health/' + f.id + '/youths/' + y.id;
     for (const role of ['ADMIN', 'CATERING', 'VIEWER'])
-      expect((await fetch(endpoint, { headers: { Authorization: 'Bearer ' + role } })).status).toBe(
+      expect((await fetch(endpoint, { headers: fixtureSession(role) })).status).toBe(
         403,
       );
     const r = await fetch(endpoint, { headers: { ...fixtureSession('HEALTH') } });
@@ -542,9 +542,9 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
   it('protège l’historique et les notes staff : refus sans droit de gestion, 404 sur un dossier inconnu', async () => {
     const path = `/api/family-registrations/${randomUUID()}/youths/${randomUUID()}`;
     for (const [route, method] of [['/history', 'GET'], ['/note', 'POST']] as const) {
-      const init = (token: string) => ({
+      const init = (role: string) => ({
         method,
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        headers: { ...fixtureSession(role), 'Content-Type': 'application/json' },
         ...(method === 'POST' ? { body: JSON.stringify({ text: 'Note fictive' }) } : {}),
       });
       expect((await fetch(url + path + route, { method, ...(method === 'POST' ? { body: '{}' } : {}) })).status).toBe(401);

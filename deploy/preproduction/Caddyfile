@@ -1,0 +1,28 @@
+# À intégrer au Caddy qui contrôle HTTPS. La liste doit contenir des CIDR vérifiés.
+# Son défaut (loopback) refuse toutes les IP publiques. Ne pas substituer X-Forwarded-For.
+(preproduction) {
+	@denied not remote_ip {$PREPROD_ALLOWED_CIDRS:127.0.0.1/32 ::1/128}
+	respond @denied 403
+	header X-Robots-Tag "noindex, nofollow"
+	header Cache-Control "private, no-store"
+	encode zstd gzip
+}
+
+{$PREPROD_INTRANET_HOST} {
+	import preproduction
+	reverse_proxy 127.0.0.1:18081
+}
+
+{$PREPROD_SITE_HOST} {
+	import preproduction
+	@app not path /site /site/* /api /api/* /health
+	rewrite @app /site{uri}
+	reverse_proxy 127.0.0.1:18081
+}
+
+{$PREPROD_MOBILE_HOST} {
+	import preproduction
+	@app not path /m /m/* /api /api/* /health
+	rewrite @app /m{uri}
+	reverse_proxy 127.0.0.1:18081
+}

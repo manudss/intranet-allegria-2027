@@ -120,20 +120,20 @@ test('rejects a bodyless domain creation if the exact HTTPS origin is not subseq
   assert.equal(attested, false);
 });
 
-const mailEnv = { ...env, NEON_AUTH_EMAIL_LINKS_MODE: 'capture', NEON_AUTH_CAPTURE_SMTP_HOST: 'mail-test.alegria2027.fr',
+const mailEnv = { ...env, NEON_AUTH_EMAIL_LINKS_MODE: 'capture', NEON_AUTH_CAPTURE_SMTP_HOST: 'mailpit.alegria2027.fr',
   NEON_AUTH_CAPTURE_SMTP_PORT: '465', NEON_AUTH_CAPTURE_SMTP_USERNAME: 'fixture-user', NEON_AUTH_CAPTURE_SMTP_PASSWORD: 'fixture-pass' };
 
 test('only enables mail after private capture readback and registration-off magic link', async () => {
   const fixture = fake();
   const result = await provisionPreview(mailEnv, { ...fixture, attestDatabase: async () => {}, attestSmtp: async ({ host, port }) => {
-    assert.equal(host, 'mail-test.alegria2027.fr');
+    assert.equal(host, 'mailpit.alegria2027.fr');
     assert.equal(port, 465);
     assert.deepEqual(fixture.writes(), []);
   } });
   assert.equal(result.NEON_AUTH_EMAIL_LINKS_MODE, 'capture');
   assert.equal('NEON_AUTH_CAPTURE_SMTP_PASSWORD' in result, false);
   const smtp = fixture.writes().find((item) => item.path.endsWith('/email_provider'));
-  assert.equal(smtp.body.host, 'mail-test.alegria2027.fr');
+  assert.equal(smtp.body.host, 'mailpit.alegria2027.fr');
   const plugin = fixture.writes().find((item) => item.path.endsWith('/magic-link'));
   assert.deepEqual(plugin.body, { enabled: true, expires_in: 5, disable_sign_up: true });
   assert.ok(fixture.writes().indexOf(smtp) < fixture.writes().findIndex((item) => item.path.endsWith('/domains')));

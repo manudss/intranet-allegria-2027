@@ -27,7 +27,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   const mailPort = Number(env.NEON_AUTH_CAPTURE_SMTP_PORT);
   if (env.NEON_AUTH_EMAIL_LINKS_MODE && !capture) throw new Error('Unsupported preview mail mode.');
   if (capture && (!(hosted || (!proof && pr)) ||
-      !/^(?:test|(?:smtp|mail|capture)[.-]test)\.alegria2027\.fr$/.test(receiver) || ![465, 587].includes(mailPort) ||
+      receiver !== 'mailpit.alegria2027.fr' || ![465, 587].includes(mailPort) ||
       !env.NEON_AUTH_CAPTURE_SMTP_USERNAME || !env.NEON_AUTH_CAPTURE_SMTP_PASSWORD)) {
     throw new Error('Select the verified private Alegria capture SMTP host, TLS port and credentials for this hosted fictional preview.');
   }

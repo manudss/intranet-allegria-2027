@@ -9,7 +9,7 @@ const { API_URL, NEON_AUTH_BASE_URL, NEON_AUTH_CAPTURE_API_ORIGIN, NEON_AUTH_CAP
   NEON_AUTH_CAPTURE_API_PASSWORD, NEON_AUTH_CAPTURE_SMTP_USERNAME, NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD } = process.env;
 if (!/^https:\/\/al-(?:na-[1-9][0-9]{0,23}|pr[1-9][0-9]*(?:-neon)?)-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(API_URL ?? '') ||
     !/^https:\/\/ep-[a-z0-9-]+\.neonauth(?:\.c-[0-9]+)?\.[a-z0-9-]+\.[a-z0-9-]+\.neon\.tech\/allegria_auth_preview\/auth\/?$/.test(NEON_AUTH_BASE_URL ?? '') ||
-    !/^https:\/\/(?:test|(?:smtp|mail|capture)[.-]test)\.alegria2027\.fr$/.test(NEON_AUTH_CAPTURE_API_ORIGIN ?? '') ||
+    NEON_AUTH_CAPTURE_API_ORIGIN !== 'https://mailpit.alegria2027.fr' ||
     !NEON_AUTH_CAPTURE_API_USERNAME || !NEON_AUTH_CAPTURE_API_PASSWORD || !NEON_AUTH_CAPTURE_SMTP_USERNAME ||
     NEON_AUTH_CAPTURE_API_USERNAME === NEON_AUTH_CAPTURE_SMTP_USERNAME ||
     !/^[A-Za-z0-9]{24,128}$/.test(NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD ?? '') || process.env.NEON_AUTH_EMAIL_LINKS_MODE !== 'capture') {

@@ -2,6 +2,11 @@ name: Déployer la préproduction
 
 on:
   workflow_dispatch:
+    inputs:
+      candidate_pr:
+        description: Numéro de PR interne à tester avant fusion (facultatif ; vide = main)
+        type: string
+        required: false
 
 permissions: {}
 
@@ -20,9 +25,30 @@ jobs:
     permissions:
       contents: read
       packages: write
+      pull-requests: read
+    outputs:
+      release_sha: ${{ steps.release.outputs.sha }}
     steps:
+      - name: Choisir le commit à tester, sans secrets de déploiement
+        id: release
+        env:
+          CANDIDATE_PR: ${{ inputs.candidate_pr }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha="$GITHUB_SHA"
+          if [ -n "$CANDIDATE_PR" ]; then
+            [[ "$CANDIDATE_PR" =~ ^[1-9][0-9]{0,7}$ ]]
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$CANDIDATE_PR" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+              select(.state == "open" and .draft == false and .mergeable == true and
+                .head.repo.full_name == $repo and .base.repo.full_name == $repo and .base.ref == "main")
+              | .merge_commit_sha')
+          fi
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
+          ref: ${{ steps.release.outputs.sha }}
           persist-credentials: false
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -35,7 +61,7 @@ jobs:
           context: .
           file: Dockerfile.preview
           push: true
-          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          tags: ${{ env.IMAGE }}:${{ steps.release.outputs.sha }}
           cache-from: type=gha,scope=preproduction
           cache-to: type=gha,scope=preproduction,mode=max
       - uses: docker/build-push-action@v6
@@ -44,7 +70,7 @@ jobs:
           file: Dockerfile.preview
           target: build
           push: true
-          tags: ${{ env.IMAGE }}:migrate-${{ github.sha }}
+          tags: ${{ env.IMAGE }}:migrate-${{ steps.release.outputs.sha }}
           cache-from: type=gha,scope=preproduction
 
   deploy:
@@ -58,12 +84,14 @@ jobs:
     steps:
       - name: Déployer sur la cible isolée
         env:
+          RELEASE_SHA: ${{ needs.build.outputs.release_sha }}
           SSH_HOST: ${{ secrets.PREPROD_SSH_HOST }}
           SSH_KEY: ${{ secrets.PREPROD_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.PREPROD_SSH_KNOWN_HOSTS }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
           [[ -n "$SSH_KEY" && -n "$SSH_KNOWN_HOSTS" && -n "$REGISTRY_TOKEN" ]]
           umask 077
@@ -71,7 +99,7 @@ jobs:
           trap 'rm -rf -- "$ssh_dir"' EXIT
           printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-          printf '%s\n' "$GITHUB_SHA" "$GITHUB_ACTOR" "$REGISTRY_TOKEN" |
+          printf '%s\n' "$RELEASE_SHA" "$GITHUB_ACTOR" "$REGISTRY_TOKEN" |
             ssh -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
               -o UserKnownHostsFile="$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
               -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 \

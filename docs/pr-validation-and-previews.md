@@ -13,9 +13,14 @@ Sur chaque PR et chaque push, `.github/workflows/ci.yml` lance :
 
 ## Base de données de preview
 
-`neon-db.yml` crée une branche Neon par PR. Elle dérive désormais de `preview/main`, jamais de `production`.
-`preview/main` est reseedée à chaque push sur `main` : le seed vide **toutes** les tables
-(test `seed-coverage.spec.ts`) puis insère des données générées avec faker. Ne jamais y mettre de vraies données.
+`pr-previews.yml` crée une branche Neon jetable par PR. Les nouvelles branches dérivent de
+`preview/template` (données fictives), jamais de `production` ni de `preview/main`. Une ancienne
+branche jetable peut encore exister avec son instantané : son expiration et son nettoyage restent inchangés.
+`neon-db.yml` entretient uniquement `preview/template` ; son seed vide **toutes** les tables
+(test `seed-coverage.spec.ts`) puis insère des données générées avec faker. Il refuse de créer un parent
+ou de cibler une autre branche. Ne jamais y mettre de vraies données.
+`preview/main` est la base de préproduction persistante : migrations par le workflow préproduction,
+pas de reseed, pas de réinitialisation et pas de nouvelle branche PR directement issue de cette base.
 Le programme (Planning & Ordonnancement) est rempli par ce seed pour les 4 jours (J1 à J4, 2027-10-31 à 2027-11-03), via
 `program-demo-seed.ts` (testé par `program-demo-seed.spec.ts`). Il n'existe ni bouton de démonstration dans l'application
 ni migration qui insère des données : l'application s'installe sans aucune donnée (migrations seules, planning vide), et
@@ -60,7 +65,7 @@ construisent donc que lorsqu'on veut réellement tester la branche :
 jamais depuis la PR) orchestre tout via `scripts/render-pr-previews.mjs` :
 
 - **PR ouverte / mise à jour** (job `ensure`) : aucune création de service, aucun build.
-  La branche Neon fictive `preview/pr-<N>` (parent `preview/main`, expiration 14 jours) est
+  La branche Neon fictive `preview/pr-<N>` (parent `preview/template`, expiration 14 jours) est
   préparée, et le commentaire de statut sur la PR est mis à jour (liens et mode d'emploi).
 - **`/preview` ou dispatch manuel** (jobs `refresh-*`) : création des 3 services gratuits
   au premier appel (`al-pr<N>-api` web_service Node, `al-pr<N>-web` et `al-pr<N>-site`

@@ -1,12 +1,12 @@
 // Demarrage d'un deploiement Render de preview (gratuit) avec sa PROPRE branche Neon.
 //
 // Pour chaque deploiement (service de base ou preview de PR), on cree/reutilise une branche Neon
-// `preview/render-<branche git>` issue de `preview/main` (donnees fictives uniquement), avec
+// `preview/render-<branche git>` issue de `preview/template` (donnees fictives uniquement), avec
 // expiration automatique. DATABASE_URL pointe donc vers une base isolee, jamais vers `production`
 // ni vers une base partagee entre PR. Puis migrations, puis API.
 //
 // Variables (Render) : NEON_API_KEY (secret), NEON_PROJECT_ID, RENDER_GIT_BRANCH (fournie par Render).
-// Optionnelles : NEON_PARENT_BRANCH (defaut preview/main), PREVIEW_TTL_DAYS (defaut 14, max 30),
+// Optionnelles : PREVIEW_TTL_DAYS (defaut 14, max 30),
 // NEON_API_BASE (tests).
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -14,7 +14,7 @@ const api = (process.env.NEON_API_BASE ?? 'https://console.neon.tech/api/v2').re
 const key = process.env.NEON_API_KEY;
 const projectId = process.env.NEON_PROJECT_ID;
 const gitBranch = process.env.RENDER_GIT_BRANCH;
-const parentName = process.env.NEON_PARENT_BRANCH ?? 'preview/main';
+const parentName = 'preview/template';
 const ttlDays = Math.min(30, Math.max(1, Number(process.env.PREVIEW_TTL_DAYS ?? 14)));
 
 const fail = (message) => {
@@ -52,6 +52,9 @@ const run = (command, args, env) =>
   });
 
 const main = async () => {
+  if (process.env.NEON_PARENT_BRANCH && process.env.NEON_PARENT_BRANCH !== parentName) {
+    fail('legacy preview parent override refused; update it to preview/template');
+  }
   if (!key || !projectId) fail('NEON_API_KEY and NEON_PROJECT_ID are required');
   const target = branchNameFor(gitBranch);
   if (!target) fail('RENDER_GIT_BRANCH is missing, refusing to guess a database branch');

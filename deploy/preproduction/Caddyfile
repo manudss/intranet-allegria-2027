@@ -1,8 +1,8 @@
-# À intégrer au Caddy qui contrôle HTTPS. La liste doit contenir des CIDR vérifiés.
-# Son défaut (loopback) refuse toutes les IP publiques. Ne pas substituer X-Forwarded-For.
+# Intégrer seulement au moment de l'ouverture préprod, après validation des comptes et des données.
+# Les URL sont publiques ; les fonctions privées utilisent les comptes propres à cette base.
 (preproduction) {
-	@denied not remote_ip {$PREPROD_ALLOWED_CIDRS:127.0.0.1/32 ::1/128}
-	respond @denied 403
+	@internalDocs path /api/docs /api/docs/* /api/docs-json /api/docs-yaml
+	respond @internalDocs 404
 	header X-Robots-Tag "noindex, nofollow"
 	header Cache-Control "private, no-store"
 	encode zstd gzip

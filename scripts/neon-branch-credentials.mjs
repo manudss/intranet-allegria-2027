@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Trusted workflow only. Gives a PR Neon branch its OWN password for the owner role, so the
 // connection string handed to the PR preview is not the production password inherited through
-// preview/main. Roles are per branch in Neon: the reset only affects the given branch.
+// preview/template. Roles are per branch in Neon: the reset only affects the given branch.
 //
 // The password is rotated ONLY when the branch still shares its parent's password (a branch that has
 // just been created). A branch that already has its own password keeps it: rotating it on every run

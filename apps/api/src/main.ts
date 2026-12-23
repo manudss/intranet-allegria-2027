@@ -11,6 +11,10 @@ import { configureExtraMounts, configureWebHosting, resolveExtraMounts, resolveW
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  if (process.env.NEON_AUTH_PREVIEW_LOCK === 'awaiting-configuration') {
+    logger.log('Preview reserved, awaiting isolated database and identity setup.');
+    return;
+  }
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
 
   try {

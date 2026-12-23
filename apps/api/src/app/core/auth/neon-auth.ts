@@ -97,7 +97,7 @@ export class NeonAuth {
   async signOut(cookie: string): Promise<string[]> {
     if (cookie) {
       const response = await this.request('sign-out', { body: {}, cookie });
-      if (!response.ok && ![401, 403].includes(response.status)) {
+      if (!response.ok && response.status !== 401) {
         throw new ServiceUnavailableException('Déconnexion Neon indisponible.');
       }
     }

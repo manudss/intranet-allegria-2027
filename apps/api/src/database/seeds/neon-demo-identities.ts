@@ -6,8 +6,9 @@ export function assertDisposableSeed(env = process.env) {
   const { base, origin } = neonConfig(env);
   if (mode === 'ci-fixture' && env.NODE_ENV === 'test' && base === 'http://127.0.0.1:18729/allegria_auth_preview/auth'
       && !env.DATABASE_URL && !env.DATABASE_URL_DIRECT && !env.NEON_DATABASE_URL && env.DB_HOST === 'localhost') return;
+  const localProof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(env.NEON_AUTH_PROOF_RUN_ID ?? '') && origin === 'http://localhost:3000';
   if (mode !== 'disposable-preview' || !env.DATABASE_URL || !env.DATABASE_URL_DIRECT ||
-      !/^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin)) {
+      (!localProof && !/^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin))) {
     throw new Error('Seed refused: no confirmed disposable Neon preview target.');
   }
   const auth = new URL(base);

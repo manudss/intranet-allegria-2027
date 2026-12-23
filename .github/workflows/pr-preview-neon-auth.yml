@@ -1,0 +1,146 @@
+name: Isolated Neon Auth preview pilot
+
+on:
+  pull_request:
+    types: [labeled]
+
+# One deliberate pilot. Unlike /preview this never updates a running preview.
+permissions:
+  contents: read
+  pull-requests: read
+  packages: write
+
+concurrency:
+  group: preview-neon-auth-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: >-
+      github.repository == 'manudss/intranet-allegria-2027' &&
+      github.event.label.name == 'deploy-neon-auth-preview' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'feat/neon-managed-auth' &&
+      vars.RENDER_NEON_AUTH_FREE_PILOT == 'approved'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Set the private runtime file path
+        run: printf 'NEON_AUTH_PREVIEW_ENV_FILE=%s/alegria-neon-auth-preview.env\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Require the dedicated PR database branch and verified template
+        id: branch
+        env:
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          const e = process.env;
+          if (!/^[1-9][0-9]{0,5}$/.test(e.PR_NUMBER) || !/^[a-z0-9-]{1,60}$/.test(e.NEON_PROJECT_ID) || !e.NEON_API_KEY) throw Error('Missing preview prerequisites.');
+          const base = `https://console.neon.tech/api/v2/projects/${e.NEON_PROJECT_ID}/branches`;
+          const get = async (url) => {
+            const r = await fetch(url, { headers: { authorization: `Bearer ${e.NEON_API_KEY}` }, redirect: 'error', signal: AbortSignal.timeout(10_000) });
+            if (!r.ok) throw Error(`Neon branch read: HTTP ${r.status}`);
+            return r.json();
+          };
+          const name = `preview/pr-${e.PR_NUMBER}`;
+          const { branches } = await get(`${base}?search=${encodeURIComponent(name)}`);
+          const matches = branches.filter((b) => b.name === name);
+          if (matches.length !== 1) throw Error('Wait for the normal branch creation from preview/template.');
+          const [child] = matches;
+          if (!/^br-[a-z0-9-]+$/.test(child.id) || !/^br-[a-z0-9-]+$/.test(child.parent_id) || child.default !== false || child.protected !== false || child.project_id !== e.NEON_PROJECT_ID) throw Error('Refusing unexpected database branch.');
+          const { branch: parent } = await get(`${base}/${child.parent_id}`);
+          if (parent.id !== child.parent_id || parent.name !== 'preview/template' || parent.default !== false || parent.project_id !== e.NEON_PROJECT_ID) throw Error('Refusing to run against a persistent branch.');
+          appendFileSync(e.GITHUB_OUTPUT, `id=${child.id}\n`);
+          NODE
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build a combined immutable preview image
+        id: image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.preview
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository }}:neon-auth-preview-pr${{ env.PR_NUMBER }}-${{ github.event.pull_request.head.sha }}
+
+      - name: Reserve exactly one free service on the Alegria Render account
+        id: reserve
+        env:
+          RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
+          RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
+          RENDER_NEON_AUTH_FREE_PILOT: ${{ vars.RENDER_NEON_AUTH_FREE_PILOT }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+        run: node scripts/render-neon-auth-preview.mjs reserve
+
+      - name: Install migration tools
+        run: npm ci
+
+      - name: Provision Better Auth on the isolated branch only
+        env:
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_BRANCH_ID: ${{ steps.branch.outputs.id }}
+          NEON_AUTH_APP_ORIGIN: ${{ steps.reserve.outputs.url }}
+          NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
+        run: node scripts/provision-neon-auth-preview.mjs
+
+      - name: Seed the fictional application data and Neon accounts
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { randomBytes } from 'node:crypto';
+          const path = process.env.NEON_AUTH_PREVIEW_ENV_FILE;
+          appendFileSync(path, `FAMILY_HEALTH_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}\n`);
+          process.loadEnvFile(path);
+          // Do not print any value from the preview credential file.
+          execFileSync('npm', ['run', 'migration:run'], { stdio: 'inherit' });
+          execFileSync('npm', ['run', 'seed:api:small'], { stdio: 'inherit' });
+          NODE
+
+      - name: Deploy only the verified service with seeded preview data
+        env:
+          RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
+          RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
+          RENDER_NEON_AUTH_FREE_PILOT: ${{ vars.RENDER_NEON_AUTH_FREE_PILOT }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+          PREVIEW_RENDER_SERVICE_ID: ${{ steps.reserve.outputs.service_id }}
+        run: node scripts/render-neon-auth-preview.mjs deploy
+
+      - name: Verify live login, roles and logout on the exact preview
+        env:
+          API_URL: ${{ steps.reserve.outputs.url }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 45); do
+            if curl -fsS -o "$RUNNER_TEMP/alegria-health.json" "$API_URL/health"; then break; fi
+            sleep 10
+          done
+          node scripts/check-neon-auth-preview.mjs
+          printf 'Preview Neon Auth: %s/\nMobile: %s/m/\n' "$API_URL" "$API_URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the local runtime credential file
+        if: always()
+        run: rm -f -- "$NEON_AUTH_PREVIEW_ENV_FILE"

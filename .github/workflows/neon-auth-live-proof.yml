@@ -1,0 +1,86 @@
+name: Neon Auth live proof (disposable only)
+
+on:
+  push:
+    branches: [feat/neon-managed-auth]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-auth-live-proof-disposable
+  cancel-in-progress: false
+
+jobs:
+  proof:
+    if: >-
+      github.repository == 'manudss/intranet-allegria-2027' &&
+      contains(github.event.head_commit.message, '[neon-auth-live-proof]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Build intranet and mobile before requesting any hosted resources
+        run: |
+          npm ci
+          npm run build
+          npm run build:mobile -- --base-href=/m/
+      - name: Create one automatically expiring child of the attested preview template
+        id: child
+        env:
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: node scripts/neon-auth-proof-branch.mjs create
+      - name: Configure real Better Auth in the dedicated proof database
+        env:
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_BRANCH_ID: ${{ steps.child.outputs.id }}
+          NEON_AUTH_PROOF_RUN_ID: ${{ steps.child.outputs.proof_id }}
+          NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
+          NEON_AUTH_APP_ORIGIN: http://localhost:3000
+          NEON_AUTH_PREVIEW_ENV_FILE: ${{ runner.temp }}/alegria-neon-auth-proof.env
+        run: node scripts/provision-neon-auth-preview.mjs
+      - name: Seed fictional accounts and verify real managed sessions
+        env:
+          NEON_AUTH_PREVIEW_ENV_FILE: ${{ runner.temp }}/alegria-neon-auth-proof.env
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync, spawn } from 'node:child_process';
+          import { randomBytes } from 'node:crypto';
+          process.loadEnvFile(process.env.NEON_AUTH_PREVIEW_ENV_FILE);
+          process.env.FAMILY_HEALTH_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+          process.env.WEB_STATIC_DIR = 'dist/apps/web/browser';
+          process.env.EXTRA_STATIC_MOUNTS = 'm=dist/apps/mobile/browser';
+          process.env.PORT = '3000';
+          process.env.NODE_ENV = 'production';
+          execFileSync('npm', ['run', 'migration:run'], { stdio: 'inherit' });
+          execFileSync('npm', ['run', 'seed:api:small'], { stdio: 'inherit' });
+          const proc = spawn(process.execPath, ['dist/apps/api/main.js'], { stdio: 'inherit' });
+          try {
+            const url = 'http://localhost:3000';
+            let up = false;
+            for (let i = 0; !up && i < 25; i++) {
+              up = await fetch(`${url}/health`).then((r) => r.ok, () => false);
+              if (!up) await new Promise((resolve) => setTimeout(resolve, 1_000));
+            }
+            if (!up) throw Error('Loopback API did not start.');
+            execFileSync(process.execPath, ['scripts/check-neon-auth-preview.mjs'], { stdio: 'inherit', env: { ...process.env, API_URL: url } });
+          } finally { proc.kill('SIGTERM'); }
+          NODE
+      - name: Remove the local runtime credential file
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/alegria-neon-auth-proof.env"
+      - name: Delete and verify the presence or absence of only this run's child
+        if: always() && steps.child.outcome != 'skipped'
+        env:
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PROOF_CREATED_BRANCH_ID: ${{ steps.child.outputs.id }}
+        run: node scripts/neon-auth-proof-branch.mjs cleanup

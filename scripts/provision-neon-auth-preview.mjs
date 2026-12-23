@@ -14,12 +14,15 @@ const noDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, attestDatabase } = {}) {
   const pr = env.PR_NUMBER ?? '';
+  const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
+  const proof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run) && !pr;
+  const expectedName = proof ? `preview/neon-auth-proof-${run}` : `preview/pr-${pr}`;
   const branch = env.NEON_BRANCH_ID ?? '';
   const project = env.NEON_PROJECT_ID ?? '';
   const appOrigin = env.NEON_AUTH_APP_ORIGIN ?? '';
-  if (env.GITHUB_REPOSITORY !== REPO || !/^[1-9][0-9]{0,5}$/.test(pr) || !branchId.test(branch) ||
+  if (env.GITHUB_REPOSITORY !== REPO || (!proof && !/^[1-9][0-9]{0,5}$/.test(pr)) || !branchId.test(branch) ||
       !projectId.test(project) || !env.NEON_API_KEY || env.NEON_AUTH_PROVISION_SCOPE !== 'fictional-preview-only' ||
-      !new RegExp(`^https://al-pr${pr}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin)) {
+      (proof ? appOrigin !== 'http://localhost:3000' : !new RegExp(`^https://al-pr${pr}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin))) {
     throw new Error('Requires a verified internal PR, exact preview Render URL and explicit fictional-preview-only scope.');
   }
   const projectPath = `/api/v2/projects/${project}`;
@@ -49,12 +52,13 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
     }
   };
   const { branch: child } = await api('GET', target);
-  if (child.id !== branch || child.project_id !== project || child.name !== `preview/pr-${pr}` ||
+  if (child.id !== branch || child.project_id !== project || child.name !== expectedName ||
       child.default !== false || child.protected !== false || !branchId.test(child.parent_id ?? '')) {
     throw new Error('Refusing a branch other than this exact disposable PR preview.');
   }
   const { branch: parent } = await api('GET', `${projectPath}/branches/${child.parent_id}`);
-  if (parent.id !== child.parent_id || parent.project_id !== project || parent.name !== 'preview/template' || parent.default !== false) {
+  if (parent.id !== child.parent_id || parent.project_id !== project || parent.name !== 'preview/template' || parent.default !== false ||
+      (proof && parent.id !== 'br-winter-river-b2h8ysln')) {
     throw new Error('Unverified preview/template parent. No Neon writes made.');
   }
   if (await api('GET', `${target}/auth`, undefined, { notFound: true })) {
@@ -119,20 +123,21 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   if (settings.disable_sign_up !== true || settings.enabled !== true || settings.require_email_verification !== false) {
     throw new Error('Neon auth settings did not match the isolated preview policy.');
   }
-  await api('POST', `${target}/auth/domains`, { domain: appOrigin, auth_provider: 'better_auth' });
-  await api('PATCH', `${target}/auth/allow_localhost`, { allow_localhost: false });
+  if (!proof) await api('POST', `${target}/auth/domains`, { domain: appOrigin, auth_provider: 'better_auth' });
+  await api('PATCH', `${target}/auth/allow_localhost`, { allow_localhost: proof });
   const [authCheck, domainsCheck, localhostCheck] = await Promise.all([
     api('GET', `${target}/auth`), api('GET', `${target}/auth/domains`), api('GET', `${target}/auth/allow_localhost`),
   ]);
   if (authCheck.branch_id !== branch || authCheck.db_name !== DATABASE || authCheck.auth_provider !== 'better_auth' ||
-      authCheck.base_url?.replace(/\/$/, '') !== endpoint.href.replace(/\/$/, '') || localhostCheck.allow_localhost !== false ||
-      !domainsCheck.domains?.some((x) => x.domain === appOrigin)) throw new Error('Neon branch and origin review failed.');
+      authCheck.base_url?.replace(/\/$/, '') !== endpoint.href.replace(/\/$/, '') || localhostCheck.allow_localhost !== proof ||
+      (!proof && !domainsCheck.domains?.some((x) => x.domain === appOrigin))) throw new Error('Neon branch and origin review failed.');
   await attestDatabase(direct);
   return {
     DATABASE_URL: pooled, DATABASE_URL_DIRECT: direct, DB_SSL: 'true',
     NEON_AUTH_BASE_URL: base, NEON_AUTH_APP_ORIGIN: appOrigin,
     NEON_AUTH_SERVICE_EMAIL: email, NEON_AUTH_SERVICE_PASSWORD: password,
     NEON_AUTH_SEED_TARGET: 'disposable-preview',
+    ...(proof ? { NEON_AUTH_PROOF_RUN_ID: run } : {}),
   };
 }
 

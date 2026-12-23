@@ -31,7 +31,7 @@ export async function linkDemoIdentities(ds: DataSource, password: string) {
   const rows: { id: number; email: string; neon_auth_id: string | null }[] = await ds.query(`
     SELECT u.id, u.email, i.neon_auth_id FROM users u
     LEFT JOIN preview_neon_seed_identities i ON i.email = u.email ORDER BY u.id`);
-  if (rows.some(({ email }) => !/^[a-z0-9.]+@allegria\.local$/.test(email))) {
+  if (rows.some(({ email }) => !/^[a-z0-9.-]+@allegria\.local$/.test(email))) {
     throw new Error('Seed refused: accounts must all be fictional allegria.local addresses.');
   }
   const admin = await new NeonAuth().administrator();

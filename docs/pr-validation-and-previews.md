@@ -20,7 +20,9 @@ branche jetable peut encore exister avec son instantané : son expiration et son
 (test `seed-coverage.spec.ts`) puis insère des données générées avec faker. Il refuse de créer un parent
 ou de cibler une autre branche. Ne jamais y mettre de vraies données.
 `preview/main` est la base de préproduction persistante : migrations par le workflow préproduction,
-pas de reseed, pas de réinitialisation et pas de nouvelle branche PR directement issue de cette base.
+qui se lance automatiquement après la réussite de la CI d’un push sur `main`. Pas de reseed,
+pas de réinitialisation et pas de nouvelle branche PR directement issue de cette base.
+Le workflow permet aussi de tester manuellement le commit de fusion virtuel d’une PR interne.
 Le programme (Planning & Ordonnancement) est rempli par ce seed pour les 4 jours (J1 à J4, 2027-10-31 à 2027-11-03), via
 `program-demo-seed.ts` (testé par `program-demo-seed.spec.ts`). Il n'existe ni bouton de démonstration dans l'application
 ni migration qui insère des données : l'application s'installe sans aucune donnée (migrations seules, planning vide), et

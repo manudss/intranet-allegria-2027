@@ -12,11 +12,13 @@ const sslFromEnvironment = (
 ): PostgresConnectionCredentialsOptions['ssl'] =>
   // DB_SSL=false force la connexion sans TLS (PostgreSQL local du serveur de demo Oracle,
   // joint par son URL sur le reseau Docker). Sans cette valeur le comportement est inchange.
-  process.env.DB_SSL === 'false'
-    ? undefined
-    : process.env.DB_SSL === 'true' || Boolean(databaseUrl)
-      ? { rejectUnauthorized: false }
-      : undefined;
+  process.env.ALEGRIA_PREPROD_STRICT_DB === 'true'
+    ? { rejectUnauthorized: true }
+    : process.env.DB_SSL === 'false'
+      ? undefined
+      : process.env.DB_SSL === 'true' || Boolean(databaseUrl)
+        ? { rejectUnauthorized: false }
+        : undefined;
 
 const createConnectionOptions = (
   databaseUrl: string | undefined,
@@ -43,6 +45,7 @@ export const createTypeOrmOptions = (configService: ConfigService): TypeOrmModul
     password: configService.get<string>('DB_PASSWORD', 'mej_password'),
     autoLoadEntities: true,
     synchronize: false,
+    ...(process.env.ALEGRIA_PREPROD_STRICT_DB === 'true' ? { installExtensions: false } : {}),
     ...createConnectionOptions(databaseUrl),
   };
 };

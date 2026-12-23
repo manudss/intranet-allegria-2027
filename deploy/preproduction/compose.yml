@@ -1,0 +1,28 @@
+name: alegria-preproduction
+services:
+  api:
+    image: ${PREPROD_IMAGE_REF:?image required}
+    restart: unless-stopped
+    env_file: runtime.env
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      PREVIEW_DEPLOYMENT: 'true'
+      ALEGRIA_PREPROD_STRICT_DB: 'true'
+      PREPROD_DISABLE_EXTERNAL_MAP_SERVICES: 'true'
+      FAMILY_HEALTH_DEMO_OPEN: ''
+      FAMILY_MAIL_PROVIDER: disabled
+      CORS_ORIGIN: https://${PREPROD_INTRANET_HOST},https://${PREPROD_SITE_HOST},https://${PREPROD_MOBILE_HOST}
+    ports:
+      - '127.0.0.1:18081:3000'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    user: node
+    mem_limit: 1g
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+      start_period: 15s

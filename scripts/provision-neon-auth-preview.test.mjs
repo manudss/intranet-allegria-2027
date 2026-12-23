@@ -17,7 +17,7 @@ const child = { id: 'br-pr93', name: 'preview/pr-93', parent_id: 'br-template', 
 const parent = { id: 'br-template', name: 'preview/template', project_id: 'test-project', default: false };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
-function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = false, badConnection = false, signupFails = false } = {}) {
+function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = false, badConnection = false, signupFails = false, missingDomain = false } = {}) {
   const calls = [];
   let enabled = alreadyHasAuth;
   let signupClosed = false;
@@ -37,7 +37,7 @@ function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = fal
       if (path === template) return json({ branch: parentBranch });
       if (path === auth) return enabled ? json({ auth_provider: 'better_auth', branch_id: child.id, db_name: db, base_url: base }) : json({}, 404);
       if (path === `${auth}/email_and_password`) return json({ disable_sign_up: signupClosed, enabled: true, require_email_verification: false });
-      if (path === `${auth}/domains`) return json({ domains: [{ domain: env.NEON_AUTH_APP_ORIGIN }] });
+      if (path === `${auth}/domains`) return json({ domains: missingDomain ? [] : [{ domain: env.NEON_AUTH_APP_ORIGIN }] });
       if (path === `${auth}/allow_localhost`) return json({ allow_localhost: false });
       if (path === `${target}/roles`) return json({ roles: [] });
       if (path === `${target}/databases`) return json({ databases: [] });
@@ -59,7 +59,10 @@ function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = fal
     }
     if (method === 'PATCH' && path === `${auth}/email_and_password`) signupClosed = body.disable_sign_up;
     else if (method === 'PUT' && path === `${auth}/users/provider-user/role`) assert.deepEqual(body, { roles: ['admin'] });
-    else if (method === 'POST' && path === `${auth}/domains`) assert.equal(signupClosed, true);
+    else if (method === 'POST' && path === `${auth}/domains`) {
+      assert.equal(signupClosed, true);
+      return new Response(null, { status: 201 });
+    }
     else if (method !== 'PATCH' || path !== `${auth}/allow_localhost`) throw new Error(`Unexpected call: ${method} ${path}`);
     return json({});
   };
@@ -98,4 +101,11 @@ test('does not enable auth against a mismatched DB endpoint; closes signup after
   assert.equal(final.path, `${auth}/email_and_password`);
   assert.equal(final.body.disable_sign_up, true);
   assert.equal(unavailable.writes().some((call) => call.path === `${auth}/domains`), false);
+});
+
+test('rejects a bodyless domain creation if the exact HTTPS origin is not subsequently listed', async () => {
+  const fixture = fake({ missingDomain: true });
+  let attested = false;
+  await assert.rejects(provisionPreview(env, { ...fixture, attestDatabase: async () => { attested = true; } }), /branch and origin review failed/);
+  assert.equal(attested, false);
 });

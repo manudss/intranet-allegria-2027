@@ -29,7 +29,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   }
   const projectPath = `/api/v2/projects/${project}`;
   const target = `${projectPath}/branches/${branch}`;
-  const api = async (method, path, body, { notFound = false } = {}) => {
+  const api = async (method, path, body, { notFound = false, emptyCreated = false } = {}) => {
     const res = await fetcher(new URL(path, apiOrigin), {
       method,
       redirect: 'error',
@@ -39,7 +39,12 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
     });
     if (notFound && res.status === 404) return null;
     if (!res.ok) throw new Error(`Neon ${method} ${path.split('?')[0]}: HTTP ${res.status}`);
-    return res.status === 204 ? {} : res.json();
+    if (res.status === 204 || (emptyCreated && res.status === 201)) return {};
+    try {
+      return await res.json();
+    } catch {
+      throw new Error(`Neon ${method} ${path.split('?')[0]}: expected JSON after HTTP ${res.status}.`);
+    }
   };
   const waitOperations = async (operations = []) => {
     for (const operation of operations) {
@@ -125,7 +130,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   if (settings.disable_sign_up !== true || settings.enabled !== true || settings.require_email_verification !== false) {
     throw new Error('Neon auth settings did not match the isolated preview policy.');
   }
-  if (!localProof) await api('POST', `${target}/auth/domains`, { domain: appOrigin, auth_provider: 'better_auth' });
+  if (!localProof) await api('POST', `${target}/auth/domains`, { domain: appOrigin, auth_provider: 'better_auth' }, { emptyCreated: true });
   await api('PATCH', `${target}/auth/allow_localhost`, { allow_localhost: localProof });
   const [authCheck, domainsCheck, localhostCheck] = await Promise.all([
     api('GET', `${target}/auth`), api('GET', `${target}/auth/domains`), api('GET', `${target}/auth/allow_localhost`),

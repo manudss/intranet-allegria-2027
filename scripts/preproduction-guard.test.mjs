@@ -33,3 +33,13 @@ test('does not fall back to local, shared or direct override connections', () =>
   assert.throws(() => guard.verifiedConnection({ ...target, DATABASE_URL: valid, PREPROD_FORBIDDEN_HOSTS: '' }));
   assert.throws(() => guard.verifiedConnection({ ...target, DATABASE_URL: valid, PREPROD_FORBIDDEN_HOSTS: target.PREPROD_EXPECTED_HOST }));
 });
+
+
+test('requires distinct pinned application and migration roles', () => {
+  const roles = { PREPROD_RUNTIME_ROLE: 'alegria_app', PREPROD_MIGRATION_ROLE: 'alegria_migrate' };
+  assert.equal(guard.expectedRole('runtime', roles), 'alegria_app');
+  assert.equal(guard.expectedRole('migration', roles), 'alegria_migrate');
+  assert.throws(() => guard.expectedRole('runtime', { ...roles, PREPROD_RUNTIME_ROLE: roles.PREPROD_MIGRATION_ROLE }));
+  assert.throws(() => guard.expectedRole('migration', { ...roles, PREPROD_MIGRATION_ROLE: undefined }));
+  assert.throws(() => guard.expectedRole('other', roles));
+});

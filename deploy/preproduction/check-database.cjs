@@ -19,15 +19,24 @@ function verifiedConnection({ DATABASE_URL, DATABASE_URL_DIRECT, PREPROD_EXPECTE
   return uri.href;
 }
 
+function expectedRole(mode, { PREPROD_RUNTIME_ROLE, PREPROD_MIGRATION_ROLE }) {
+  if (!pgIdentifier.test(PREPROD_RUNTIME_ROLE ?? '') || !pgIdentifier.test(PREPROD_MIGRATION_ROLE ?? '') ||
+      PREPROD_RUNTIME_ROLE === PREPROD_MIGRATION_ROLE || !['runtime', 'migration'].includes(mode)) {
+    throw new Error('distinct preproduction database roles are required');
+  }
+  return mode === 'runtime' ? PREPROD_RUNTIME_ROLE : PREPROD_MIGRATION_ROLE;
+}
+
 async function check() {
+  const role = expectedRole(process.argv[2], process.env);
   const { Client } = require("pg");
-  const client = new Client({ connectionString: verifiedConnection(process.env), connectionTimeoutMillis: 10000 });
+  const client = new Client({ connectionString: verifiedConnection({ ...process.env, PREPROD_EXPECTED_ROLE: role }), connectionTimeoutMillis: 10000 });
   try {
     await client.connect();
     const { rows: [actual] } = await client.query(`
       SELECT current_database() AS db, current_user AS role,
         (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS tls`);
-    if (actual.db !== process.env.PREPROD_EXPECTED_DB || actual.role !== process.env.PREPROD_EXPECTED_ROLE || actual.tls !== true) {
+    if (actual.db !== process.env.PREPROD_EXPECTED_DB || actual.role !== role || actual.tls !== true) {
       throw new Error('database identity mismatch');
     }
     console.log('Dedicated preproduction database verified over TLS.');
@@ -36,7 +45,7 @@ async function check() {
   }
 }
 
-module.exports = { verifiedConnection };
+module.exports = { expectedRole, verifiedConnection };
 if (require.main === module) check().catch(() => {
   // Driver errors can include secrets. Do not print the URL or driver details in GitHub logs.
   console.error('Preproduction database verification failed; no migration performed.');

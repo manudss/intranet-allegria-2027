@@ -32,15 +32,16 @@ migrate_ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$migrate
 [[ "${PREPROD_IMAGE_REF##*@sha256:}" =~ ^[a-f0-9]{64}$ && "${migrate_ref##*@sha256:}" =~ ^[a-f0-9]{64}$ ]]
 docker compose --env-file hosts.env config --quiet
 
-# Check the exact independent Neon endpoint, role, database and TLS before any write.
-# identity.env is a root-owned, separate file; none of these values come from GitHub.
-docker run --rm --user node --cap-drop ALL --security-opt no-new-privileges --memory 1g \
-  --env-file runtime.env --env-file identity.env \
-  --mount type=bind,src="$PWD/check-database.cjs",dst=/app/check-database.cjs,readonly \
-  "$migrate_ref" node /app/check-database.cjs
+# Check both exact Neon logins before any write. Root owns these files; GitHub never sees them.
+for mode in migration runtime; do
+  docker run --rm --user node --cap-drop ALL --security-opt no-new-privileges --memory 1g \
+    --env-file "$mode.env" --env-file identity.env \
+    --mount type=bind,src="$PWD/check-database.cjs",dst=/app/check-database.cjs,readonly \
+    "$migrate_ref" node /app/check-database.cjs "$mode"
+done
 
 docker run --rm --user node --cap-drop ALL --security-opt no-new-privileges --memory 1g \
-  --env-file runtime.env "$migrate_ref" npm run migration:run
+  -e ALEGRIA_PREPROD_STRICT_DB=true --env-file migration.env "$migrate_ref" npm run migration:run
 
 old=$(docker compose --env-file hosts.env ps -q api)
 old_image=''

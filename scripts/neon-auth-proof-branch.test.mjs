@@ -10,7 +10,8 @@ const env = {
 const path = '/api/v2/projects/project-example';
 const template = 'br-winter-river-b2h8ysln';
 const child = { id: 'br-proof-only', name: 'preview/neon-auth-proof-14200002', project_id: 'project-example', parent_id: template, default: false, protected: false, expires_at: '2026-12-23T20:00:00Z' };
-function fake({ count = 5, plan = 'free', parentName = 'preview/template', current = [] } = {}) {
+function fake({ count = 5, plan = 'free', projectPlan = 'UNKNOWN', parentName = 'preview/template', current = [],
+  compute = 1000, egress = 1000, orgId = 'org-example', organizations = [{ id: 'org-example', plan }] } = {}) {
   const writes = [];
   let branches = current;
   const json = (value) => new Response(JSON.stringify(value));
@@ -20,7 +21,9 @@ function fake({ count = 5, plan = 'free', parentName = 'preview/template', curre
       if (url.pathname === `${path}/branches/count`) return json({ count });
       if (url.pathname === `${path}/branches/${template}`) return json({ branch: { id: template, name: parentName, project_id: 'project-example', default: false } });
       if (url.pathname === `${path}/branches`) return json({ branches });
-      if (url.pathname === path) return json({ project: { id: 'project-example', owner: { subscription_type: plan }, compute_time_seconds: 1000, data_transfer_bytes: 1000 } });
+      if (url.pathname === path) return json({ project: { id: 'project-example', org_id: orgId, owner: { subscription_type: projectPlan }, compute_time_seconds: compute, data_transfer_bytes: egress } });
+      if (url.pathname === '/api/v2/users/me/organizations') return json({ organizations });
+      throw Error('Unexpected mock read.');
     }
     writes.push({ method: opts.method, pathname: url.pathname, body: JSON.parse(opts.body ?? 'null') });
     if (opts.method === 'POST') return json({ branch: child, operations: [] });
@@ -32,8 +35,11 @@ function fake({ count = 5, plan = 'free', parentName = 'preview/template', curre
   } };
 }
 
-test('never creates with a different parent, at the Free branch quota or on a paid plan', async () => {
-  for (const api of [fake({ parentName: 'preview/main' }), fake({ count: 10 }), fake({ plan: 'scale' })]) {
+test('never creates with a different parent, at the Free quota or without a matching Free organization', async () => {
+  for (const api of [fake({ parentName: 'preview/main' }), fake({ count: 10 }), fake({ plan: 'scale', projectPlan: 'free_v3' }),
+    fake({ compute: 95 * 3600 + 1 }), fake({ egress: 4_500_000_001 }),
+    fake({ organizations: [{ id: 'org-not-this-project', plan: 'free' }], projectPlan: 'free_v3' }),
+    fake({ organizations: [{ id: 'org-example', plan: 'free' }, { id: 'org-example', plan: 'free' }] })]) {
     await assert.rejects(proofBranch('create', env, api));
     assert.deepEqual(api.writes, []);
   }

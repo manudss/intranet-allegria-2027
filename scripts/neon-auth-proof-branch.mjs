@@ -55,10 +55,15 @@ export async function proofBranch(mode, e, { fetcher = fetch, onCreate = () => {
     throw new Error('Refusing missing or mismatched fictional preview/template.');
   }
   let plan = project.owner?.subscription_type;
-  if (/^[a-z0-9-]{1,60}$/.test(project.org_id ?? '')) {
-    plan = (await api('GET', `/api/v2/organizations/${project.org_id}`)).plan;
+  if (project.org_id) {
+    if (!/^[a-z0-9-]{1,60}$/.test(project.org_id)) throw new Error('Invalid Neon project organization ID.');
+    // The caller-scoped endpoint is documented to also support project-scoped API keys.
+    const { organizations } = await api('GET', '/api/v2/users/me/organizations');
+    const org = organizations.filter(({ id }) => id === project.org_id);
+    if (org.length !== 1) throw new Error('Could not verify the billing plan of this exact Neon project organization.');
+    plan = org[0].plan;
   }
-  if (plan !== 'free' || !Number.isInteger(count) || count >= 10 ||
+  if (!['free', 'free_v2', 'free_v3'].includes(plan) || !Number.isInteger(count) || count >= 10 ||
     !Number.isFinite(project.compute_time_seconds) || project.compute_time_seconds > 95 * 3600 ||
     !Number.isFinite(project.data_transfer_bytes) || project.data_transfer_bytes > 4_500_000_000) {
     throw new Error('Neon Free allowance or headroom not verified. No live proof resources created.');

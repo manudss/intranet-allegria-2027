@@ -54,7 +54,7 @@ export async function seedGatheringDemo(
     adminUser: User | null;
     coordinator: User | null;
     volunteerTeams: VolunteerTeam[];
-    demoPasswordHash?: string;
+    demoUsers?: boolean;
   },
 ): Promise<{ repartitions: number; groups: number; placements: number }> {
   const repartitionRepo = dataSource.getRepository(GatheringRepartition);
@@ -321,7 +321,7 @@ export async function seedGatheringDemo(
   // Scénarios de droits fictifs (mécanisme existant : exceptions individuelles, sans nouvelle
   // politique). Aucun n'a de rôle : donc aucun droit AGENDA, pour vérifier en conditions réelles
   // qu'on ne voit pas l'agenda complet depuis les groupes.
-  if (args.demoPasswordHash) {
+  if (args.demoUsers) {
     const userRepo = dataSource.getRepository(User);
     const scenarios: { email: string; scope: 'ALL' | 'GROUPS'; managed: GatheringGroup[] }[] = [
       { email: 'groupes.sans-agenda@allegria.local', scope: 'ALL', managed: [] },
@@ -329,7 +329,7 @@ export async function seedGatheringDemo(
     ];
     for (const sc of scenarios) {
       const u = await userRepo.save(
-        userRepo.create({ email: sc.email, passwordHash: args.demoPasswordHash, isActive: true }),
+        userRepo.create({ email: sc.email, isActive: true }),
       );
       await dataSource.query(
         `INSERT INTO access_overrides (user_id, module, level, scope, reason, created_by)

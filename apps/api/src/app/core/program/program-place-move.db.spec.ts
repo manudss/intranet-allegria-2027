@@ -51,7 +51,7 @@ describe('updateSequence : déplacement de ligne sur SQL réel', () => {
       await ds.initialize();
       await db.exec('CREATE TABLE IF NOT EXISTS program_shift_bindings(sequence_id int, shift_id int)');
       const { Place, PlaceRoom, ProgramSequence, ProgramChangeLog, ProgramSequenceStatus } = entities as never as Record<string, any>;
-      await db.exec("INSERT INTO users(id,email,\"passwordHash\") VALUES (7,'coord@allegria.local','x')");
+      await db.exec("INSERT INTO users(id,email) VALUES (7,'coord@allegria.local')");
       const places = ds.getRepository(Place);
       await places.insert([{ name: 'Gymnase' }, { name: 'Cour' }]);
       const gym = (await places.findOneByOrFail({ name: 'Gymnase' })).id as number;

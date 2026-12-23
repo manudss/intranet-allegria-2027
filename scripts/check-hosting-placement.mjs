@@ -1,3 +1,4 @@
+import { demoLogin } from './neon-demo-session.mjs';
 // Test d'integration du placement d'hebergement (API reelle + base reelle, donnees FICTIVES du seed).
 // Usage : API_URL=http://localhost:3000 node scripts/check-hosting-placement.mjs
 // Ecrit puis nettoie ses propres donnees (groupe d'hebergement de test, placements de l'equipe choisie).
@@ -10,14 +11,14 @@ const check = (label, pass, info = '') => {
 const call = async (method, path, body, token) => {
   const res = await fetch(`${base}/api${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { 'content-type': 'application/json', origin: new URL(base).origin, ...(token ? { cookie: token } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let json = null;
   try { json = await res.json(); } catch { /* corps vide */ }
   return [res.status, json];
 };
-const login = async (email, password) => (await call('POST', '/auth/login', { email, password }))[1]?.accessToken;
+const login = async (email, password) => (await demoLogin(base, email, password)).cookie;
 // Mot de passe commun des comptes de demo seedes (voir seed.ts DEMO_PASSWORD).
 const demoPassword = process.env.CHECK_PASSWORD ?? 'demo-only-not-a-secret';
 const adm = await login('admin@allegria.local', demoPassword);

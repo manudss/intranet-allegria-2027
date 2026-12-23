@@ -1,29 +1,50 @@
+import { IsBoolean, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class LoginDto {
   @ApiProperty({ example: 'admin@allegria.local' })
+  @IsString()
+  @MaxLength(254)
+  @Matches(/^[^@\s]+@[^@\s]+\.[^@\s]+$/)
   email!: string;
 
   @ApiProperty({ example: '*******' })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
   password!: string;
 }
 
 export class CreateUserDto {
   @ApiProperty({ example: 'coordinateur.lyon@allegria.local' })
+  @IsString()
+  @MaxLength(254)
+  @Matches(/^[^@\s]+@[^@\s]+\.[^@\s]+$/)
   email!: string;
 
   @ApiProperty({ example: 'Passw0rd#Secure' })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
   password!: string;
 
   @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
   isActive?: boolean;
 }
 
 export class UpdateUserDto {
   @ApiPropertyOptional({ example: 'NouveauPass#2027' })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
   password?: string;
 
   @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
   isActive?: boolean;
 }
 

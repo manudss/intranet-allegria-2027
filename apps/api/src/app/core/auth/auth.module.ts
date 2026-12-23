@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Role, User, UserRole } from '../entities';
 import { AccessRightsService } from '../access-rights/access-rights.service';
 import { AuthController } from './auth.controller';
+import { NeonAuth } from './neon-auth';
 import { AuthService } from './auth.service';
 import { AuthTokenGuard } from './auth-token.guard';
 import { GlobalAuthGuard } from './global-auth.guard';
@@ -17,6 +18,7 @@ import { UsersService } from './users.service';
   imports: [TypeOrmModule.forFeature([User, Role, UserRole])],
   controllers: [AuthController, UsersController, RolesController],
   providers: [
+    NeonAuth,
     AuthService,
     UsersService,
     RolesService,
@@ -26,6 +28,7 @@ import { UsersService } from './users.service';
     { provide: APP_GUARD, useClass: GlobalAuthGuard },
   ],
   exports: [
+    NeonAuth,
     AuthService,
     UsersService,
     RolesService,

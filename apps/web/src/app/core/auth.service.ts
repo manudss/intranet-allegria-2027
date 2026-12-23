@@ -8,19 +8,14 @@ import { AuthApiService } from '../services/api.services';
 export class AuthService {
   private readonly api = inject(AuthApiService);
   private readonly router = inject(Router);
-  private readonly tokenKey = 'allegria_access_token';
   private readonly userState = signal<User | null>(null);
   private readonly restoredState = signal(false);
   readonly currentUser = this.userState.asReadonly();
   readonly restored = this.restoredState.asReadonly();
-  readonly isAuthenticated = computed(() => !!this.userState() && !!this.token);
-  get token(): string | null {
-    return localStorage.getItem(this.tokenKey);
-  }
+  readonly isAuthenticated = computed(() => !!this.userState());
   login(credentials: LoginCredentials) {
     return this.api.login(credentials).pipe(
-      tap(({ accessToken, user }) => {
-        localStorage.setItem(this.tokenKey, accessToken);
+      tap(({ user }) => {
         this.setUser(user);
         this.restoredState.set(true);
       }),
@@ -28,10 +23,6 @@ export class AuthService {
   }
   restoreSession() {
     if (this.restoredState()) return of(this.isAuthenticated());
-    if (!this.token) {
-      this.restoredState.set(true);
-      return of(false);
-    }
     return this.api.getCurrentUser().pipe(
       tap((user) => this.setUser(user)),
       map(() => true),
@@ -43,6 +34,12 @@ export class AuthService {
     );
   }
   logout(redirect = true) {
+    this.api.logout().subscribe({
+      next: () => this.sessionExpired(redirect),
+      error: () => globalThis.alert('La déconnexion a échoué. Réessayez.'),
+    });
+  }
+  sessionExpired(redirect = true) {
     this.clear();
     if (redirect) void this.router.navigateByUrl('/login');
   }
@@ -56,7 +53,6 @@ export class AuthService {
     this.userState.set(user);
   }
   private clear() {
-    localStorage.removeItem(this.tokenKey);
     this.setUser(null);
   }
 }

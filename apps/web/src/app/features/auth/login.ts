@@ -43,7 +43,7 @@ export class LoginComponent {
             void this.router.navigateByUrl(
               this.route.snapshot.queryParamMap.get('returnUrl') ?? '/accueil',
             ),
-          error: () => this.error.set('Email ou mot de passe invalide'),
+          error: (error) => this.error.set(error.status === 401 ? 'Email ou mot de passe invalide' : 'La connexion est indisponible. Réessayez.'),
         });
     });
   }

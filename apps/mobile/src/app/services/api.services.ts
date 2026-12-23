@@ -24,6 +24,10 @@ export class AuthApiService {
     return this.http.post<LoginResponse>('/api/auth/login', credentials);
   }
 
+  logout() {
+    return this.http.post<void>('/api/auth/logout', {});
+  }
+
   getCurrentUser() {
     return this.http.get<User>('/api/users/me');
   }

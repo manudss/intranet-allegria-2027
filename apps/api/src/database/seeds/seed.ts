@@ -12,7 +12,7 @@ import { seedAccessTestkit } from './access-testkit';
 import { seedGatheringDemo } from './gathering-demo-seed';
 import { fakerFR as faker } from '@faker-js/faker';
 import type { DataSource } from 'typeorm';
-import { hashPassword } from '../../app/core/auth/password.util';
+import { assertDisposableDatabase, assertDisposableSeed, linkDemoIdentities } from './neon-demo-identities';
 import { randomBytes } from 'crypto';
 import {
   AccessBadge,
@@ -734,9 +734,11 @@ async function run(): Promise<void> {
 
   faker.seed(20270725 + profile.participants);
 
+  assertDisposableSeed();
   await dataSource.initialize();
 
   try {
+    await assertDisposableDatabase(dataSource);
     const queryRunner = dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -946,20 +948,15 @@ async function run(): Promise<void> {
     const teamCountsPerGroup = participantsPerGroup.map((count) => computeTeamCount(count));
     const volunteersPerGroup = allocateVolunteersPerGroup(teamCountsPerGroup, profile.volunteers);
 
-    // Un seul hash calcule et reutilise : tous les comptes de demo partagent
-    // DEMO_PASSWORD, et le seed reste rapide malgre le nombre de comptes.
-    const demoPasswordHash = hashPassword(DEMO_PASSWORD);
-
     const baseUsers: Array<Partial<User>> = [
-      { email: 'admin@allegria.local', passwordHash: demoPasswordHash, isActive: true },
-      { email: 'sante@allegria.local', passwordHash: demoPasswordHash, isActive: true },
-      { email: 'coordination@allegria.local', passwordHash: demoPasswordHash, isActive: true },
+      { email: 'admin@allegria.local', isActive: true },
+      { email: 'sante@allegria.local', isActive: true },
+      { email: 'coordination@allegria.local', isActive: true },
     ];
 
     for (let i = 0; i < profile.volunteers; i += 1) {
       baseUsers.push({
         email: `animator.${i + 1}@allegria.local`,
-        passwordHash: demoPasswordHash,
         isActive: true,
       });
     }
@@ -968,7 +965,6 @@ async function run(): Promise<void> {
     for (let i = 0; i < logisticCount; i += 1) {
       baseUsers.push({
         email: `logistic.${i + 1}@allegria.local`,
-        passwordHash: demoPasswordHash,
         isActive: true,
       });
     }
@@ -977,11 +973,10 @@ async function run(): Promise<void> {
     // il voit les participants de sa delegation (Lyon), jamais les equipes de rassemblement.
     baseUsers.push({
       email: DELEGATION_MANAGER_EMAIL,
-      passwordHash: demoPasswordHash,
       isActive: true,
     });
     for (const extra of EXTRA_DELEGATION_MANAGERS)
-      baseUsers.push({ email: extra.email, passwordHash: demoPasswordHash, isActive: true });
+      baseUsers.push({ email: extra.email, isActive: true });
 
     const users = await userRepository.save(
       baseUsers.map((user) => userRepository.create(user)),
@@ -2285,7 +2280,7 @@ async function run(): Promise<void> {
       adminUser,
       coordinator: users.find((user) => user.email === 'coordination@allegria.local') ?? null,
       volunteerTeams: savedVolunteerTeams,
-      demoPasswordHash,
+      demoUsers: true,
     });
     console.log(
       `Groupes de rassemblement: ${gatheringDemo.repartitions} repartitions, ${gatheringDemo.groups} groupes, ${gatheringDemo.placements} equipes placees`,
@@ -2298,13 +2293,14 @@ async function run(): Promise<void> {
       adultParticipants: savedAdultParticipants,
     });
 
-    await seedAccessTestkit(dataSource, adminUser, demoPasswordHash);
+    await seedAccessTestkit(dataSource, adminUser);
 
     const documentLibrary = await insertDocumentLibraryDemo(dataSource);
 
     const rgpdEvents = await seedRgpdAudit(dataSource, users);
 
     console.log(`RGPD audit events: ${rgpdEvents}`);
+    await linkDemoIdentities(dataSource, DEMO_PASSWORD);
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);
     console.log(`Users: ${users.length}`);

@@ -67,6 +67,7 @@ describe('public routes allow-list', () => {
         'GET /',
         'GET /health',
         'POST /auth/login',
+        'POST /auth/logout',
         'POST /public/host-family-registrations',
         'POST /public/participant-registrations',
         'POST /public/volunteer-applications',
@@ -92,21 +93,21 @@ describe('public routes allow-list', () => {
 });
 
 describe('GlobalAuthGuard', () => {
-  const contextFor = (handler: object, controller: object, authorization?: string) =>
+  const contextFor = (handler: object, controller: object, cookie?: string) =>
     ({
       getHandler: () => handler,
       getClass: () => controller,
-      switchToHttp: () => ({ getRequest: () => ({ headers: { authorization } }) }),
+      switchToHttp: () => ({ getRequest: () => ({ headers: { cookie }, method: 'GET' }), getResponse: () => ({ setHeader: () => undefined }) }),
     }) as never;
 
   const resolver = (user: unknown) =>
-    new AuthTokenGuard({ resolveToken: async () => user } as never);
+    new AuthTokenGuard({ resolveSession: async () => user } as never);
 
   it('rejects a protected route without a token', async () => {
     const guard = new GlobalAuthGuard(reflector, resolver(null));
     const handler = ParticipantsController.prototype.search;
     await expect(guard.canActivate(contextFor(handler, ParticipantsController))).rejects.toThrow(
-      'Token manquant',
+      'Session manquante',
     );
   });
 
@@ -114,15 +115,15 @@ describe('GlobalAuthGuard', () => {
     const guard = new GlobalAuthGuard(reflector, resolver(null));
     const handler = ParticipantsController.prototype.search;
     await expect(
-      guard.canActivate(contextFor(handler, ParticipantsController, 'Bearer nope')),
-    ).rejects.toThrow('Token invalide');
+      guard.canActivate(contextFor(handler, ParticipantsController, '__Secure-neon-auth.session_token=nope')),
+    ).rejects.toThrow('Session invalide');
   });
 
   it('accepts a valid token', async () => {
     const guard = new GlobalAuthGuard(reflector, resolver({ id: 1, email: 'a', roles: [] }));
     const handler = ParticipantsController.prototype.search;
     await expect(
-      guard.canActivate(contextFor(handler, ParticipantsController, 'Bearer ok')),
+      guard.canActivate(contextFor(handler, ParticipantsController, '__Secure-neon-auth.session_token=ok')),
     ).resolves.toBe(true);
   });
 

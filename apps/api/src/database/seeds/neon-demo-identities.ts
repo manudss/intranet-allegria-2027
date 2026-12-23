@@ -1,0 +1,53 @@
+import type { DataSource } from 'typeorm';
+import { NeonAuth, neonConfig } from '../../app/core/auth/neon-auth';
+
+export function assertDisposableSeed(env = process.env) {
+  const mode = env.NEON_AUTH_SEED_TARGET;
+  const { base, origin } = neonConfig(env);
+  if (mode === 'ci-fixture' && env.NODE_ENV === 'test' && base === 'http://127.0.0.1:18729/allegria_auth_preview/auth'
+      && !env.DATABASE_URL && !env.DATABASE_URL_DIRECT && !env.NEON_DATABASE_URL && env.DB_HOST === 'localhost') return;
+  if (mode !== 'disposable-preview' || !env.DATABASE_URL || !env.DATABASE_URL_DIRECT ||
+      !/^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin)) {
+    throw new Error('Seed refused: no confirmed disposable Neon preview target.');
+  }
+  const auth = new URL(base);
+  const endpoint = auth.hostname.split('.')[0];
+  const direct = new URL(env.DATABASE_URL_DIRECT);
+  const pooled = new URL(env.DATABASE_URL);
+  if (direct.protocol !== 'postgresql:' || pooled.protocol !== 'postgresql:' ||
+      direct.hostname.split('.')[0] !== endpoint || pooled.hostname.split('.')[0] !== `${endpoint}-pooler` ||
+      [auth.pathname, direct.pathname, pooled.pathname].some((path) => path.split('/')[1] !== 'allegria_auth_preview')) {
+    throw new Error('Seed refused: preview DB and Neon Auth do not share the dedicated endpoint/database.');
+  }
+}
+
+export async function assertDisposableDatabase(ds: DataSource) {
+  if (process.env.NEON_AUTH_SEED_TARGET === 'ci-fixture') return;
+  const [row] = await ds.query('SELECT purpose FROM preview_neon_seed_safety');
+  if (row?.purpose !== 'fictional-auth-preview') throw new Error('Seed refused: preview DB marker missing.');
+}
+
+export async function linkDemoIdentities(ds: DataSource, password: string) {
+  const rows: { id: number; email: string; neon_auth_id: string | null }[] = await ds.query(`
+    SELECT u.id, u.email, i.neon_auth_id FROM users u
+    LEFT JOIN preview_neon_seed_identities i ON i.email = u.email ORDER BY u.id`);
+  if (rows.some(({ email }) => !/^[a-z0-9.]+@allegria\.local$/.test(email))) {
+    throw new Error('Seed refused: accounts must all be fictional allegria.local addresses.');
+  }
+  const admin = await new NeonAuth().administrator();
+  try {
+    for (const { id, email, neon_auth_id } of rows) {
+      let identity = neon_auth_id;
+      if (!identity) {
+        // Bind only the immutable ID returned from creating this user on this branch. An
+        // existing provider account for the address is not accepted as proof of ownership.
+        identity = (await admin.create(email, password)).id;
+        await ds.query('INSERT INTO preview_neon_seed_identities(email, neon_auth_id) VALUES ($1,$2)', [email, identity]);
+      }
+      await ds.query('UPDATE users SET neon_auth_id = $1 WHERE id = $2', [identity, id]);
+    }
+  } finally {
+    await admin.close().catch(() => undefined);
+  }
+  console.log(`${rows.length} identités fictives liées à Better Auth.`);
+}

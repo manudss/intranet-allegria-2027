@@ -1,3 +1,4 @@
+import { demoLogin } from './neon-demo-session.mjs';
 // Integration test against the ephemeral CI database and seed accounts only.
 // Never run against a deployment. All fixture people/badges come from the seed.
 import assert from 'node:assert/strict';
@@ -5,14 +6,14 @@ import { randomUUID } from 'node:crypto';
 const base=process.env.API_URL ?? 'http://localhost:3000';
 assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname) && process.env.QR_SMOKE_ALLOW_MUTATION==='yes', 'Requires loopback API and QR_SMOKE_ALLOW_MUTATION=yes');
 async function request(method,path,token,body,expected=200) {
-  const res=await fetch(`${base}/api${path}`,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+  const res=await fetch(`${base}/api${path}`,{method,headers:{'content-type':'application/json',origin:new URL(base).origin,...(token?{cookie:token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
   const data=await res.json(); assert.ok(res.status===expected || (expected===200 && res.status===201), `${method} ${path}: ${res.status} ${JSON.stringify(data)}`);return data;
 }
-async function login(email) {return (await request('POST','/auth/login',null,{email,password:'demo-only-not-a-secret'})).accessToken;}
+const login = async (email, password) => (await demoLogin(base, email, password)).cookie;
 const admin=await login('admin@allegria.local'), scanner=await login('logistic.1@allegria.local'), health=await login('sante@allegria.local');
 const me=await request('GET','/users/me',admin), other=await request('GET','/users/me',scanner);
 for(const user of [me,other]) await request('POST','/access-control/scanner-grants',admin,{userId:user.id});
-const grants=await request('GET','/access-control/scanner-grants',admin);assert.ok(!JSON.stringify(grants).includes('passwordHash'));
+const grants=await request('GET','/access-control/scanner-grants',admin);assert.ok(!JSON.stringify(grants).includes('neonAuthId'));
 await request('GET','/access-control/reporting/reviews',null,undefined,401);await request('GET','/access-control/reporting/reviews',health,undefined,403);
 const points=await request('GET','/access-control/config/points',admin), meal=points.find(p=>p.scanType.code==='REPAS');assert.ok(meal,'seed has a meal point');
 const start=token=>request('POST','/access-control/scan/sessions',token,{zoneId:meal.zoneId});

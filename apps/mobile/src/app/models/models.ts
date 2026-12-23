@@ -15,8 +15,6 @@ export interface LoginCredentials {
 }
 
 export interface LoginResponse {
-  accessToken: string;
-  tokenType: 'Bearer';
   user: User;
 }
 

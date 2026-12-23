@@ -1,3 +1,4 @@
+import { fixtureSession } from '../auth/fixture-session.spec-util';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { APP_GUARD } from '@nestjs/core';
 import { GlobalAuthGuard } from '../auth/global-auth.guard';
@@ -29,6 +30,12 @@ import { RegistrationHealthService, seal } from './registration-health.service';
 import { RegistrationDocumentsService } from './registration-documents.service';
 import { RegistrationStaffService } from './registration-staff.service';
 import { EMPTY_CONTACT, EMPTY_HEALTH } from '@mej-allegria/shared';
+beforeEach(() => {
+  vi.stubEnv('NEON_AUTH_APP_ORIGIN', 'https://fixture.example.test');
+  vi.stubEnv('NEON_AUTH_BASE_URL', 'https://ep-fixture.neonauth.us-east-1.aws.neon.tech/fixture/auth');
+});
+afterEach(() => { vi.unstubAllEnvs(); });
+
 describe('Family HTTP contract with disposable real SQL storage, no mail sent', () => {
   let app: INestApplication, pg: PGlite, url: string, service: FamilyRegistrationService;
   let configValues: Record<string, string>;
@@ -98,10 +105,12 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
         {
           provide: AuthService,
           useValue: {
-            resolveToken: async (t: string) =>
-              ['ADMIN', 'HEALTH', 'CATERING', 'VIEWER'].includes(t)
+            resolveSession: async (cookie: string) => {
+              const t = cookie.split('=')[1];
+              return ['ADMIN', 'HEALTH', 'CATERING', 'VIEWER'].includes(t)
                 ? { id: 1, email: 'staff-fiction@example.test', roles: [t] }
-                : null,
+                : null;
+            },
           },
         },
         { provide: FamilyRegistrationService, useValue: service },
@@ -338,27 +347,27 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
     expect(
       (
         await fetch(url + '/api/family-registrations', {
-          headers: { Authorization: 'Bearer VIEWER' },
+          headers: { ...fixtureSession('VIEWER') },
         })
       ).status,
     ).toBe(403);
     expect(
       (
         await fetch(url + '/api/family-registrations', {
-          headers: { Authorization: 'Bearer ADMIN' },
+          headers: { ...fixtureSession('ADMIN') },
         })
       ).status,
     ).toBe(200);
     expect(
-      (await fetch(url + '/api/family-health', { headers: { Authorization: 'Bearer ADMIN' } }))
+      (await fetch(url + '/api/family-health', { headers: { ...fixtureSession('ADMIN') } }))
         .status,
     ).toBe(403);
     expect(
-      (await fetch(url + '/api/catering-needs', { headers: { Authorization: 'Bearer HEALTH' } }))
+      (await fetch(url + '/api/catering-needs', { headers: { ...fixtureSession('HEALTH') } }))
         .status,
     ).toBe(403);
     expect(
-      (await fetch(url + '/api/family-health', { headers: { Authorization: 'Bearer HEALTH' } }))
+      (await fetch(url + '/api/family-health', { headers: { ...fixtureSession('HEALTH') } }))
         .status,
     ).toBe(403);
   });
@@ -402,7 +411,7 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
       expect((await fetch(endpoint, { headers: { Authorization: 'Bearer ' + role } })).status).toBe(
         403,
       );
-    const r = await fetch(endpoint, { headers: { Authorization: 'Bearer HEALTH' } });
+    const r = await fetch(endpoint, { headers: { ...fixtureSession('HEALTH') } });
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body.administrative.logistics.notes).toBe('Transmitted travel note');
@@ -411,12 +420,12 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
     expect(
       (
         await fetch(url + '/api/family-registrations', {
-          headers: { Authorization: 'Bearer HEALTH' },
+          headers: { ...fixtureSession('HEALTH') },
         })
       ).status,
     ).toBe(403);
     const admin = await fetch(url + '/api/family-registrations', {
-      headers: { Authorization: 'Bearer ADMIN' },
+      headers: { ...fixtureSession('ADMIN') },
     });
     expect(JSON.stringify(await admin.json())).not.toContain('Transmitted medical instruction');
   });
@@ -518,13 +527,13 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
     ] as const) {
       const denied = await fetch(url + route, {
         method,
-        headers: { Authorization: 'Bearer VIEWER', 'Content-Type': 'application/json' },
+        headers: { ...fixtureSession('VIEWER'), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       expect(denied.status).toBe(403);
       const allowed = await fetch(url + route, {
         method,
-        headers: { Authorization: 'Bearer ADMIN', 'Content-Type': 'application/json' },
+        headers: { ...fixtureSession('ADMIN'), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       expect(allowed.status).toBe(method === 'POST' ? 201 : 200);

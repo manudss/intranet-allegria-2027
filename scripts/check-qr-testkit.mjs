@@ -1,8 +1,9 @@
+import { demoLogin } from './neon-demo-session.mjs';
 import assert from 'node:assert/strict';
 const base=process.env.API_URL??'http://localhost:3000';
 assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname)&&process.env.QR_SMOKE_ALLOW_MUTATION==='yes','Loopback seed database only');
-async function call(method,path,token,body,status=200){const r=await fetch(`${base}/api${path}`,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:body===undefined?undefined:JSON.stringify(body)});const data=await r.json();assert.ok(r.status===status||(status===200&&r.status===201),`${method} ${path}: ${r.status} ${JSON.stringify(data)}`);return data;}
-const login=async email=>(await call('POST','/auth/login',null,{email,password:'demo-only-not-a-secret'})).accessToken;
+async function call(method,path,token,body,status=200){const r=await fetch(`${base}/api${path}`,{method,headers:{'content-type':'application/json',origin:new URL(base).origin,...(token?{cookie:token}:{})},body:body===undefined?undefined:JSON.stringify(body)});const data=await r.json();assert.ok(r.status===status||(status===200&&r.status===201),`${method} ${path}: ${r.status} ${JSON.stringify(data)}`);return data;}
+const login = async (email, password) => (await demoLogin(base, email, password)).cookie;
 const manager=await login('qr.manager@allegria.local'),scanner=await login('qr.scanner.a@allegria.local'),admin=await login('admin@allegria.local');
 const people=await call('GET','/access-control/printing/participants?q=QR-DEMO&limit=100',manager);assert.equal(people.items.length,12);assert.ok(people.items.every(p=>Object.keys(p).every(k=>['id','firstName','lastName','type','badgeId','code'].includes(k))));
 const noBadge=people.items.find(p=>p.firstName==='SansBadge'),valid=people.items.find(p=>p.firstName==='Jeune');assert.equal(noBadge.badgeId,null);assert.ok(valid.code);

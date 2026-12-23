@@ -19,14 +19,14 @@ export function qrTestDates(now: Date) {
   const at=(minutes:number)=>new Date(now.getTime()+minutes*60_000);
   return {now,started:at(-60),expired:at(-1),activeUntil:at(30),sessionUntil:at(660),grantFrom:at(-1440),grantUntil:at(30*1440),replaced:at(-20)};
 }
-export async function seedAccessTestkit(ds:DataSource, admin:User, passwordHash:string, now=new Date()) {
+export async function seedAccessTestkit(ds:DataSource, admin:User, now=new Date()) {
   const d=qrTestDates(now),repo=<T extends object>(entity:new()=>T)=>ds.getRepository(entity);
   const zones=await repo(AccessZone).find(),types=await repo(AccessScanType).find(),points=await repo(AccessScanPoint).find();
   const zone=zones.find(z=>z.name==='Restauration')!,meal=points.find(p=>p.zoneId===zone.id)!;
   const entry=points.find(p=>p.name==='Porte A')!,exit=points.find(p=>p.name==='Porte A (sortie)')!;
   const users:User[]=[];
   for(const account of QR_TEST_ACCOUNTS) {
-    const user=await repo(User).save(repo(User).create({email:account.email,passwordHash,isActive:true}));users.push(user);
+    const user=await repo(User).save(repo(User).create({email:account.email,isActive:true}));users.push(user);
     for(const code of account.roles) {const role=await repo(Role).findOneByOrFail({code});await repo(UserRole).save({userId:user.id,roleId:role.id});}
     if(account.scope!=='none') await repo(AccessScannerGrant).save(repo(AccessScannerGrant).create({userId:user.id,zoneId:account.scope==='meal'?zone.id:null,startsAt:d.grantFrom,endsAt:account.scope==='expired'||account.scope==='revoked'?d.expired:d.grantUntil,createdByUserId:admin.id}));
   }

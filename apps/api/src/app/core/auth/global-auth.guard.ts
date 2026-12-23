@@ -5,7 +5,7 @@ import { IS_PUBLIC_KEY } from './public.decorator';
 
 /**
  * Default-deny guard registered globally (APP_GUARD): every route requires a valid
- * bearer token unless the handler or its controller is decorated with @Public().
+ * managed session unless the handler or its controller is decorated with @Public().
  * It authenticates only. Role checks stay on RoleGuard/@Roles.
  */
 @Injectable()

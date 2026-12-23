@@ -1,3 +1,4 @@
+import { fixtureSession } from './fixture-session.spec-util';
 import { describe, it, expect } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { APP_GUARD } from '@nestjs/core';
@@ -38,8 +39,9 @@ describe('GET /users/search passe par les vraies gardes HTTP', () => {
         {
           provide: AuthService,
           useValue: {
-            resolveToken: async (token: string) =>
-              [
+            resolveSession: async (cookie: string) => {
+              const token = cookie.split('=')[1];
+              return [
                 'ADMIN',
                 'BADGE_MANAGER',
                 'VIEWER',
@@ -49,7 +51,8 @@ describe('GET /users/search passe par les vraies gardes HTTP', () => {
                 'READONLY',
               ].includes(token)
                 ? { id: 1, email: 'fiction@example.test', roles: [token] }
-                : null,
+                : null;
+            },
           },
         },
         {
@@ -60,7 +63,7 @@ describe('GET /users/search passe par les vraies gardes HTTP', () => {
               return { items: [], total: 0, hasMore: false };
             },
             searchFilters: async () => ({ roles: [], teamTypes: [], teams: [], groups: [] }),
-            findOne: () => ({ id: 1, passwordHash: 'hidden' }),
+            findOne: () => ({ id: 1, neonAuthId: 'hidden' }),
           },
         },
       ],
@@ -71,14 +74,14 @@ describe('GET /users/search passe par les vraies gardes HTTP', () => {
     try {
       expect((await fetch(`${url}/users/search?q=mar`)).status).toBe(401);
       const viewer = await fetch(`${url}/users/search?q=mar`, {
-        headers: { Authorization: 'Bearer VIEWER' },
+        headers: { ...fixtureSession('VIEWER') },
       });
       expect(viewer.status).toBe(403);
       expect(calls).toHaveLength(0);
       // Droit révoqué dans la matrice (rôle conservé) et portée partielle : refusés.
       for (const token of ['REVOKED', 'PARTIAL', 'READONLY']) {
         const res = await fetch(`${url}/users/search?q=mar`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { ...fixtureSession(token) },
         });
         expect(res.status).toBe(403);
       }
@@ -86,7 +89,7 @@ describe('GET /users/search passe par les vraies gardes HTTP', () => {
       for (const token of ['ADMIN', 'BADGE_MANAGER', 'CUSTOM']) {
         const res = await fetch(
           `${url}/users/search?q=mar&role=ADMIN&teamId=12&groupId=x&limit=5&offset=10`,
-          { headers: { Authorization: `Bearer ${token}` } },
+          { headers: { ...fixtureSession(token) } },
         );
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ items: [], total: 0, hasMore: false });
@@ -101,7 +104,7 @@ describe('GET /users/search passe par les vraies gardes HTTP', () => {
         ['VIEWER', 403],
       ] as const) {
         const res = await fetch(`${url}/users/search/filters`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { ...fixtureSession(token) },
         });
         expect(res.status).toBe(status);
       }

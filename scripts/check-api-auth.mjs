@@ -1,3 +1,4 @@
+import { demoLogin } from './neon-demo-session.mjs';
 // Smoke test d'authentification de l'API (utilise des donnees FICTIVES uniquement).
 // Usage : API_URL=http://localhost:3000 node scripts/check-api-auth.mjs
 // Variables optionnelles : CHECK_EMAIL / CHECK_PASSWORD (par defaut compte seed fictif).
@@ -16,8 +17,8 @@ const call = async (method, path, { token, body } = {}) => {
   const res = await fetch(`${base}${path}`, {
     method,
     headers: {
-      'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      'content-type': 'application/json', origin: new URL(base).origin,
+      ...(token ? { cookie: token } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -65,13 +66,8 @@ expect(
 );
 
 // Login puis acces autorise.
-const login = await fetch(`${base}/api/auth/login`, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email, password }),
-});
-expect('login', login.status, (s) => s === 200 || s === 201);
-const { accessToken } = await login.json();
+const { cookie: accessToken } = await demoLogin(base, email, password);
+expect('login Better Auth', !!accessToken, (present) => present);
 for (const path of ['/api/participants', '/api/groups', '/api/host-families', '/api/users']) {
   expect(
     `authentifie GET ${path}`,
@@ -84,7 +80,7 @@ for (const path of ['/api/participants', '/api/groups', '/api/host-families', '/
 // (relations persistantes, contrairement aux doubles de la spec unitaire).
 {
   const res = await fetch(`${base}/api/gathering-transports/board`, {
-    headers: { authorization: `Bearer ${accessToken}` },
+    headers: { cookie: accessToken },
   });
   expect('authentifie GET /api/gathering-transports/board', res.status, (s) => s === 200);
   if (res.status === 200) {
@@ -96,6 +92,9 @@ for (const path of ['/api/participants', '/api/groups', '/api/host-families', '/
     );
   }
 }
+
+expect('logout', await call('POST', '/api/auth/logout', { token: accessToken, body: {} }), (s) => s === 204);
+expect('session révoquée', await call('GET', '/api/users/me', { token: accessToken }), (s) => s === 401);
 
 if (failures > 0) {
   console.error(`${failures} verification(s) en echec`);

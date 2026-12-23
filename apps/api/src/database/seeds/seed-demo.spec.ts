@@ -13,10 +13,8 @@ describe('seed demo accounts', () => {
   });
 
   it('uses the shared demo password for every seeded account', () => {
-    const otherPasswords = [...seed.matchAll(/hashPassword\(([^)]*)\)/g)]
-      .map((m) => m[1])
-      .filter((arg) => arg !== 'DEMO_PASSWORD');
-    expect(otherPasswords).toEqual([]);
+    expect(seed).toContain('linkDemoIdentities(dataSource, DEMO_PASSWORD)');
+    expect(seed).not.toContain('hashPassword(');
   });
 
   it('assigns the VOLUNTEERS role to volunteer accounts', () => {

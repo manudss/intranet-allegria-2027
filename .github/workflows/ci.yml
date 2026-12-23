@@ -48,7 +48,7 @@ jobs:
           npm run build:mobile
 
   api-auth-smoke:
-    name: API auth smoke test (fictitious data)
+    name: API auth contract smoke test (fixture provider, fictitious data)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -66,7 +66,12 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      NODE_ENV: development
+      NODE_ENV: test
+      NEON_AUTH_BASE_URL: http://127.0.0.1:18729/allegria_auth_preview/auth
+      NEON_AUTH_APP_ORIGIN: http://localhost:3000
+      NEON_AUTH_SERVICE_EMAIL: ci-fixture@allegria.local
+      NEON_AUTH_SERVICE_PASSWORD: local-auth-fixture-only
+      NEON_AUTH_SEED_TARGET: ci-fixture
       DB_HOST: localhost
       DB_PORT: '5432'
       DB_NAME: mej_allegria
@@ -90,6 +95,16 @@ jobs:
 
       - name: Build API
         run: npm run build:api
+
+      - name: Start the loopback-only Neon Auth contract fixture
+        run: |
+          node scripts/neon-auth-fixture.mjs > auth-fixture.log 2>&1 &
+          for i in $(seq 1 15); do
+            if curl -sf http://127.0.0.1:18729/health; then exit 0; fi
+            sleep 1
+          done
+          cat auth-fixture.log
+          exit 1
 
       - name: Migrate and seed (fictitious data)
         run: |

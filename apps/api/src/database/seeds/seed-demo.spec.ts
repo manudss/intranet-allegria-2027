@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { demoSeedPassword } from './neon-demo-identities';
 
 // Le seed alimente des environnements de demo : ses comptes doivent etre
 // connectables sans consulter le code, et les comptes benevoles doivent
@@ -13,8 +14,19 @@ describe('seed demo accounts', () => {
   });
 
   it('uses the shared demo password for every seeded account', () => {
-    expect(seed).toContain('linkDemoIdentities(dataSource, DEMO_PASSWORD)');
+    expect(seed).toContain('linkDemoIdentities(dataSource, demoPassword)');
+    expect(seed).not.toMatch(/console\.log\([^\n]*(DEMO_PASSWORD|demoPassword)/);
     expect(seed).not.toContain('hashPassword(');
+  });
+
+  it('refuses the fixture password and missing secrets on hosted previews', () => {
+    const fixture = 'fictitious-local-credential';
+    const hosted = { NEON_AUTH_APP_ORIGIN: 'https://example.test' };
+    expect(() => demoSeedPassword(fixture, hosted)).toThrow(/private password/);
+    expect(() => demoSeedPassword(fixture, { ...hosted, NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD: fixture })).toThrow(/private password/);
+    const isolated = 'noLiveSecretInThisUnitTest2026';
+    expect(demoSeedPassword(fixture, { ...hosted, NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD: isolated })).toBe(isolated);
+    expect(demoSeedPassword(fixture, { NEON_AUTH_APP_ORIGIN: 'http://localhost:3000' })).toBe(fixture);
   });
 
   it('assigns the VOLUNTEERS role to volunteer accounts', () => {

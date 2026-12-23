@@ -16,13 +16,15 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   const pr = env.PR_NUMBER ?? '';
   const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
   const proof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run) && !pr;
+  const hosted = proof && env.NEON_AUTH_HOSTED_PILOT === 'true' && env.GITHUB_REF === 'refs/heads/feat/neon-managed-auth';
+  const localProof = proof && !hosted;
   const expectedName = proof ? `preview/neon-auth-proof-${run}` : `preview/pr-${pr}`;
   const branch = env.NEON_BRANCH_ID ?? '';
   const project = env.NEON_PROJECT_ID ?? '';
   const appOrigin = env.NEON_AUTH_APP_ORIGIN ?? '';
   if (env.GITHUB_REPOSITORY !== REPO || (!proof && !/^[1-9][0-9]{0,5}$/.test(pr)) || !branchId.test(branch) ||
       !projectId.test(project) || !env.NEON_API_KEY || env.NEON_AUTH_PROVISION_SCOPE !== 'fictional-preview-only' ||
-      (proof ? appOrigin !== 'http://localhost:3000' : !new RegExp(`^https://al-pr${pr}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin))) {
+      (localProof ? appOrigin !== 'http://localhost:3000' : !new RegExp(`^https://${hosted ? `al-na-${run}` : `al-pr${pr}`}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin))) {
     throw new Error('Requires a verified internal PR, exact preview Render URL and explicit fictional-preview-only scope.');
   }
   const projectPath = `/api/v2/projects/${project}`;
@@ -123,14 +125,14 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   if (settings.disable_sign_up !== true || settings.enabled !== true || settings.require_email_verification !== false) {
     throw new Error('Neon auth settings did not match the isolated preview policy.');
   }
-  if (!proof) await api('POST', `${target}/auth/domains`, { domain: appOrigin, auth_provider: 'better_auth' });
-  await api('PATCH', `${target}/auth/allow_localhost`, { allow_localhost: proof });
+  if (!localProof) await api('POST', `${target}/auth/domains`, { domain: appOrigin, auth_provider: 'better_auth' });
+  await api('PATCH', `${target}/auth/allow_localhost`, { allow_localhost: localProof });
   const [authCheck, domainsCheck, localhostCheck] = await Promise.all([
     api('GET', `${target}/auth`), api('GET', `${target}/auth/domains`), api('GET', `${target}/auth/allow_localhost`),
   ]);
   if (authCheck.branch_id !== branch || authCheck.db_name !== DATABASE || authCheck.auth_provider !== 'better_auth' ||
-      authCheck.base_url?.replace(/\/$/, '') !== endpoint.href.replace(/\/$/, '') || localhostCheck.allow_localhost !== proof ||
-      (!proof && !domainsCheck.domains?.some((x) => x.domain === appOrigin))) throw new Error('Neon branch and origin review failed.');
+      authCheck.base_url?.replace(/\/$/, '') !== endpoint.href.replace(/\/$/, '') || localhostCheck.allow_localhost !== localProof ||
+      (!localProof && !domainsCheck.domains?.some((x) => x.domain === appOrigin))) throw new Error('Neon branch and origin review failed.');
   await attestDatabase(direct);
   return {
     DATABASE_URL: pooled, DATABASE_URL_DIRECT: direct, DB_SSL: 'true',

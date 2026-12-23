@@ -7,8 +7,11 @@ export function assertDisposableSeed(env = process.env) {
   if (mode === 'ci-fixture' && env.NODE_ENV === 'test' && base === 'http://127.0.0.1:18729/allegria_auth_preview/auth'
       && !env.DATABASE_URL && !env.DATABASE_URL_DIRECT && !env.NEON_DATABASE_URL && env.DB_HOST === 'localhost') return;
   const localProof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(env.NEON_AUTH_PROOF_RUN_ID ?? '') && origin === 'http://localhost:3000';
+  const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
+  const hostedPilot = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run)
+    && new RegExp(`^https://al-na-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin);
   if (mode !== 'disposable-preview' || !env.DATABASE_URL || !env.DATABASE_URL_DIRECT ||
-      (!localProof && !/^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin))) {
+      (!localProof && !hostedPilot && !/^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin))) {
     throw new Error('Seed refused: no confirmed disposable Neon preview target.');
   }
   const auth = new URL(base);
@@ -20,6 +23,15 @@ export function assertDisposableSeed(env = process.env) {
       [auth.pathname, direct.pathname, pooled.pathname].some((path) => path.split('/')[1] !== 'allegria_auth_preview')) {
     throw new Error('Seed refused: preview DB and Neon Auth do not share the dedicated endpoint/database.');
   }
+}
+
+export function demoSeedPassword(fixturePassword: string, env = process.env): string {
+  if (!env.NEON_AUTH_APP_ORIGIN?.startsWith('https://')) return fixturePassword;
+  const password = env.NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD ?? '';
+  if (!/^[A-Za-z0-9]{24,128}$/.test(password) || password === fixturePassword) {
+    throw new Error('A separate private password is required before seeding an HTTPS preview.');
+  }
+  return password;
 }
 
 export async function assertDisposableDatabase(ds: DataSource) {

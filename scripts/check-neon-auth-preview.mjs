@@ -3,7 +3,10 @@ import { demoLogin } from './neon-demo-session.mjs';
 
 const origin = process.env.API_URL ?? '';
 const proof = origin === 'http://localhost:3000' && process.env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(process.env.NEON_AUTH_PROOF_RUN_ID ?? '');
-if (!proof && !/^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin)) throw new Error('Confirmed disposable Render preview URL required.');
+const run = process.env.NEON_AUTH_PROOF_RUN_ID ?? '';
+const hosted = process.env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run)
+  && new RegExp(`^https://al-na-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin);
+if (!proof && !hosted && !/^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin)) throw new Error('Confirmed disposable Render preview URL required.');
 const get = (path, cookie) => fetch(`${origin}${path}`, {
   headers: cookie ? { cookie } : undefined, redirect: 'error', signal: AbortSignal.timeout(15_000),
 });
@@ -14,8 +17,10 @@ for (const page of ['/', '/m/']) {
   assert.match(await res.text(), /<app-root/);
 }
 assert.equal((await get('/api/users/me')).status, 401);
-const admin = await demoLogin(origin, 'admin@allegria.local');
-const health = await demoLogin(origin, 'sante@allegria.local');
+const password = proof ? undefined : process.env.NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD;
+if (!proof && !/^[A-Za-z0-9]{24,128}$/.test(password ?? '')) throw new Error('Hosted preview test requires its private seed credential.');
+const admin = await demoLogin(origin, 'admin@allegria.local', password);
+const health = await demoLogin(origin, 'sante@allegria.local', password);
 const me = async (session) => {
   const res = await get('/api/users/me', session.cookie);
   assert.equal(res.status, 200);

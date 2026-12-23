@@ -47,7 +47,7 @@ test('never creates with a different parent, at the Free quota or without a matc
 
 test('creates one time-limited read/write child from the exact source', async () => {
   const api = fake();
-  const id = await proofBranch('create', env, { ...api, onCreate: (args) => assert.deepEqual(args, { id: child.id, proofId: '14200002' }) });
+  const id = await proofBranch('create', env, { ...api, now: () => Date.parse('2026-12-23T19:00:00Z'), onCreate: (args) => assert.deepEqual(args, { id: child.id, proofId: '14200002', expires: child.expires_at }) });
   assert.equal(id, child.id);
   assert.equal(api.writes.length, 1);
   assert.equal(api.writes[0].body.branch.parent_id, template);

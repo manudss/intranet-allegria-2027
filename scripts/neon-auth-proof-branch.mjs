@@ -68,14 +68,17 @@ export async function proofBranch(mode, e, { fetcher = fetch, onCreate = () => {
     !Number.isFinite(project.data_transfer_bytes) || project.data_transfer_bytes > 4_500_000_000) {
     throw new Error('Neon Free allowance or headroom not verified. No live proof resources created.');
   }
-  const expires = new Date(now() + 60 * 60 * 1000).toISOString();
+  const hosted = e.NEON_AUTH_HOSTED_PILOT === 'true';
+  const expires = new Date(now() + (hosted ? 240 : 60) * 60 * 1000).toISOString();
   const payload = await api('POST', `${path}/branches`, {
     branch: { parent_id: templateId, name, expires_at: expires, protected: false },
     endpoints: [{ type: 'read_write', autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25 }],
   });
   const child = validate(payload.branch);
-  await onCreate({ id: child.id, proofId });
-  if (!child.expires_at) throw new Error('One-hour expiration not confirmed. Cleanup required before continuing.');
+  if (!Number.isFinite(Date.parse(child.expires_at)) || Math.abs(Date.parse(child.expires_at) - Date.parse(expires)) > 60_000) {
+    throw new Error('Expected automatic branch expiration not confirmed. Cleanup required before continuing.');
+  }
+  await onCreate({ id: child.id, proofId, expires: child.expires_at });
   for (const operation of payload.operations ?? []) {
     if (!/^[a-f0-9-]{36}$/.test(operation.id)) throw new Error('Unexpected Neon operation ID.');
     let status = operation.status;
@@ -91,8 +94,8 @@ export async function proofBranch(mode, e, { fetcher = fetch, onCreate = () => {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
-  const id = await proofBranch(mode, process.env, { onCreate: async ({ id, proofId }) => {
-    appendFileSync(process.env.GITHUB_OUTPUT, `id=${id}\nproof_id=${proofId}\n`);
+  const id = await proofBranch(mode, process.env, { onCreate: async ({ id, proofId, expires }) => {
+    appendFileSync(process.env.GITHUB_OUTPUT, `id=${id}\nproof_id=${proofId}\nexpires_at=${expires}\n`);
   } });
   if (mode === 'create') console.log('Verified and created one automatically expiring child of preview/template within Neon Free allowances.');
   else console.log(id ? 'Deleted and verified absence of this run’s disposable child.' : 'No branch for this run exists.');

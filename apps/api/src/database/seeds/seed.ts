@@ -12,7 +12,7 @@ import { seedAccessTestkit } from './access-testkit';
 import { seedGatheringDemo } from './gathering-demo-seed';
 import { fakerFR as faker } from '@faker-js/faker';
 import type { DataSource } from 'typeorm';
-import { assertDisposableDatabase, assertDisposableSeed, linkDemoIdentities } from './neon-demo-identities';
+import { assertDisposableDatabase, assertDisposableSeed, demoSeedPassword, linkDemoIdentities } from './neon-demo-identities';
 import { randomBytes } from 'crypto';
 import {
   AccessBadge,
@@ -152,7 +152,7 @@ const PROJECT_END = new Date('2027-11-03T23:30:00.000Z');
 /**
  * Mot de passe unique de tous les comptes crees par le seed (donnees 100 %
  * fictives, environnements de demo/preview uniquement). Documente dans
- * apps/api/src/database/seeds/README.md et affiche dans les logs de seed.
+ * apps/api/src/database/seeds/README.md. Le seed public exige une autre valeur privée.
  */
 const DEMO_PASSWORD = 'demo-only-not-a-secret';
 
@@ -735,6 +735,7 @@ async function run(): Promise<void> {
   faker.seed(20270725 + profile.participants);
 
   assertDisposableSeed();
+  const demoPassword = demoSeedPassword(DEMO_PASSWORD);
   await dataSource.initialize();
 
   try {
@@ -2300,7 +2301,7 @@ async function run(): Promise<void> {
     const rgpdEvents = await seedRgpdAudit(dataSource, users);
 
     console.log(`RGPD audit events: ${rgpdEvents}`);
-    await linkDemoIdentities(dataSource, DEMO_PASSWORD);
+    await linkDemoIdentities(dataSource, demoPassword);
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);
     console.log(`Users: ${users.length}`);
@@ -2330,8 +2331,7 @@ async function run(): Promise<void> {
     console.log(
       `Unassigned participants (team): ${participants.length - teamParticipantsToCreate.length}`,
     );
-    console.log(`Mot de passe commun des comptes de demo: ${DEMO_PASSWORD}`);
-    console.log('Comptes de demo utilisables (tous avec ce mot de passe):');
+    console.log('Comptes de demo utilisables :');
     console.log('- admin@allegria.local (ADMIN)');
     console.log('- sante@allegria.local (sante)');
     console.log('- groupes.sans-agenda@allegria.local, groupes.responsable@allegria.local (groupes de rassemblement sans droit agenda ; le second limite a ses groupes)');

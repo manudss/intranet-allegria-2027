@@ -1,0 +1,152 @@
+name: Branch-only Neon Auth HTTPS pilot
+
+on:
+  push:
+    branches: [feat/neon-managed-auth]
+
+permissions:
+  actions: read
+  contents: read
+  packages: write
+
+concurrency:
+  group: neon-auth-https-disposable-first-render
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    if: >-
+      github.repository == 'manudss/intranet-allegria-2027' &&
+      github.actor == 'manudss' &&
+      contains(github.event.head_commit.message, '[neon-auth-https-pilot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 310
+    env:
+      NEON_AUTH_HOSTED_PILOT: 'true'
+      RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
+      RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require a fresh opt-in with no changes since a green branch commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD^ HEAD
+          parent=$(git rev-parse HEAD^)
+          gh run list --workflow ci.yml --commit "$parent" --branch feat/neon-managed-auth --event push --limit 10 --json conclusion --jq '[.[] | select(.conclusion == "success")] | length' | grep -Ex '[1-9][0-9]*'
+          test "$RENDER_OWNER_ID" = 'tea-dagn51gu01pc738kbmgg'
+          test "$RENDER_ENVIRONMENT_ID" = 'evm-dbhn6u8ae00c73e74u8g'
+          printf 'NEON_AUTH_PREVIEW_ENV_FILE=%s/neon-https-pilot.env\nNEON_AUTH_PILOT_SEED_FILE=%s/neon-https-seed.env\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build one prebuilt same-origin image without any preview secrets
+        id: image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.preview
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository }}:neon-auth-https-pilot-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Reserve the locked free Render service in Allegria2027 dev
+        id: render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+        run: |
+          node scripts/render-neon-auth-preview.mjs reserve
+          echo 'Locked Render reservation. The operator has 12 minutes to enter the seed password in this new service only.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Wait twelve minutes for one scheduled credential handoff, then read only once
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+          PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
+        run: |
+          sleep 720
+          node scripts/render-neon-auth-preview.mjs credential
+      - name: Create one self-expiring Neon child from the exact fictional template
+        id: neon
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: node scripts/neon-auth-proof-branch.mjs create
+      - name: Configure managed Better Auth only on the isolated database
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_BRANCH_ID: ${{ steps.neon.outputs.id }}
+          NEON_AUTH_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
+          NEON_AUTH_APP_ORIGIN: ${{ steps.render.outputs.url }}
+          NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
+        run: node scripts/provision-neon-auth-preview.mjs
+      - name: Migrate and seed fictional accounts without logging the password
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { randomBytes } from 'node:crypto';
+          const path = process.env.NEON_AUTH_PREVIEW_ENV_FILE;
+          appendFileSync(path, `FAMILY_HEALTH_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}\n`);
+          process.loadEnvFile(path);
+          process.loadEnvFile(process.env.NEON_AUTH_PILOT_SEED_FILE);
+          execFileSync('npm', ['run', 'migration:run'], { stdio: 'inherit' });
+          execFileSync('npm', ['run', 'seed:api:small'], { stdio: 'inherit' });
+          NODE
+      - name: Remove the seed secret from Render and deploy with branch-local runtime credentials
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+          PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
+          NEON_AUTH_PILOT_EXPIRES_AT: ${{ steps.neon.outputs.expires_at }}
+        run: node scripts/render-neon-auth-preview.mjs deploy
+      - name: Verify HTTPS, real managed sign-in, roles and sign-out
+        env:
+          API_URL: ${{ steps.render.outputs.url }}
+          NEON_AUTH_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
+          EXPIRES_AT: ${{ steps.neon.outputs.expires_at }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 25); do
+            if curl --silent --fail --max-time 10 --output "$RUNNER_TEMP/neon-pilot-health.json" "$API_URL/health"; then break; fi
+            sleep 15
+          done
+          node --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/check-neon-auth-preview.mjs
+          printf 'Verified HTTPS pilot: %s/ and %s/m/\nExpires at: %s\n' "$API_URL" "$API_URL" "$EXPIRES_AT" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the local seed and database credentials
+        if: always() && steps.image.outcome == 'success'
+        run: rm -f -- "$NEON_AUTH_PILOT_SEED_FILE" "$NEON_AUTH_PREVIEW_ENV_FILE"
+      - name: Keep the successful test open until its verified expiry
+        env:
+          EXPIRES_AT: ${{ steps.neon.outputs.expires_at }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { setTimeout } from 'node:timers/promises';
+          const ms = Date.parse(process.env.EXPIRES_AT) - Date.now();
+          if (!Number.isFinite(ms) || ms > 240 * 60000) throw Error('Unexpected expiry');
+          if (ms > 0) await setTimeout(ms);
+          NODE
+      - name: Delete and verify the exact disposable Render service
+        if: always() && steps.render.outcome != 'skipped' && steps.image.outcome == 'success'
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+          PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
+        run: node scripts/render-neon-auth-preview.mjs cleanup
+      - name: Delete and verify the exact branch if Neon TTL did not already remove it
+        if: always() && steps.neon.outcome != 'skipped' && steps.render.outcome == 'success'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PROOF_CREATED_BRANCH_ID: ${{ steps.neon.outputs.id }}
+        run: node scripts/neon-auth-proof-branch.mjs cleanup

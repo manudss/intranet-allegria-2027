@@ -38,7 +38,7 @@ jobs:
           cache: npm
 
       - name: Set the private runtime file path
-        run: printf 'NEON_AUTH_PREVIEW_ENV_FILE=%s/alegria-neon-auth-preview.env\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+        run: printf 'NEON_AUTH_PREVIEW_ENV_FILE=%s/alegria-neon-auth-preview.env\nNEON_AUTH_PILOT_SEED_FILE=%s/alegria-neon-auth-seed.env\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
 
       - name: Require the dedicated PR database branch and verified template
         id: branch
@@ -93,6 +93,18 @@ jobs:
           PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
         run: node scripts/render-neon-auth-preview.mjs reserve
 
+      - name: Require a private seed credential on this reserved service
+        env:
+          RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
+          RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
+          RENDER_NEON_AUTH_FREE_PILOT: ${{ vars.RENDER_NEON_AUTH_FREE_PILOT }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+          PREVIEW_RENDER_SERVICE_ID: ${{ steps.reserve.outputs.service_id }}
+        run: |
+          sleep 720
+          node scripts/render-neon-auth-preview.mjs credential
+
       - name: Install migration tools
         run: npm ci
 
@@ -114,6 +126,7 @@ jobs:
           const path = process.env.NEON_AUTH_PREVIEW_ENV_FILE;
           appendFileSync(path, `FAMILY_HEALTH_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}\n`);
           process.loadEnvFile(path);
+          process.loadEnvFile(process.env.NEON_AUTH_PILOT_SEED_FILE);
           // Do not print any value from the preview credential file.
           execFileSync('npm', ['run', 'migration:run'], { stdio: 'inherit' });
           execFileSync('npm', ['run', 'seed:api:small'], { stdio: 'inherit' });
@@ -138,9 +151,9 @@ jobs:
             if curl -fsS -o "$RUNNER_TEMP/alegria-health.json" "$API_URL/health"; then break; fi
             sleep 10
           done
-          node scripts/check-neon-auth-preview.mjs
+          node --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/check-neon-auth-preview.mjs
           printf 'Preview Neon Auth: %s/\nMobile: %s/m/\n' "$API_URL" "$API_URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the local runtime credential file
         if: always()
-        run: rm -f -- "$NEON_AUTH_PREVIEW_ENV_FILE"
+        run: rm -f -- "$NEON_AUTH_PREVIEW_ENV_FILE" "$NEON_AUTH_PILOT_SEED_FILE"

@@ -26,6 +26,8 @@ staging=$(mktemp -d "$root/.stage.XXXXXXXX")
 trap 'rm -rf -- "$staging"' EXIT
 for filename in "${required[@]}"; do
   mode=0640
+  # A read-only bind mount exposes this non-secret code to the unprivileged `node` user.
+  if [[ "$filename" == check-database.cjs ]]; then mode=0644; fi
   if [[ "$filename" == *.sh ]]; then mode=0750; fi
   install -o root -g root -m "$mode" -- "$src/$filename" "$staging/$filename"
 done

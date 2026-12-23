@@ -48,6 +48,12 @@ jobs:
           tags: ${{ env.LOCAL }}:migrate-${{ github.sha }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=alegria-vps-production
+      - name: Check branch, role and TLS rejection rules offline
+        run: |
+          docker run --rm -i --network none --user node --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount "type=bind,src=$PWD/deploy/production/check-database.cjs,dst=/app/check-database.cjs,readonly" \
+            "$LOCAL:migrate-$GITHUB_SHA" node < deploy/production/check-database-test.cjs
       - run: bash deploy/production/check-candidate.sh "$LOCAL:$GITHUB_SHA" "$LOCAL:migrate-$GITHUB_SHA"
       - name: Export verified isolated VPS pilot images
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/alegria-vps-pilot'

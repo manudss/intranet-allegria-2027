@@ -15,7 +15,7 @@ services:
       FAMILY_PREVIEW_DEMO_ENABLED: ''
       FAMILY_PREVIEW_MAIL_ENABLED: ''
     ports:
-      - '127.0.0.1:18085:3000'
+      - '127.0.0.1:18086:3000'
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]

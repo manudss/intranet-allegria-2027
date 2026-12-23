@@ -5,11 +5,14 @@ const identifier = /^[a-z_][a-z0-9_]{0,62}$/;
 
 function checkedTarget(mode, env) {
   const { DATABASE_URL, PROD_NEON_HOST: host, PROD_NEON_BRANCH_ID: branch,
-    PROD_DATABASE: db, PROD_RUNTIME_ROLE: runtime, PROD_MIGRATION_ROLE: migration } = env;
+    PROD_DATABASE: db, PROD_RUNTIME_ROLE: runtime, PROD_MIGRATION_ROLE: migration,
+    PROD_BLOCKED_PREPROD_HOST: previewHost, PROD_BLOCKED_PREPROD_BRANCH: previewBranch } = env;
   if (!['runtime', 'migration'].includes(mode) || !DATABASE_URL ||
       ['DATABASE_URL_DIRECT', 'NEON_DATABASE_URL', 'DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_PORT']
         .some((key) => Object.hasOwn(env, key)) ||
-      !hostname.test(host ?? '') || /-pooler\./.test(host) || !/^br-[a-z0-9-]+$/.test(branch ?? '') ||
+      ![host, previewHost].every((value) => hostname.test(value ?? '') && !/-pooler\./.test(value)) ||
+      ![branch, previewBranch].every((value) => /^br-[a-z0-9-]+$/.test(value ?? '')) ||
+      host === previewHost || branch === previewBranch ||
       ![db, runtime, migration].every((s) => identifier.test(s ?? '')) || runtime === migration) {
     throw new Error('Production identity is missing or ambiguous');
   }

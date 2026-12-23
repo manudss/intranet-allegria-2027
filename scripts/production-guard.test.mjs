@@ -6,6 +6,7 @@ const PROD_NEON_HOST = 'ep-fictional.example.neon.tech';
 const env = {
   PROD_NEON_HOST, PROD_NEON_BRANCH_ID: 'br-fictional', PROD_DATABASE: 'alegria',
   PROD_RUNTIME_ROLE: 'runtime_app', PROD_MIGRATION_ROLE: 'migration_app',
+  PROD_BLOCKED_PREPROD_HOST: 'ep-other.example.neon.tech', PROD_BLOCKED_PREPROD_BRANCH: 'br-other',
   DATABASE_URL: `postgresql://runtime_app:fake@${PROD_NEON_HOST}/alegria?sslmode=verify-full`,
 };
 
@@ -21,6 +22,13 @@ test('requires exact direct Neon roles, host, database and verified TLS configur
     { DATABASE_URL: `${env.DATABASE_URL}&sslmode=disable` },
   ]) assert.throws(() => checkedTarget('runtime', { ...env, ...patch }));
   assert.throws(() => checkedTarget('migration', env));
+});
+
+test('fails closed if the independently pinned test branch or endpoint is missing or equals production', () => {
+  for (const patch of [
+    { PROD_BLOCKED_PREPROD_HOST: '' }, { PROD_BLOCKED_PREPROD_BRANCH: '' },
+    { PROD_BLOCKED_PREPROD_HOST: PROD_NEON_HOST }, { PROD_BLOCKED_PREPROD_BRANCH: env.PROD_NEON_BRANCH_ID },
+  ]) assert.throws(() => checkedTarget('runtime', { ...env, ...patch }));
 });
 
 test('checks the verified TLS socket and actual Neon branch and endpoint before writes', () => {

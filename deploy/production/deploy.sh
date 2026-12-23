@@ -22,9 +22,9 @@ done
 
 # Identity is out of band and cannot override either connection file. The migration file
 # carries only the direct URL and cannot alter Node, pg or TLS behavior.
-awk -F= '/^[[:space:]]*($|#)/{next} !/^(PROD_NEON_HOST|PROD_NEON_BRANCH_ID|PROD_DATABASE|PROD_RUNTIME_ROLE|PROD_MIGRATION_ROLE)=/{exit 1}' identity.env
+awk -F= '/^[[:space:]]*($|#)/{next} !/^(PROD_NEON_HOST|PROD_NEON_BRANCH_ID|PROD_DATABASE|PROD_RUNTIME_ROLE|PROD_MIGRATION_ROLE|PROD_BLOCKED_PREPROD_HOST|PROD_BLOCKED_PREPROD_BRANCH)=/{exit 1}' identity.env
 awk '/^[[:space:]]*($|#)/{next} !/^DATABASE_URL=/{exit 1}' migration.env
-! grep -Eq '^(NODE_OPTIONS|NODE_TLS_REJECT_UNAUTHORIZED|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|PG[A-Z_]*|PROD_NEON_[A-Z_]*|PROD_DATABASE|PROD_RUNTIME_ROLE|PROD_MIGRATION_ROLE)=' runtime.env
+! grep -Eq '^(NODE_OPTIONS|NODE_TLS_REJECT_UNAUTHORIZED|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|PG[A-Z_]*|PROD_NEON_[A-Z_]*|PROD_BLOCKED_PREPROD_[A-Z_]*|PROD_DATABASE|PROD_RUNTIME_ROLE|PROD_MIGRATION_ROLE)=' runtime.env
 
 IFS= read -r sha
 IFS= read -r runtime_digest
@@ -68,7 +68,7 @@ if ! docker run "${limit[@]}" --env-file migration.env -e NODE_ENV=production \
   echo 'Migration did not complete. API unchanged; check the protected VPS migration log.' >&2
   exit 1
 fi
-if ! "${compose[@]}" up -d --pull never --wait --wait-timeout 120 api || ! bash smoke.sh http://127.0.0.1:18085; then
+if ! "${compose[@]}" up -d --pull never --wait --wait-timeout 120 api || ! bash smoke.sh http://127.0.0.1:18086; then
   echo 'Release not verified. Do not roll schema back automatically; see .release-pending and the runbook.' >&2
   exit 1
 fi

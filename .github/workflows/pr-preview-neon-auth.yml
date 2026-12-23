@@ -115,11 +115,6 @@ jobs:
           NEON_BRANCH_ID: ${{ steps.branch.outputs.id }}
           NEON_AUTH_APP_ORIGIN: ${{ steps.reserve.outputs.url }}
           NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
-          NEON_AUTH_EMAIL_LINKS_MODE: ${{ vars.NEON_AUTH_PREVIEW_EMAIL_MODE }}
-          NEON_AUTH_CAPTURE_SMTP_HOST: ${{ vars.NEON_AUTH_CAPTURE_SMTP_HOST }}
-          NEON_AUTH_CAPTURE_SMTP_PORT: ${{ vars.NEON_AUTH_CAPTURE_SMTP_PORT }}
-          NEON_AUTH_CAPTURE_SMTP_USERNAME: ${{ secrets.NEON_AUTH_CAPTURE_SMTP_USERNAME }}
-          NEON_AUTH_CAPTURE_SMTP_PASSWORD: ${{ secrets.NEON_AUTH_CAPTURE_SMTP_PASSWORD }}
         run: node scripts/provision-neon-auth-preview.mjs
 
       - name: Seed the fictional application data and Neon accounts

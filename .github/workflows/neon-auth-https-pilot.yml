@@ -90,11 +90,6 @@ jobs:
           NEON_AUTH_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
           NEON_AUTH_APP_ORIGIN: ${{ steps.render.outputs.url }}
           NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
-          NEON_AUTH_EMAIL_LINKS_MODE: ${{ vars.NEON_AUTH_PREVIEW_EMAIL_MODE }}
-          NEON_AUTH_CAPTURE_SMTP_HOST: ${{ vars.NEON_AUTH_CAPTURE_SMTP_HOST }}
-          NEON_AUTH_CAPTURE_SMTP_PORT: ${{ vars.NEON_AUTH_CAPTURE_SMTP_PORT }}
-          NEON_AUTH_CAPTURE_SMTP_USERNAME: ${{ secrets.NEON_AUTH_CAPTURE_SMTP_USERNAME }}
-          NEON_AUTH_CAPTURE_SMTP_PASSWORD: ${{ secrets.NEON_AUTH_CAPTURE_SMTP_PASSWORD }}
         run: node scripts/provision-neon-auth-preview.mjs
       - name: Migrate and seed fictional accounts without logging the password
         run: |
@@ -129,15 +124,6 @@ jobs:
           done
           node --env-file="$NEON_AUTH_PREVIEW_ENV_FILE" --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/check-neon-auth-preview.mjs
           printf 'Verified HTTPS pilot: %s/ and %s/m/\nExpires at: %s\n' "$API_URL" "$API_URL" "$EXPIRES_AT" >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify actual managed email links and password reset in the private capture service
-        if: vars.NEON_AUTH_PREVIEW_EMAIL_MODE == 'capture'
-        env:
-          API_URL: ${{ steps.render.outputs.url }}
-          NEON_AUTH_CAPTURE_API_ORIGIN: ${{ vars.NEON_AUTH_CAPTURE_API_ORIGIN }}
-          NEON_AUTH_CAPTURE_API_USERNAME: ${{ secrets.NEON_AUTH_CAPTURE_API_USERNAME }}
-          NEON_AUTH_CAPTURE_API_PASSWORD: ${{ secrets.NEON_AUTH_CAPTURE_API_PASSWORD }}
-          NEON_AUTH_CAPTURE_SMTP_USERNAME: ${{ secrets.NEON_AUTH_CAPTURE_SMTP_USERNAME }}
-        run: node --env-file="$NEON_AUTH_PREVIEW_ENV_FILE" --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/check-neon-auth-email-preview.mjs
       - name: Remove the local seed and database credentials
         if: always() && steps.image.outcome == 'success'
         run: rm -f -- "$NEON_AUTH_PILOT_SEED_FILE" "$NEON_AUTH_PREVIEW_ENV_FILE"

@@ -84,7 +84,7 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
     throw new Error('Credentials do not come from the verified disposable preview configuration.');
   }
   const emailMode = values.NEON_AUTH_EMAIL_LINKS_MODE;
-  if (emailMode && emailMode !== 'sandbox') throw new Error('Only sandbox auth email is allowed in preview.');
+  if (emailMode && emailMode !== 'capture') throw new Error('Only private captured auth email is allowed in preview.');
   const expiry = Date.parse(e.NEON_AUTH_PILOT_EXPIRES_AT ?? '');
   if (pilot && (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 240 * 60_000)) throw new Error('A bounded Render pilot expiration is required.');
   await api('PUT', `${path}/env-vars`, [

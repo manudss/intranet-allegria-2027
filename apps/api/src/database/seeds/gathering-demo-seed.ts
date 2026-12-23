@@ -1,3 +1,4 @@
+import { demoEmail } from './demo-email';
 import type { DataSource } from 'typeorm';
 import {
   GatheringGroup,
@@ -324,8 +325,8 @@ export async function seedGatheringDemo(
   if (args.demoUsers) {
     const userRepo = dataSource.getRepository(User);
     const scenarios: { email: string; scope: 'ALL' | 'GROUPS'; managed: GatheringGroup[] }[] = [
-      { email: 'groupes.sans-agenda@allegria.local', scope: 'ALL', managed: [] },
-      { email: 'groupes.responsable@allegria.local', scope: 'GROUPS', managed: [jeu[0], jeu[2]].filter(Boolean) },
+      { email: demoEmail('groupes.sans-agenda'), scope: 'ALL', managed: [] },
+      { email: demoEmail('groupes.responsable'), scope: 'GROUPS', managed: [jeu[0], jeu[2]].filter(Boolean) },
     ];
     for (const sc of scenarios) {
       const u = await userRepo.save(

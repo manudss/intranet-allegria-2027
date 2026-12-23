@@ -18,7 +18,7 @@ export function validMailValue(value: unknown): value is string {
 
 export function authMailEnabled(env: NodeJS.ProcessEnv = process.env) {
   // No implicit sending on the production or persistent preproduction paths.
-  return env.PREVIEW_DEPLOYMENT === 'true' && env.NEON_AUTH_EMAIL_LINKS_MODE === 'sandbox' &&
+  return env.PREVIEW_DEPLOYMENT === 'true' && env.NEON_AUTH_EMAIL_LINKS_MODE === 'capture' &&
     PREVIEW_MAIL_ORIGIN.test(env.NEON_AUTH_APP_ORIGIN ?? '');
 }
 

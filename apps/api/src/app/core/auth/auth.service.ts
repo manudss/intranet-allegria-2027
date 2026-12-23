@@ -24,9 +24,9 @@ export class AuthService {
   }
 
   async requestAuthMail(email: string, surface: 'web' | 'mobile', kind: 'reset' | 'magic'): Promise<string[]> {
-    // Do not even ask the sandbox provider to deliver to non-fixture recipients,
+    // Do not even ask the capture provider to deliver to non-fixture recipients,
     // disabled users, unlinked accounts or non-application service identities.
-    if (!email.endsWith('@allegria.local')) return [];
+    if (!email.endsWith('@test.alegria2027.fr')) return [];
     const account = await this.users.findOneBy({ email, isActive: true });
     if (!account?.neonAuthId) return [];
     const { origin } = neonConfig();

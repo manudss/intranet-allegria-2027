@@ -19,8 +19,9 @@ for (const page of ['/', '/m/']) {
 assert.equal((await get('/api/users/me')).status, 401);
 const password = proof ? undefined : process.env.NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD;
 if (!proof && !/^[A-Za-z0-9]{24,128}$/.test(password ?? '')) throw new Error('Hosted preview test requires its private seed credential.');
-const admin = await demoLogin(origin, 'admin@allegria.local', password);
-const health = await demoLogin(origin, 'sante@allegria.local', password);
+const demoDomain = !proof && process.env.NEON_AUTH_DEMO_EMAIL_DOMAIN === 'test.alegria2027.fr' ? 'test.alegria2027.fr' : 'allegria.local';
+const admin = await demoLogin(origin, `admin@${demoDomain}`, password);
+const health = await demoLogin(origin, `sante@${demoDomain}`, password);
 const me = async (session) => {
   const res = await get('/api/users/me', session.cookie);
   assert.equal(res.status, 200);

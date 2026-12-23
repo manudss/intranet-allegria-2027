@@ -12,7 +12,7 @@ const branchId = /^br-[a-z0-9-]{1,59}$/;
 const projectId = /^[a-z0-9-]{1,60}$/;
 const noDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, attestDatabase } = {}) {
+export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, attestDatabase, attestSmtp } = {}) {
   const pr = env.PR_NUMBER ?? '';
   const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
   const proof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run) && !pr;
@@ -22,12 +22,14 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   const branch = env.NEON_BRANCH_ID ?? '';
   const project = env.NEON_PROJECT_ID ?? '';
   const appOrigin = env.NEON_AUTH_APP_ORIGIN ?? '';
-  const sandbox = env.NEON_AUTH_EMAIL_LINKS_MODE === 'sandbox';
-  const receiver = env.MAILTRAP_SANDBOX_REGION === 'us' ? 'sandbox.smtp.mailtrap.io' :
-    env.MAILTRAP_SANDBOX_REGION === 'eu' ? 'sandbox.smtp.eu.mailtrap.io' : null;
-  if (env.NEON_AUTH_EMAIL_LINKS_MODE && !sandbox) throw new Error('Unsupported preview mail mode.');
-  if (sandbox && (!(hosted || (!proof && pr)) || !receiver || !env.MAILTRAP_SANDBOX_USERNAME || !env.MAILTRAP_SANDBOX_PASSWORD)) {
-    throw new Error('Select verified private sandbox SMTP credentials for this hosted fictional preview.');
+  const capture = env.NEON_AUTH_EMAIL_LINKS_MODE === 'capture';
+  const receiver = env.NEON_AUTH_CAPTURE_SMTP_HOST ?? '';
+  const mailPort = Number(env.NEON_AUTH_CAPTURE_SMTP_PORT);
+  if (env.NEON_AUTH_EMAIL_LINKS_MODE && !capture) throw new Error('Unsupported preview mail mode.');
+  if (capture && (!(hosted || (!proof && pr)) ||
+      !/^(?:test|(?:smtp|mail|capture)[.-]test)\.alegria2027\.fr$/.test(receiver) || ![465, 587].includes(mailPort) ||
+      !env.NEON_AUTH_CAPTURE_SMTP_USERNAME || !env.NEON_AUTH_CAPTURE_SMTP_PASSWORD)) {
+    throw new Error('Select the verified private Alegria capture SMTP host, TLS port and credentials for this hosted fictional preview.');
   }
   if (env.GITHUB_REPOSITORY !== REPO || (!proof && !/^[1-9][0-9]{0,5}$/.test(pr)) || !branchId.test(branch) ||
       !projectId.test(project) || !env.NEON_API_KEY || env.NEON_AUTH_PROVISION_SCOPE !== 'fictional-preview-only' ||
@@ -78,6 +80,10 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   if (await api('GET', `${target}/auth`, undefined, { notFound: true })) {
     throw new Error('This branch already has auth. Refusing to adopt or overwrite it.');
   }
+  if (capture) {
+    if (typeof attestSmtp !== 'function') throw new Error('Verified TLS and SMTP authentication are required.');
+    await attestSmtp({ host: receiver, port: mailPort, user: env.NEON_AUTH_CAPTURE_SMTP_USERNAME, pass: env.NEON_AUTH_CAPTURE_SMTP_PASSWORD });
+  }
   const { databases } = await api('GET', `${target}/databases`);
   if (databases.some(({ name }) => name === DATABASE)) {
     throw new Error('Dedicated database already exists. Refusing to adopt or overwrite a partial run.');
@@ -116,7 +122,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   const conf = {
     enabled: true, require_email_verification: false, send_verification_email_on_sign_up: false,
     send_verification_email_on_sign_in: false,
-    ...(sandbox ? { revoke_sessions_on_password_reset: true } : {}),
+    ...(capture ? { revoke_sessions_on_password_reset: true } : {}),
   };
   await api('PATCH', `${target}/auth/email_and_password`, { ...conf, disable_sign_up: false });
   const email = `provision-${randomBytes(8).toString('hex')}@allegria.local`;
@@ -141,22 +147,22 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   if (settings.disable_sign_up !== true || settings.enabled !== true || settings.require_email_verification !== false) {
     throw new Error('Neon auth settings did not match the isolated preview policy.');
   }
-  if (sandbox) {
+  if (capture) {
     // The branch was fresh, unpublished and previously proven to have no Auth.
-    // Nevertheless, no inherited webhook may divert any sandbox message.
+    // Nevertheless, no inherited webhook may divert any captured message.
     const hook = await api('GET', `${target}/auth/webhooks`);
     if (hook.enabled !== false) throw new Error('Preview mail requires webhook delivery to be disabled.');
-    const sender = 'auth@allegria.example';
+    const sender = 'auth-preview@test.alegria2027.fr';
     await api('PATCH', `${target}/auth/email_provider`, {
-      type: 'standard', host: receiver, port: 587,
-      username: env.MAILTRAP_SANDBOX_USERNAME, password: env.MAILTRAP_SANDBOX_PASSWORD,
+      type: 'standard', host: receiver, port: mailPort,
+      username: env.NEON_AUTH_CAPTURE_SMTP_USERNAME, password: env.NEON_AUTH_CAPTURE_SMTP_PASSWORD,
       sender_email: sender, sender_name: 'Alegria (preview)',
     });
     await api('PATCH', `${target}/auth/plugins/magic-link`, { enabled: true, expires_in: 5, disable_sign_up: true });
     const [mail, plugins] = await Promise.all([
       api('GET', `${target}/auth/email_provider`), api('GET', `${target}/auth/plugins`),
     ]);
-    if (mail.type !== 'standard' || mail.host !== receiver || mail.port !== 587 || mail.sender_email !== sender ||
+    if (mail.type !== 'standard' || mail.host !== receiver || mail.port !== mailPort || mail.sender_email !== sender ||
         plugins.magic_link?.enabled !== true || plugins.magic_link?.disable_sign_up !== true || plugins.magic_link?.expires_in !== 5 ||
         settings.revoke_sessions_on_password_reset !== true) throw new Error('Preview mail settings did not pass readback.');
   }
@@ -174,7 +180,8 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
     NEON_AUTH_BASE_URL: base, NEON_AUTH_APP_ORIGIN: appOrigin,
     NEON_AUTH_SERVICE_EMAIL: email, NEON_AUTH_SERVICE_PASSWORD: password,
     NEON_AUTH_SEED_TARGET: 'disposable-preview',
-    ...(sandbox ? { NEON_AUTH_EMAIL_LINKS_MODE: 'sandbox' } : {}),
+    ...(!localProof ? { NEON_AUTH_DEMO_EMAIL_DOMAIN: 'test.alegria2027.fr' } : {}),
+    ...(capture ? { NEON_AUTH_EMAIL_LINKS_MODE: 'capture' } : {}),
     ...(proof ? { NEON_AUTH_PROOF_RUN_ID: run } : {}),
   };
 }
@@ -185,6 +192,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // Reserve the output before any mutation; fail rather than overwrite an existing credential file.
   await writeFile(out, '', { flag: 'wx', mode: 0o600 });
   const variables = await provisionPreview(process.env, {
+    attestSmtp: async ({ host, port, user, pass }) => {
+      const { createTransport } = await import('nodemailer');
+      const transport = createTransport({
+        host, port, secure: port === 465, requireTLS: port === 587,
+        auth: { user, pass }, tls: { servername: host, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
+        connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 8_000, logger: false, debug: false,
+      });
+      try {
+        // verify() negotiates certificate-checked TLS and SMTP AUTH without sending any mail.
+        await transport.verify();
+      } catch {
+        throw new Error('Could not attest trusted TLS and authenticated capture SMTP.');
+      } finally { transport.close(); }
+    },
     attestDatabase: async (connectionString) => {
       const { Client } = await import('pg');
       const client = new Client({ connectionString, ssl: { rejectUnauthorized: true } });

@@ -1,3 +1,4 @@
+import { demoEmail } from './demo-email';
 import {seedAccessExpectedDemo} from './access-expected-demo';
 import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
@@ -6,14 +7,14 @@ import { AccessScanReview } from '../../app/core/access-reporting/access-scan-re
 
 /** Every invocation is part of the existing full fictitious-data reseed. */
 export const QR_TEST_ACCOUNTS = [
-  {email:'qr.manager@allegria.local',roles:['BADGE_MANAGER'],scope:'none'},
-  {email:'qr.scanner.a@allegria.local',roles:['SCANNER'],scope:'all'},
-  {email:'qr.scanner.b@allegria.local',roles:['SCANNER'],scope:'all'},
-  {email:'qr.zone@allegria.local',roles:['SCANNER'],scope:'meal'},
-  {email:'qr.expired@allegria.local',roles:['SCANNER'],scope:'expired'},
-  {email:'qr.revoked@allegria.local',roles:['SCANNER'],scope:'revoked'},
-  {email:'qr.no-grant@allegria.local',roles:['SCANNER'],scope:'none'},
-  {email:'qr.no-role@allegria.local',roles:[],scope:'none'},
+  {email:demoEmail('qr.manager'),roles:['BADGE_MANAGER'],scope:'none'},
+  {email:demoEmail('qr.scanner.a'),roles:['SCANNER'],scope:'all'},
+  {email:demoEmail('qr.scanner.b'),roles:['SCANNER'],scope:'all'},
+  {email:demoEmail('qr.zone'),roles:['SCANNER'],scope:'meal'},
+  {email:demoEmail('qr.expired'),roles:['SCANNER'],scope:'expired'},
+  {email:demoEmail('qr.revoked'),roles:['SCANNER'],scope:'revoked'},
+  {email:demoEmail('qr.no-grant'),roles:['SCANNER'],scope:'none'},
+  {email:demoEmail('qr.no-role'),roles:[],scope:'none'},
 ] as const;
 export function qrTestDates(now: Date) {
   const at=(minutes:number)=>new Date(now.getTime()+minutes*60_000);

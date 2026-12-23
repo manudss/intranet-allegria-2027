@@ -41,7 +41,7 @@ function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = fal
       if (path === auth) return enabled ? json({ auth_provider: 'better_auth', branch_id: child.id, db_name: db, base_url: base }) : json({}, 404);
       if (path === `${auth}/email_and_password`) return json({ disable_sign_up: signupClosed, enabled: true, require_email_verification: false, revoke_sessions_on_password_reset: revokeOnReset });
       if (path === `${auth}/webhooks`) return json({ enabled: activeWebhook });
-      if (path === `${auth}/email_provider`) return json({ ...mail, password: undefined, ...(wrongSandbox ? { host: 'live.smtp.mailtrap.io' } : {}) });
+      if (path === `${auth}/email_provider`) return json({ ...mail, password: undefined, ...(wrongSandbox ? { host: 'outside.example.test' } : {}) });
       if (path === `${auth}/plugins`) return json({ magic_link: magic });
       if (path === `${auth}/domains`) return json({ domains: missingDomain ? [] : [{ domain: env.NEON_AUTH_APP_ORIGIN }] });
       if (path === `${auth}/allow_localhost`) return json({ allow_localhost: false });
@@ -120,29 +120,40 @@ test('rejects a bodyless domain creation if the exact HTTPS origin is not subseq
   assert.equal(attested, false);
 });
 
-const mailEnv = { ...env, NEON_AUTH_EMAIL_LINKS_MODE: 'sandbox', MAILTRAP_SANDBOX_REGION: 'eu',
-  MAILTRAP_SANDBOX_USERNAME: 'fixture-user', MAILTRAP_SANDBOX_PASSWORD: 'fixture-pass' };
+const mailEnv = { ...env, NEON_AUTH_EMAIL_LINKS_MODE: 'capture', NEON_AUTH_CAPTURE_SMTP_HOST: 'mail-test.alegria2027.fr',
+  NEON_AUTH_CAPTURE_SMTP_PORT: '465', NEON_AUTH_CAPTURE_SMTP_USERNAME: 'fixture-user', NEON_AUTH_CAPTURE_SMTP_PASSWORD: 'fixture-pass' };
 
-test('only enables mail after private sandbox readback and registration-off magic link', async () => {
+test('only enables mail after private capture readback and registration-off magic link', async () => {
   const fixture = fake();
-  const result = await provisionPreview(mailEnv, { ...fixture, attestDatabase: async () => {} });
-  assert.equal(result.NEON_AUTH_EMAIL_LINKS_MODE, 'sandbox');
-  assert.equal('MAILTRAP_SANDBOX_PASSWORD' in result, false);
+  const result = await provisionPreview(mailEnv, { ...fixture, attestDatabase: async () => {}, attestSmtp: async ({ host, port }) => {
+    assert.equal(host, 'mail-test.alegria2027.fr');
+    assert.equal(port, 465);
+    assert.deepEqual(fixture.writes(), []);
+  } });
+  assert.equal(result.NEON_AUTH_EMAIL_LINKS_MODE, 'capture');
+  assert.equal('NEON_AUTH_CAPTURE_SMTP_PASSWORD' in result, false);
   const smtp = fixture.writes().find((item) => item.path.endsWith('/email_provider'));
-  assert.equal(smtp.body.host, 'sandbox.smtp.eu.mailtrap.io');
+  assert.equal(smtp.body.host, 'mail-test.alegria2027.fr');
   const plugin = fixture.writes().find((item) => item.path.endsWith('/magic-link'));
   assert.deepEqual(plugin.body, { enabled: true, expires_in: 5, disable_sign_up: true });
   assert.ok(fixture.writes().indexOf(smtp) < fixture.writes().findIndex((item) => item.path.endsWith('/domains')));
 });
 
-test('refuses unrecognized mail mode, missing sandbox credentials, inherited webhook or wrong readback', async () => {
-  for (const mutation of [{ NEON_AUTH_EMAIL_LINKS_MODE: 'live' }, { MAILTRAP_SANDBOX_PASSWORD: '' }, { MAILTRAP_SANDBOX_REGION: '__proto__' }]) {
+test('refuses unrecognized mail mode, missing capture credentials, inherited webhook or wrong readback', async () => {
+  for (const mutation of [{ NEON_AUTH_EMAIL_LINKS_MODE: 'live' }, { NEON_AUTH_CAPTURE_SMTP_PASSWORD: '' }, { NEON_AUTH_CAPTURE_SMTP_HOST: 'mail.alegria2027.fr' }, { NEON_AUTH_CAPTURE_SMTP_PORT: '25' }]) {
     const fixture = fake();
     await assert.rejects(provisionPreview({ ...mailEnv, ...mutation }, fixture));
     assert.deepEqual(fixture.calls, []);
   }
   for (const fixture of [fake({ activeWebhook: true }), fake({ wrongSandbox: true })]) {
-    await assert.rejects(provisionPreview(mailEnv, fixture), /webhook delivery|settings did not pass/);
+    await assert.rejects(provisionPreview(mailEnv, { ...fixture, attestSmtp: async () => {} }), /webhook delivery|settings did not pass/);
     assert.equal(fixture.writes().some((call) => call.path.endsWith('/domains')), false);
   }
+});
+
+
+test('does not mutate the verified branch until SMTP TLS and credentials have been attested', async () => {
+  const fixture = fake();
+  await assert.rejects(provisionPreview(mailEnv, { ...fixture, attestSmtp: async () => { throw new Error('SMTP not verified'); } }), /SMTP not verified/);
+  assert.deepEqual(fixture.writes(), []);
 });

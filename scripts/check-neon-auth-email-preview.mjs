@@ -5,19 +5,21 @@ import { randomBytes } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { demoLogin } from './neon-demo-session.mjs';
 
-const { API_URL, NEON_AUTH_BASE_URL, MAILTRAP_SANDBOX_ID, MAILTRAP_SANDBOX_REGION,
-  MAILTRAP_SANDBOX_API_TOKEN, NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD } = process.env;
-const apiHost = MAILTRAP_SANDBOX_REGION === 'eu' ? 'https://eu.mailtrap.io' :
-  MAILTRAP_SANDBOX_REGION === 'us' ? 'https://mailtrap.io' : null;
+const { API_URL, NEON_AUTH_BASE_URL, NEON_AUTH_CAPTURE_API_ORIGIN, NEON_AUTH_CAPTURE_API_USERNAME,
+  NEON_AUTH_CAPTURE_API_PASSWORD, NEON_AUTH_CAPTURE_SMTP_USERNAME, NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD } = process.env;
 if (!/^https:\/\/al-(?:na-[1-9][0-9]{0,23}|pr[1-9][0-9]*(?:-neon)?)-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(API_URL ?? '') ||
     !/^https:\/\/ep-[a-z0-9-]+\.neonauth(?:\.c-[0-9]+)?\.[a-z0-9-]+\.[a-z0-9-]+\.neon\.tech\/allegria_auth_preview\/auth\/?$/.test(NEON_AUTH_BASE_URL ?? '') ||
-    !apiHost || !/^\d{1,16}$/.test(MAILTRAP_SANDBOX_ID ?? '') || !MAILTRAP_SANDBOX_API_TOKEN ||
-    !/^[A-Za-z0-9]{24,128}$/.test(NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD ?? '') || process.env.NEON_AUTH_EMAIL_LINKS_MODE !== 'sandbox') {
-  throw new Error('Verified disposable app, Neon Auth endpoint and private sandbox inputs are required.');
+    !/^https:\/\/(?:test|(?:smtp|mail|capture)[.-]test)\.alegria2027\.fr$/.test(NEON_AUTH_CAPTURE_API_ORIGIN ?? '') ||
+    !NEON_AUTH_CAPTURE_API_USERNAME || !NEON_AUTH_CAPTURE_API_PASSWORD || !NEON_AUTH_CAPTURE_SMTP_USERNAME ||
+    NEON_AUTH_CAPTURE_API_USERNAME === NEON_AUTH_CAPTURE_SMTP_USERNAME ||
+    !/^[A-Za-z0-9]{24,128}$/.test(NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD ?? '') || process.env.NEON_AUTH_EMAIL_LINKS_MODE !== 'capture') {
+  throw new Error('Verified disposable app, Neon Auth endpoint and separate private capture inputs are required.');
 }
 const upstream = new URL(NEON_AUTH_BASE_URL);
 const authPath = upstream.pathname.replace(/\/$/, '');
-const email = 'sante@allegria.local';
+const email = 'sante@test.alegria2027.fr';
+const sender = 'auth-preview@test.alegria2027.fr';
+const search = `/api/v1/search?${new URLSearchParams({ query: `to:${email}`, limit: '30' })}`;
 const authCookies = '__Secure-neon-auth.session_token';
 const resetCookie = '__Secure-allegria.reset';
 const oldPassword = NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD;
@@ -27,17 +29,22 @@ const api = async (path, { data, cookie } = {}) => fetch(`${API_URL}${path}`, {
   headers: { ...(data ? { 'content-type': 'application/json', origin: API_URL } : {}), ...(cookie ? { cookie } : {}) },
   body: data ? JSON.stringify(data) : undefined,
 });
-const sandbox = async (path) => {
-  const message = await fetch(`${apiHost}/api/sandboxes/${MAILTRAP_SANDBOX_ID}${path}`, {
-    headers: { authorization: `Bearer ${MAILTRAP_SANDBOX_API_TOKEN}` }, redirect: 'error', signal: AbortSignal.timeout(8000),
+const capture = async (path) => {
+  const message = await fetch(`${NEON_AUTH_CAPTURE_API_ORIGIN}${path}`, {
+    headers: { authorization: `Basic ${Buffer.from(`${NEON_AUTH_CAPTURE_API_USERNAME}:${NEON_AUTH_CAPTURE_API_PASSWORD}`).toString('base64')}` },
+    redirect: 'error', signal: AbortSignal.timeout(8000),
   });
-  if (!message.ok) throw new Error(`Private email sandbox HTTP ${message.status}.`);
+  if (!message.ok) throw new Error(`Private mail capture HTTP ${message.status}.`);
   return message;
 };
+function fromApprovedSender(message) {
+  return message?.Username === NEON_AUTH_CAPTURE_SMTP_USERNAME && message.From?.Address?.toLowerCase() === sender &&
+    Array.isArray(message.To) && message.To.some((recipient) => recipient.Address?.toLowerCase() === email);
+}
 async function list() {
-  const found = await (await sandbox(`/messages?search=${encodeURIComponent(email)}`)).json();
-  if (!Array.isArray(found)) throw new Error('Unexpected email sandbox list format.');
-  return found.filter((m) => m.to_email?.toLowerCase() === email && /^\d{1,18}$/.test(String(m.id)));
+  const { messages } = await (await capture(search)).json();
+  if (!Array.isArray(messages)) throw new Error('Unexpected private mail capture list format.');
+  return messages.filter((m) => /^[A-Za-z0-9_-]{10,80}$/.test(m.ID ?? '') && fromApprovedSender(m));
 }
 function matchLink(text, kind) {
   for (const raw of text.match(/https:\/\/[^\s<>"']+/g) ?? []) {
@@ -50,7 +57,7 @@ function matchLink(text, kind) {
   return null;
 }
 async function requestEmail(kind, surface) {
-  const before = new Set((await list()).map(({ id }) => String(id)));
+  const before = new Set((await list()).map(({ ID }) => ID));
   const response = await api(kind === 'magic' ? '/api/auth/magic-link/request' : '/api/auth/password-reset/request', { data: { email, surface } });
   assert.equal(response.status, 202, 'Managed email request admission');
   const match = kind === 'magic' ? response.headers.getSetCookie().map((s) => s.split(';', 1)[0]).find((v) =>
@@ -58,16 +65,17 @@ async function requestEmail(kind, surface) {
   if (kind === 'magic' && !match) throw new Error('Managed sign-in did not issue the browser challenge.');
   const processed = new Set(before);
   for (let i = 0; i < 30; i++) {
-    for (const { id } of await list()) {
-      if (processed.has(String(id))) continue;
-      processed.add(String(id));
-      const text = await (await sandbox(`/messages/${id}/body.txt`)).text();
-      const link = matchLink(text, kind);
+    for (const { ID } of await list()) {
+      if (processed.has(ID)) continue;
+      processed.add(ID);
+      const message = await (await capture(`/api/v1/message/${ID}`)).json();
+      if (message.ID !== ID || !fromApprovedSender(message)) continue;
+      const link = matchLink(`${message.Text ?? ''}\n${message.HTML ?? ''}`, kind);
       if (link) return { link, challengeCookie: match };
     }
     await setTimeout(3000);
   }
-  throw new Error(`The expected ${kind} message did not arrive in the private sandbox.`);
+  throw new Error(`The expected ${kind} message did not arrive in the private capture.`);
 }
 async function openProviderLink(link, kind, surface, cookie) {
   const response = await fetch(link, { redirect: 'manual', signal: AbortSignal.timeout(10000) })
@@ -81,9 +89,13 @@ async function openProviderLink(link, kind, surface, cookie) {
 }
 const readCookie = (response, name) => response.headers.getSetCookie().map((s) => s.split(';', 1)[0]).find((s) => s.startsWith(`${name}=`));
 
+for (const path of ['/', search]) {
+  const response = await fetch(`${NEON_AUTH_CAPTURE_API_ORIGIN}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
+  if (response.status !== 401) throw new Error('The mail capture UI and API must reject anonymous access before testing.');
+}
 const enabled = await api('/api/auth/email-options');
 assert.equal(enabled.status, 200);
-assert.equal((await enabled.json()).enabled, true, 'Sandbox delivery flag');
+assert.equal((await enabled.json()).enabled, true, 'Capture delivery flag');
 const preResetSession = await demoLogin(API_URL, email, oldPassword);
 const magic = await requestEmail('magic', 'mobile');
 const callback = await openProviderLink(magic.link, 'magic', 'mobile', magic.challengeCookie);
@@ -123,4 +135,4 @@ assert.equal((await api('/api/users/me', { cookie: changedSession.cookie })).sta
 await reset(oldPassword);
 assert.equal((await api('/api/users/me', { cookie: changedSession.cookie })).status, 401);
 await demoLogin(API_URL, email, oldPassword);
-console.log('Managed magic link and password reset emails arrived in the private sandbox. Single use, HEALTH access, new password and revocation verified; seed password restored.');
+console.log('Managed magic link and password reset emails arrived in the private capture. Single use, HEALTH access, new password and revocation verified; seed password restored.');

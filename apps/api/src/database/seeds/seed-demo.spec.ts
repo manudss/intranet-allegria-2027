@@ -1,3 +1,4 @@
+import { demoEmail, demoEmailDomain } from './demo-email';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -44,17 +45,29 @@ describe('seed demo accounts', () => {
 
   it('lists usable demo accounts in the seed logs', () => {
     expect(seed).toContain('Comptes de demo utilisables');
-    expect(seed).toContain('animator.1@allegria.local');
+    expect(seed).toContain('animator.1@${demoEmailDomain()}');
   });
 
   it('seeds a delegation manager demo account scoped to one delegation', () => {
-    expect(seed).toContain("DELEGATION_MANAGER_EMAIL = 'responsable.delegation@allegria.local'");
+    expect(seed).toContain("DELEGATION_MANAGER_EMAIL = demoEmail('responsable.delegation')");
     expect(seed).toContain('scopeRows.push({ userId: delegationManagerUser.id');
   });
 
   it('seeds several more delegation managers, each scoped to their own delegation', () => {
     expect(seed).toContain('EXTRA_DELEGATION_MANAGERS');
-    expect(seed).toContain('responsable.delegation.annecy@allegria.local');
+    expect(seed).toContain("demoEmail('responsable.delegation.annecy')");
     expect(seed).toContain('scopeRows.push({ userId: extraManagerUsers[i].id');
+  });
+});
+
+
+describe('fictional account addresses by target', () => {
+  it('switches only a newly provisioned disposable HTTPS preview to the exact test subdomain', () => {
+    const env = { NEON_AUTH_SEED_TARGET: 'disposable-preview', NEON_AUTH_DEMO_EMAIL_DOMAIN: 'test.alegria2027.fr',
+      NEON_AUTH_APP_ORIGIN: 'https://al-pr93-api.onrender.com' };
+    expect(demoEmail('sante', env)).toBe('sante@test.alegria2027.fr');
+    expect(demoEmailDomain({ ...env, NEON_AUTH_APP_ORIGIN: 'https://alegria2027.fr' })).toBe('allegria.local');
+    expect(demoEmailDomain({ ...env, NEON_AUTH_SEED_TARGET: 'ci-fixture' })).toBe('allegria.local');
+    expect(demoEmailDomain({ ...env, NEON_AUTH_DEMO_EMAIL_DOMAIN: 'wrong.example.com' })).toBe('allegria.local');
   });
 });

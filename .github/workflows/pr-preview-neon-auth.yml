@@ -116,9 +116,10 @@ jobs:
           NEON_AUTH_APP_ORIGIN: ${{ steps.reserve.outputs.url }}
           NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
           NEON_AUTH_EMAIL_LINKS_MODE: ${{ vars.NEON_AUTH_PREVIEW_EMAIL_MODE }}
-          MAILTRAP_SANDBOX_REGION: ${{ vars.MAILTRAP_SANDBOX_REGION }}
-          MAILTRAP_SANDBOX_USERNAME: ${{ secrets.MAILTRAP_SANDBOX_USERNAME }}
-          MAILTRAP_SANDBOX_PASSWORD: ${{ secrets.MAILTRAP_SANDBOX_PASSWORD }}
+          NEON_AUTH_CAPTURE_SMTP_HOST: ${{ vars.NEON_AUTH_CAPTURE_SMTP_HOST }}
+          NEON_AUTH_CAPTURE_SMTP_PORT: ${{ vars.NEON_AUTH_CAPTURE_SMTP_PORT }}
+          NEON_AUTH_CAPTURE_SMTP_USERNAME: ${{ secrets.NEON_AUTH_CAPTURE_SMTP_USERNAME }}
+          NEON_AUTH_CAPTURE_SMTP_PASSWORD: ${{ secrets.NEON_AUTH_CAPTURE_SMTP_PASSWORD }}
         run: node scripts/provision-neon-auth-preview.mjs
 
       - name: Seed the fictional application data and Neon accounts
@@ -155,7 +156,7 @@ jobs:
             if curl -fsS -o "$RUNNER_TEMP/alegria-health.json" "$API_URL/health"; then break; fi
             sleep 10
           done
-          node --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/check-neon-auth-preview.mjs
+          node --env-file="$NEON_AUTH_PREVIEW_ENV_FILE" --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/check-neon-auth-preview.mjs
           printf 'Preview Neon Auth: %s/\nMobile: %s/m/\n' "$API_URL" "$API_URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the local runtime credential file

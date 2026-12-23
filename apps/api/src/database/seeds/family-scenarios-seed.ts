@@ -1,3 +1,4 @@
+import { demoEmail } from './demo-email';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_FAMILY_RULES, DIOCESES, EMPTY_CONTACT, newYouth } from '@mej-allegria/shared';
 import type { FamilySpace, YouthDossier } from '@mej-allegria/shared';
@@ -20,8 +21,8 @@ export interface ScenarioCase {
   assignee: string | null;
   audit: { action: string; actor: string; from?: string; to?: string; detail?: string }[];
 }
-const ADMIN = 'admin@allegria.local';
-const COORD = 'coordination@allegria.local';
+const ADMIN = demoEmail('admin');
+const COORD = demoEmail('coordination');
 const lyon = DIOCESES.find((d) => d.name === 'Lyon')?.id || DIOCESES[0].id;
 const FIRST = ['Éloïse', 'Maël', 'Inès', 'Théo', 'Anaïs', 'Lucas', 'Manon', 'Hugo', 'Zoé', 'Léo', 'Clémence', 'Nathan', 'Lina', 'Jules', 'Rose', 'Tom', 'Alice', 'Paul', 'Sarah', 'Marius'];
 const CITIES = ['Lyon', 'Villeurbanne', 'Grenoble', 'Annecy', 'Saint-Étienne', 'Valence'];
@@ -139,7 +140,7 @@ export async function seedFamilyScenarios(db: { query: (sql: string, params?: un
       const { mime, bytes } = content[p.kind];
       await db.query('INSERT INTO registration_documents(id,family_id,"youthId",name,mime,content,digest,status,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [randomUUID(), c.familyId, c.youthId, p.name, mime, bytes, digest(bytes), p.status, p.reason ?? '']);
     }
-    if (c.assignee) await db.query('INSERT INTO registration_assignments(family_id,"youthId",assignee,"assignedBy") VALUES($1,$2,$3,$4)', [c.familyId, c.youthId, c.assignee, 'admin@allegria.local']);
+    if (c.assignee) await db.query('INSERT INTO registration_assignments(family_id,"youthId",assignee,"assignedBy") VALUES($1,$2,$3,$4)', [c.familyId, c.youthId, c.assignee, demoEmail('admin')]);
     for (const e of c.audit) await db.query('INSERT INTO registration_audit(family_id,"youthId",action,actor,"fromState","toState",detail) VALUES($1,$2,$3,$4,$5,$6,$7)', [c.familyId, c.youthId, e.action, e.actor, e.from ?? null, e.to ?? null, e.detail ?? '']);
   }
   return { families: families.length, dossiers: cases.length };

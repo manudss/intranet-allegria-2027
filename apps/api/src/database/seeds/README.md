@@ -20,6 +20,8 @@ Tous les comptes crees par le seed partagent le meme mot de passe de
 demonstration : `demo-only-not-a-secret` (donnees 100 % fictives,
 environnements de demo/preview uniquement).
 
+Les nouvelles previews HTTPS utilisent `@test.alegria2027.fr` avec les mêmes alias (par exemple `admin@test.alegria2027.fr` et `sante@test.alegria2027.fr`). Les noms en `@allegria.local` ci-dessous correspondent aux fixtures locales et aux previews historiques. Le mode mail de preview ne remet aucun message vers une vraie boîte.
+
 - `admin@allegria.local` (ADMIN)
 - `sante@allegria.local` (sante)
 - `coordination@allegria.local` (coordination)

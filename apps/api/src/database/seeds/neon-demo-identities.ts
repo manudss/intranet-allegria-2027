@@ -1,3 +1,4 @@
+import { demoEmailDomain } from './demo-email';
 import type { DataSource } from 'typeorm';
 import { NeonAuth, neonConfig } from '../../app/core/auth/neon-auth';
 
@@ -44,8 +45,12 @@ export async function linkDemoIdentities(ds: DataSource, password: string) {
   const rows: { id: number; email: string; neon_auth_id: string | null }[] = await ds.query(`
     SELECT u.id, u.email, i.neon_auth_id FROM users u
     LEFT JOIN preview_neon_seed_identities i ON i.email = u.email ORDER BY u.id`);
-  if (rows.some(({ email }) => !/^[a-z0-9.-]+@allegria\.local$/.test(email))) {
-    throw new Error('Seed refused: accounts must all be fictional allegria.local addresses.');
+  const domain = demoEmailDomain();
+  if (rows.some(({ email }) => {
+    const [handle, actualDomain, extra] = email.split('@');
+    return !/^[a-z0-9.-]{1,64}$/.test(handle) || actualDomain !== domain || extra !== undefined;
+  })) {
+    throw new Error('Seed refused: every account must use the exact fictional domain for this target.');
   }
   const admin = await new NeonAuth().administrator();
   try {

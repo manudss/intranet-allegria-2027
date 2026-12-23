@@ -10,7 +10,7 @@ import { NeonAuth } from './neon-auth';
 
 const origin = 'https://al-pr93-api.onrender.com';
 const upstream = 'https://ep-test.neonauth.eu-west-1.aws.neon.tech/allegria_auth_preview/auth';
-const email = 'admin@allegria.local';
+const email = 'admin@test.alegria2027.fr';
 const sessionCookie = '__Secure-neon-auth.session_token=manager-session';
 const challenge = '__Secure-neon-auth.session_challenge=manager-challenge';
 const identity = { id: 'managed-user', email };
@@ -27,7 +27,7 @@ describe('preview auth emails, HTTP against a fictitious manager', () => {
     vi.stubEnv('NEON_AUTH_BASE_URL', upstream);
     vi.stubEnv('NEON_AUTH_APP_ORIGIN', origin);
     vi.stubEnv('PREVIEW_DEPLOYMENT', 'true');
-    vi.stubEnv('NEON_AUTH_EMAIL_LINKS_MODE', 'sandbox');
+    vi.stubEnv('NEON_AUTH_EMAIL_LINKS_MODE', 'capture');
     provider.mockReset();
     vi.stubGlobal('fetch', provider);
     const mod = await Test.createTestingModule({
@@ -68,7 +68,7 @@ describe('preview auth emails, HTTP against a fictitious manager', () => {
   });
 
   it('does not contact real inboxes or a non-application identity; throttles repeated requests', async () => {
-    for (const address of ['person@example.com', 'provision-service@allegria.local', 'unlisted@allegria.local', 'x@allegria.local', 'y@allegria.local']) {
+    for (const address of ['person@example.com', 'provision-service@allegria.local', 'unlisted@test.alegria2027.fr', 'x@test.alegria2027.fr', 'y@test.alegria2027.fr']) {
       const response = await call('/api/auth/password-reset/request', { data: { ...mail, email: address } });
       expect(response.status).toBe(202);
       expect(await response.text()).toBe('');

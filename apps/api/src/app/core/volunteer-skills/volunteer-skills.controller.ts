@@ -10,7 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
 import { AccessModule, AccessLevelRequired } from '../auth/access-module.decorator';
@@ -21,7 +21,7 @@ const READ_ROLES = ['ADMIN', 'COORDINATOR', 'HEALTH', 'VOLUNTEERS', 'LOGISTICS',
 const WRITE_ROLES = ['ADMIN', 'COORDINATOR', 'HEALTH', 'VOLUNTEERS', 'LOGISTICS'];
 
 @ApiTags('VolunteerSkills')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @Controller()
 export class VolunteerSkillsController {

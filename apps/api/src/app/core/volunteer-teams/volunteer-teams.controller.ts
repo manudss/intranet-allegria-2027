@@ -9,7 +9,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
 import {
@@ -33,7 +33,7 @@ const READ_ROLES = ['ADMIN', 'COORDINATOR', 'HEALTH', 'VOLUNTEERS', 'LOGISTICS',
 const WRITE_ROLES = ['ADMIN', 'COORDINATOR'];
 
 @ApiTags('VolunteerTeams')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @Controller()
 export class VolunteerTeamsController {

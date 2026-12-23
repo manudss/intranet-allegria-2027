@@ -34,7 +34,7 @@ export function neonConfig(env: NodeJS.ProcessEnv = process.env) {
   const app = new URL(origin);
   const mock = env.NODE_ENV === 'test' && url.origin === 'http://127.0.0.1:18729';
   if ((!mock && (url.protocol !== 'https:' || !/^ep-[a-z0-9-]+\.neonauth(?:\.c-[0-9]+)?\.[a-z0-9-]+\.[a-z0-9-]+\.neon\.tech$/.test(url.hostname) || !!url.port)) ||
-    !/^[\/][A-Za-z0-9_-]+\/auth\/?$/.test(url.pathname) || url.username || url.password || url.search || url.hash ||
+    !/^\/[A-Za-z0-9_-]+\/auth\/?$/.test(url.pathname) || url.username || url.password || url.search || url.hash ||
     origin !== app.origin || (app.protocol !== 'https:' && (app.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(app.hostname)))) {
     throw new ServiceUnavailableException('Configuration de connexion Neon invalide.');
   }

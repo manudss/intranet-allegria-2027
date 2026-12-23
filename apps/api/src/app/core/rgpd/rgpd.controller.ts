@@ -12,7 +12,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AccessModule } from '../auth/access-module.decorator';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
@@ -30,7 +30,7 @@ import {
 type AuthenticatedRequest = { user?: { id: number } };
 
 @ApiTags('RGPD')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @Controller('rgpd')
 export class RgpdController {

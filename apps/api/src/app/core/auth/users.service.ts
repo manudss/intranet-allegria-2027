@@ -382,7 +382,7 @@ export class UsersService {
   async update(id: number, dto: UpdateUserDto): Promise<User> {
     const user = await this.findOne(id);
 
-    const changeActive = typeof dto.isActive === 'boolean' && dto.isActive !== user.isActive;
+    const changeActive = typeof dto.isActive === 'boolean';
     if (dto.password || changeActive) {
       const id = user.neonAuthId;
       if (!id) throw new ConflictException('Ce compte Alegria doit être rattaché à Better Auth.');

@@ -12,7 +12,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
 import { AccessLevelRequired, AccessModule } from '../auth/access-module.decorator';
@@ -44,7 +44,7 @@ import { AccessAuditAction } from '../entities';
 type UserRequest = { user: { id: number; email: string; roles: string[] } };
 
 @ApiTags('Access Control - Badges')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 @Controller('access-control/badges')
@@ -115,7 +115,7 @@ export class AccessBadgesController {
 }
 
 @ApiTags('Access Control - Configuration')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 @Controller('access-control/config')
@@ -195,7 +195,7 @@ export class AccessConfigController {
 }
 
 @ApiTags('Access Control - Scanner grants')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 @Controller('access-control')
@@ -247,7 +247,7 @@ export class AccessGrantsController {
 }
 
 @ApiTags('Access Control - Scan')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 @Controller('access-control/scan')

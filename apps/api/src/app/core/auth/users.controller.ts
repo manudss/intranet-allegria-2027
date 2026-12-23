@@ -16,7 +16,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CreateUserDto, UpdateUserDto } from './auth.types';
 import { UsersService } from './users.service';
 import { LEVEL_RANK } from '../access-rights/access-modules';
@@ -80,7 +80,7 @@ export class UsersController {
   @ApiOperation({
     summary: 'Rechercher des utilisateurs (selecteur de personne, resultats limites)',
   })
-  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('cookie')
   @Get('search')
   async search(
     @Req() request: { user?: { id: number; roles: string[] } },
@@ -108,7 +108,7 @@ export class UsersController {
   @ApiOperation({
     summary: 'Listes de filtres du selecteur de personne (meme autorite que la recherche)',
   })
-  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('cookie')
   @Get('search/filters')
   async searchFilters(@Req() request: { user?: { id: number; roles: string[] } }) {
     await this.assertSearchAuthority(request.user);

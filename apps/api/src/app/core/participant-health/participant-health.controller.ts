@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
 import {
@@ -22,7 +22,7 @@ export class ParticipantHealthController {
     private readonly accessRights: AccessRightsService,
   ) {}
 
-  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('cookie')
   @ApiOperation({
     summary: 'Lire les donnees de sante d un participant (module Santé de la matrice de droits)',
   })
@@ -33,7 +33,7 @@ export class ParticipantHealthController {
     return this.participantHealthService.getByParticipantId(id);
   }
 
-  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('cookie')
   @ApiOperation({
     summary: 'Mettre a jour les donnees de sante (module Santé de la matrice de droits)',
   })

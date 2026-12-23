@@ -11,7 +11,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
 import { AccessModule, AccessLevelRequired } from '../auth/access-module.decorator';
@@ -42,7 +42,7 @@ type UserRequest = { user: { id: number; email: string; roles: string[] } };
  * indépendamment des droits Allegria.
  */
 @ApiTags('DocumentLibrary')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @Controller()
 export class DocumentLibraryController {

@@ -10,7 +10,7 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UseGuards } from '@nestjs/common';
 import { RoleGuard } from '../auth/role.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -26,7 +26,7 @@ import { AccessRightsService, RuleInput } from './access-rights.service';
 type Req_ = { user: { id: number; email: string; roles: string[] } };
 
 @ApiTags('AccessRights')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(RoleGuard)
 @Controller('access')
 export class AccessRightsController {

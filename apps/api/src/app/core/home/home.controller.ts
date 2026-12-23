@@ -1,10 +1,10 @@
 import { Controller, Get, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RoleGuard } from '../auth/role.guard';
 import { HomeService } from './home.service';
 
 @ApiTags('Home')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(RoleGuard)
 @Controller('home')
 export class HomeController {

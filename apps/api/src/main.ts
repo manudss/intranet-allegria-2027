@@ -36,7 +36,7 @@ async function bootstrap() {
         'API REST Intranet Alegria 2027 - participants, equipes, hebergement, sante et RBAC',
       )
       .setVersion('1.0.0')
-      .addCookieAuth('__Secure-neon-auth.session_token')
+      .addCookieAuth('__Secure-neon-auth.session_token', { type: 'apiKey', in: 'cookie' }, 'cookie')
       .build();
     const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
     SwaggerModule.setup(`${globalPrefix}/docs`, app, swaggerDocument, {

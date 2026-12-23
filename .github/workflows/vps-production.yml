@@ -134,7 +134,9 @@ jobs:
           umask 077
           ssh_dir=$(mktemp -d)
           trap 'rm -rf -- "$ssh_dir"' EXIT
-          printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+          # The environment secret is a one-line base64 encoding of this one SSH key.
+          printf '%s' "$SSH_KEY" | base64 --decode > "$ssh_dir/key"
+          ssh-keygen -y -P '' -f "$ssh_dir/key" > "$ssh_dir/key.pub"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
           printf '%s\n' "$GITHUB_SHA" "$RUNTIME_DIGEST" "$MIGRATION_DIGEST" "$GITHUB_ACTOR" "$GH_TOKEN" |
             ssh -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \

@@ -43,3 +43,22 @@ test('requires distinct pinned application and migration roles', () => {
   assert.throws(() => guard.expectedRole('migration', { ...roles, PREPROD_MIGRATION_ROLE: undefined }));
   assert.throws(() => guard.expectedRole('other', roles));
 });
+
+
+test('checks certificate-verified client TLS and both Neon IDs, not proxy backend TLS', () => {
+  const config = {
+    actual: { db: 'neondb', role: 'alegria_app', endpoint_id: 'ep-test', branch_id: 'br-expected', backend_tls: false },
+    stream: { encrypted: true, authorized: true }, host: 'ep-test.c-6.eu-central-1.aws.neon.tech',
+    branch: 'br-expected', db: 'neondb', role: 'alegria_app',
+  };
+  assert.doesNotThrow(() => guard.verifySession(config));
+  for (const difference of [
+    { actual: { ...config.actual, endpoint_id: 'ep-production' } },
+    { actual: { ...config.actual, branch_id: 'br-production' } },
+    { actual: { ...config.actual, db: 'otherdb' } },
+    { actual: { ...config.actual, role: 'other_role' } },
+    { branch: undefined }, { stream: undefined },
+    { stream: { encrypted: true, authorized: false } },
+    { stream: { encrypted: false, authorized: true } },
+  ]) assert.throws(() => guard.verifySession({ ...config, ...difference }));
+});

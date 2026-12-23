@@ -7,6 +7,7 @@ unset COMPOSE_FILE COMPOSE_PROJECT_NAME DOCKER_HOST DOCKER_CONTEXT
 cd /opt/alegria-production
 exec 9>.deploy.lock
 flock -n 9 || { echo 'Another production deployment is running.' >&2; exit 1; }
+[[ -f .cutover-approved && ! -L .cutover-approved ]] || { echo 'Production deployment is not armed.' >&2; exit 1; }
 for file in .cutover-approved identity.env runtime.env migration.env check-database.cjs compose.yml smoke.sh; do
   [[ -f "$file" && ! -L "$file" && $(stat -c '%u' "$file") == 0 ]]
   [[ ! -w "$file" || $(id -u) == 0 ]]

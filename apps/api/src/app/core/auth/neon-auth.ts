@@ -32,16 +32,18 @@ function challengeCookie(header: string | undefined) {
   return cookies.length === 1 ? cookies[0] : '';
 }
 
-function challengeCookies(headers: Headers) {
+function challengeCookies(headers: Headers, path: string) {
   const candidates = headers.getSetCookie().map((raw) => raw.split(';', 1)[0].trim())
     .filter((cookie) => [CHALLENGE, LEGACY_CHALLENGE].some((name) => namedCookie(cookie, name) === cookie));
   // Cross-site top-level navigation from the email must carry the transient challenge,
   // not the normal session. The manager owns the challenge value.
-  return candidates.length === 1 ? [`${candidates[0]}; Path=/api/auth/magic-link/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=300`] : [];
+  return candidates.length === 1 ? [`${candidates[0]}; Path=${path}; HttpOnly; Secure; SameSite=Lax; Max-Age=300`] : [];
 }
 
-export const clearMagicChallenges = [CHALLENGE, LEGACY_CHALLENGE]
-  .map((name) => `${name}=; Path=/api/auth/magic-link/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+export const magicChallengePath = '/api/auth/magic-link/callback';
+export const clearMagicChallengesAt = (path: string) => [CHALLENGE, LEGACY_CHALLENGE]
+  .map((name) => `${name}=; Path=${path}; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+export const clearMagicChallenges = clearMagicChallengesAt(magicChallengePath);
 
 export function neonCookie(header: string | undefined): string {
   // Neither application cookies nor the provider's cached session_data are sent upstream.
@@ -76,7 +78,7 @@ export function neonConfig(env: NodeJS.ProcessEnv = process.env) {
   return { base: url.href.replace(/\/$/, ''), origin };
 }
 
-export type NeonIdentity = { id: string; email: string };
+export type NeonIdentity = { id: string; email: string; emailVerified?: boolean };
 interface SessionResponse { user?: NeonIdentity; session?: { userId?: string } }
 
 function identity(data: { user?: NeonIdentity } | null): NeonIdentity | null {
@@ -87,8 +89,11 @@ function identity(data: { user?: NeonIdentity } | null): NeonIdentity | null {
 
 @Injectable()
 export class NeonAuth {
+  protected configuration() { return neonConfig(); }
+  protected get challengePath() { return magicChallengePath; }
+
   private async request(path: string, options: { body?: Record<string, unknown>; cookie?: string; proxy?: boolean } = {}) {
-    const { base, origin } = neonConfig();
+    const { base, origin } = this.configuration();
     try {
       return await fetch(`${base}/${path}`, {
         method: options.body ? 'POST' : 'GET',
@@ -135,7 +140,7 @@ export class NeonAuth {
   async requestMagicLink(email: string, callbackURL: string, errorCallbackURL: string) {
     const response = await this.request('sign-in/magic-link', { body: { email, callbackURL, errorCallbackURL }, proxy: true });
     if (!response.ok) throw new ServiceUnavailableException('Envoi du lien indisponible.');
-    return challengeCookies(response.headers);
+    return challengeCookies(response.headers, this.challengePath);
   }
 
   async finishMagicLink(verifier: string, header: string | undefined) {

@@ -7,7 +7,7 @@
       sont enregistrés dans la base isolée de cette preview.
       @if(rules().healthMode==='DIGITAL_DEMO'){Les fiches santé sont modifiables pour les tests
       fictifs uniquement.}@else{Les exemples santé sont uniquement consultables, sans collecte.}
-      Aucun paiement réel. @if(rules().previewMailEnabled){Les codes de connexion sont envoyés
+      Aucun paiement réel. @if(rules().familyMagicEnabled){Les liens de connexion utilisent seulement des adresses fictives.} @else if(rules().previewMailEnabled){Les codes de connexion sont envoyés
       uniquement à l’adresse de test autorisée.} @else{Aucun e-mail réel.}
     </p>
   </aside>
@@ -42,7 +42,7 @@
   </div>
   } @else if(!space()){
   <article class="access card">
-    @if(rules().previewDemo){
+    @if(rules().previewDemo && !rules().familyMagicEnabled){
     <h2>Essayer les dossiers fictifs existants</h2>
     <button type="button" (click)="previewDemo()" [disabled]="busy()">
       Ouvrir la famille de démonstration
@@ -77,7 +77,10 @@
         Une adresse suffit pour tous les jeunes dont vous êtes responsable. Un contact d'urgence
         n'est pas automatiquement un représentant légal.
       </p>
-      @if(!challengeId()){<button type="submit" [disabled]="busy()">
+      @if(rules().familyMagicEnabled){
+      <p class="help">En preview, utilisez une adresse fictive en @test.alegria2027.fr et ouvrez le lien dans ce navigateur.</p>
+      <button type="submit" [disabled]="busy()">Recevoir mon lien de connexion</button>
+      } @else if(!challengeId()){<button type="submit" [disabled]="busy()">
         Recevoir mon code de vérification</button
       >}@else{ <label for="family-code">Code reçu par e-mail</label
       ><input

@@ -16,6 +16,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import type { INestApplication } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
 import { FamilyRegistration1790600000000 } from '../../../database/migrations/1790600000000-FamilyRegistration';
 import { RegistrationStaffWorkflow1791600000000 } from '../../../database/migrations/1791600000000-RegistrationStaffWorkflow';
 import {
@@ -24,6 +25,7 @@ import {
   FamilyHealthStaffController,
   CateringNeedsController,
 } from './family-registration.controller';
+import { FamilyNeonAccess, familyBrowserCookie } from './family-neon-auth';
 import { FamilyRegistrationService, digest } from './family-registration.service';
 import { HealthReviewService } from './health-review.service';
 import { RegistrationHealthService, seal } from './registration-health.service';
@@ -39,8 +41,14 @@ afterEach(() => { vi.unstubAllEnvs(); });
 describe('Family HTTP contract with disposable real SQL storage, no mail sent', () => {
   let app: INestApplication, pg: PGlite, url: string, service: FamilyRegistrationService;
   let configValues: Record<string, string>;
+  const managed = {
+    send: vi.fn(async (_email: string) => ['__Secure-neon-auth.session_challenge=fixture; Path=/api/public/family-space/magic/callback; HttpOnly; Secure; SameSite=Lax']),
+    complete: vi.fn(async (verifier: string, _cookie?: string) => verifier === 'fixture-verifier'
+      ? familyBrowserCookie('__Secure-neon-auth.session_token=family-only') : Promise.reject(new Error('fixture rejection'))),
+  };
   beforeEach(async () => {
     configValues = {};
+    vi.clearAllMocks();
     pg = new PGlite();
     await new FamilyRegistration1790600000000().up({
       query: (sql: string) => pg.exec(sql),
@@ -81,6 +89,7 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
         CateringNeedsController,
       ],
       providers: [
+        { provide: FamilyNeonAccess, useValue: managed },
         {
           provide: RolesService,
           useValue: {
@@ -154,6 +163,48 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
       expect(r.headers.get('x-ratelimit-limit')).toBe('120');
       expect(Number(r.headers.get('x-ratelimit-reset'))).toBeLessThanOrEqual(60);
     }
+  });
+  it('exposes only managed family login when configured, preserves generic responses and clears the verifier from the URL', async () => {
+    const host = 'al-na-12300001-api.onrender.com';
+    const origin = `https://${host}`;
+    vi.stubEnv('NEON_AUTH_APP_ORIGIN', origin);
+    vi.stubEnv('NEON_AUTH_FAMILY_BASE_URL', 'https://ep-family.neonauth.eu-central-1.aws.neon.tech/allegria_family_auth_preview/auth');
+    vi.stubEnv('NEON_AUTH_EMAIL_LINKS_MODE', 'capture');
+    vi.stubEnv('FAMILY_AUTH_MODE', 'neon-preview');
+    vi.stubEnv('PREVIEW_DEPLOYMENT', 'true');
+    const p = url + '/api/public/family-space';
+    const headers = { Host: host, Origin: origin, 'Content-Type': 'application/json' };
+    // Native fetch strips a custom Host. The local HTTP integration fixture must exercise the actual hosted Host check.
+    const call = (path: string, method: 'GET' | 'POST', h = headers) => new Promise<{status: number; text: string; headers: Record<string, string | string[] | undefined>}>((resolve, reject) => {
+      const body = method === 'POST' ? JSON.stringify({email:'family@test.alegria2027.fr'}) : '';
+      const req = httpRequest(p + path, {method, headers:{...h,...(body ? {'Content-Length':Buffer.byteLength(body)} : {})}}, (response) => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => { text += chunk; });
+        response.on('end', () => resolve({status:response.statusCode ?? 0, text, headers:response.headers}));
+      });
+      req.on('error', reject);
+      req.end(body);
+    });
+    const post = (path: string, h = headers) => call(path, 'POST', h);
+    expect((await fetch(p + '/rules').then(r => r.json())).familyMagicEnabled).toBe(true);
+    expect((await post('/access')).status).toBe(404);
+    expect((await post('/verify')).status).toBe(404);
+    expect((await post('/preview-demo')).status).toBe(404);
+    expect((await post('/magic/request', {...headers, Origin:'https://other.example.test'})).status).toBe(403);
+    const request = await post('/magic/request');
+    expect(request.status).toBe(202);
+    expect(request.text).toBe('');
+    expect(managed.send).toHaveBeenCalledWith('family@test.alegria2027.fr');
+    expect(String(request.headers['set-cookie'])).toContain('SameSite=Lax');
+    const response = await call('/magic/callback?neon_auth_session_verifier=fixture-verifier', 'GET');
+    expect(response.status).toBe(303);
+    expect(response.headers['location']).toBe('/familles/espace-famille');
+    expect(response.headers['referrer-policy']).toBe('no-referrer');
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(String(response.headers['set-cookie'])).toContain('__Secure-alegria.family_session=family-only');
+    const onlyFamily = await fetch(url + '/api/users/me', { headers:{Cookie:'__Secure-alegria.family_session=family-only'} });
+    expect(onlyFamily.status).toBe(401);
   });
   it('retains strict per-route access-code abuse protection', async () => {
     for (let i = 0; i < 6; i++) {

@@ -8,6 +8,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { RegistrationFamily } from '../entities/registration-family.entity';
 import { Participant } from '../entities';
 import { AuthModule } from '../auth/auth.module';
+import { FamilyNeon, FamilyNeonAccess } from './family-neon-auth';
 import { FamilyRegistrationService } from './family-registration.service';
 import {
   FamilyRegistrationController,
@@ -29,6 +30,8 @@ import {
   ],
   providers: [
     FamilyRegistrationService,
+    FamilyNeon,
+    FamilyNeonAccess,
     RegistrationHealthService,
     HealthReviewService,
     RegistrationDocumentsService,

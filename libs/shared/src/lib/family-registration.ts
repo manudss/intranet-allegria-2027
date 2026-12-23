@@ -104,6 +104,7 @@ export interface FamilyRules {
   delegations?: FamilyDelegationOption[];
   previewDemo?: boolean;
   previewMailEnabled?: boolean;
+  familyMagicEnabled?: boolean;
   previewHealthSamples?: Record<string, StructuredHealth>;
   ageReferenceDate: string;
   minAge: number | null;

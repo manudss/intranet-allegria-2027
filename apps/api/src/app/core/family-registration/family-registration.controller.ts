@@ -14,6 +14,8 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -24,6 +26,8 @@ import {
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Public } from '../auth/public.decorator';
+import { clearMagicChallengesAt, validMailValue } from '../auth/neon-auth';
+import { FamilyNeonAccess, clearFamilySession, familyMagicCallback, familyMagicConfigured, familyNeonConfig, familyPage } from './family-neon-auth';
 import {
   AccessLevelRequired,
   AccessModule,
@@ -33,7 +37,7 @@ import {
 } from '../auth/access-module.decorator';
 import { AccessRightsService } from '../access-rights/access-rights.service';
 import { RoleGuard } from '../auth/role.guard';
-import { FamilyRegistrationService, plainObject } from './family-registration.service';
+import { FamilyRegistrationService, emailValue, plainObject } from './family-registration.service';
 import { RegistrationStaffService, cleanItems } from './registration-staff.service';
 import type { Request, Response } from 'express';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -60,6 +64,7 @@ export class FamilyRegistrationController {
     private readonly service: FamilyRegistrationService,
     private readonly health: RegistrationHealthService,
     private readonly documents: RegistrationDocumentsService,
+    private readonly familyNeon: FamilyNeonAccess,
   ) {}
   private checkOrigin(r: Request) {
     const origin = r.headers.origin;
@@ -79,20 +84,45 @@ export class FamilyRegistrationController {
   }
   private async owner(r: Request, write = false) {
     if (write) this.checkOrigin(r);
-    return this.service.session(token(r));
+    return familyMagicConfigured() ? this.familyNeon.owner(r.headers.cookie) : this.service.session(token(r));
   }
   @Get('rules') rules() {
-    return this.service.rules();
+    return this.service.rules().then((rules) => ({ ...rules, familyMagicEnabled: familyMagicConfigured() }));
+  }
+  @Post('magic/request')
+  @HttpCode(202)
+  @Header('Cache-Control', 'private, no-store')
+  @Throttle({ default: { limit: 5, ttl: 600000 } })
+  async requestMagic(@Req() r: Request, @Body() raw: unknown, @Res({ passthrough: true }) res: Response) {
+    if (!familyMagicConfigured()) throw new NotFoundException();
+    const { origin } = familyNeonConfig();
+    if (r.headers.origin !== origin || r.get('host') !== new URL(origin).host) throw new ForbiddenException('Origine refusée');
+    const cookies = await this.familyNeon.send(emailValue(plainObject(raw).email)).catch(() => []);
+    if (cookies.length) res.setHeader('Set-Cookie', cookies);
+  }
+  @Get('magic/callback')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  async magicCallback(@Req() r: Request, @Res() res: Response) {
+    if (!familyMagicConfigured()) throw new NotFoundException();
+    if (r.get('host') !== new URL(familyNeonConfig().origin).host) throw new ForbiddenException('Origine refusée');
+    const verifier = r.query['neon_auth_session_verifier'];
+    const cookie = !r.query['error'] && validMailValue(verifier)
+      ? await this.familyNeon.complete(verifier, r.headers.cookie).catch(() => null) : null;
+    res.setHeader('Set-Cookie', [...clearMagicChallengesAt(familyMagicCallback), ...(cookie ? [cookie] : [])]);
+    res.redirect(303, cookie ? familyPage : `${familyPage}?connexion=lien-invalide`);
   }
   @Throttle({ default: { limit: 5, ttl: 600000 } })
   @Post('access')
   access(@Req() r: Request, @Body() raw: unknown) {
+    if (familyMagicConfigured()) throw new NotFoundException();
     this.checkOrigin(r);
     return this.service.challenge(plainObject(raw).email);
   }
   @Throttle({ default: { limit: 20, ttl: 600000 } })
   @Post('verify')
   async verify(@Req() r: Request, @Body() raw: unknown, @Res({ passthrough: true }) res: Response) {
+    if (familyMagicConfigured()) throw new NotFoundException();
     this.checkOrigin(r);
     const p = plainObject(raw),
       result = await this.service.verify(String(p.challengeId || ''), String(p.code || ''));
@@ -113,6 +143,7 @@ export class FamilyRegistrationController {
     @Body() raw: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
+    if (familyMagicConfigured()) throw new NotFoundException();
     this.checkOrigin(r);
     if (Object.keys(plainObject(raw)).length)
       throw new BadRequestException('La famille fictive ne peut pas être changée');
@@ -133,8 +164,14 @@ export class FamilyRegistrationController {
   }
   @Delete('session') async logout(@Req() r: Request, @Res({ passthrough: true }) res: Response) {
     this.checkOrigin(r);
-    await this.service.logout(token(r));
-    res.clearCookie('alegria_family', { path: '/api/public/family-space' });
+    if (familyMagicConfigured()) {
+      if (r.headers.origin !== familyNeonConfig().origin) throw new ForbiddenException('Origine refusée');
+      await this.familyNeon.logout(r.headers.cookie);
+      res.setHeader('Set-Cookie', clearFamilySession);
+    } else {
+      await this.service.logout(token(r));
+      res.clearCookie('alegria_family', { path: '/api/public/family-space' });
+    }
     return { ok: true };
   }
   @Post('youths') async add(@Req() r: Request, @Body() raw: unknown) {

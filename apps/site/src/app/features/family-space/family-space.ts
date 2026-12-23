@@ -230,6 +230,10 @@ export class FamilySpacePage implements OnInit, OnDestroy {
         /* Local same-origin builds need no external configuration. */
       }
     }
+    if (new URL(window.location.href).searchParams.get('connexion') === 'lien-invalide') {
+      this.error.set('Lien invalide ou expiré. Demandez un nouveau lien dans ce navigateur.');
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    }
     window.addEventListener('beforeunload', this.beforeUnload);
     try {
       this.rules.set(
@@ -298,6 +302,11 @@ export class FamilySpacePage implements OnInit, OnDestroy {
       return;
     }
     await this.run(async () => {
+      if (this.rules().familyMagicEnabled) {
+        await firstValueFrom(this.http.post('/api/public/family-space/magic/request', { email: this.accessModel().email }));
+        this.status.set('Si le lien a pu être envoyé, ouvrez-le depuis vos mails dans ce navigateur. Pensez aux courriers indésirables.');
+        return;
+      }
       const r = await firstValueFrom(
         this.http.post<{ challengeId: string }>('/api/public/family-space/access', {
           email: this.accessModel().email,

@@ -1,0 +1,31 @@
+name: alegria-production
+services:
+  api:
+    image: ${PROD_RUNTIME_IMAGE:?digest required}
+    restart: unless-stopped
+    env_file:
+      - path: runtime.env
+        format: raw
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      ALEGRIA_PRODUCTION_STRICT_DB: 'true'
+      PREVIEW_DEPLOYMENT: 'false'
+      FAMILY_HEALTH_DEMO_OPEN: ''
+      FAMILY_PREVIEW_DEMO_ENABLED: ''
+      FAMILY_PREVIEW_MAIL_ENABLED: ''
+    ports:
+      - '127.0.0.1:18086:3000'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    user: node
+    mem_limit: 1g
+    healthcheck:
+      # Liveness must not wake the Neon compute during periods with no traffic.
+      # The one-shot smoke checks database connectivity after each release.
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api').then(r=>r.json()).then(body=>process.exit(body.message==='Hello API'?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+      start_period: 15s

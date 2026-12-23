@@ -7,12 +7,16 @@ import { DataSource, DataSourceOptions } from 'typeorm';
 const numberFromEnvironment = (value: string | undefined, fallback: number): number =>
   value ? Number(value) : fallback;
 
+const strictDatabaseTls = (): boolean =>
+  process.env.ALEGRIA_PREPROD_STRICT_DB === 'true' ||
+  process.env.ALEGRIA_PRODUCTION_STRICT_DB === 'true';
+
 const sslFromEnvironment = (
   databaseUrl: string | undefined,
 ): PostgresConnectionCredentialsOptions['ssl'] =>
   // DB_SSL=false force la connexion sans TLS (PostgreSQL local du serveur de demo Oracle,
   // joint par son URL sur le reseau Docker). Sans cette valeur le comportement est inchange.
-  process.env.ALEGRIA_PREPROD_STRICT_DB === 'true'
+  strictDatabaseTls()
     ? { rejectUnauthorized: true }
     : process.env.DB_SSL === 'false'
       ? undefined
@@ -45,7 +49,7 @@ export const createTypeOrmOptions = (configService: ConfigService): TypeOrmModul
     password: configService.get<string>('DB_PASSWORD', 'mej_password'),
     autoLoadEntities: true,
     synchronize: false,
-    ...(process.env.ALEGRIA_PREPROD_STRICT_DB === 'true' ? { installExtensions: false } : {}),
+    ...(strictDatabaseTls() ? { installExtensions: false } : {}),
     ...createConnectionOptions(databaseUrl),
   };
 };
@@ -58,6 +62,7 @@ const migrationOptions: DataSourceOptions = {
   password: process.env.DB_PASSWORD ?? 'mej_password',
   entities: ['apps/api/src/**/*.entity.ts'],
   migrations: ['apps/api/src/database/migrations/*.ts'],
+  ...(process.env.ALEGRIA_PRODUCTION_STRICT_DB === 'true' ? { installExtensions: false } : {}),
   synchronize: false,
   ...createConnectionOptions(
     process.env.DATABASE_URL_DIRECT ?? process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL,

@@ -35,6 +35,18 @@ function make(fetchImpl: RoutingService['fetchImpl']) {
 }
 
 describe('RoutingService', () => {
+  it('ne contacte pas le fournisseur externe en préproduction', async () => {
+    const fetcher = vi.fn();
+    const svc = make(fetcher as never);
+    vi.stubEnv('PREPROD_DISABLE_EXTERNAL_MAP_SERVICES', 'true');
+    try {
+      await expect(svc.snap([[4, 45], [4.01, 45]])).rejects.toThrow(/désactivé/);
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('renvoie le tracé calé et met en cache', async () => {
     const f = vi.fn(async () => ok([[4.38, 45.43], [4.39, 45.44]]));
     const s = make(f as never);

@@ -64,7 +64,7 @@ jobs:
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           api_key: ${{ secrets.NEON_API_KEY }}
-          parent_branch: preview/main
+          parent_branch: preview/template
           branch_name: preview/pr-${{ github.event.pull_request.number }}
 
       - name: Fresh DB credentials for the PR Neon branch only

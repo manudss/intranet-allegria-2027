@@ -1,143 +1,35 @@
-name: Neon Database
+name: Neon Database (disposable preview template)
 
 on:
   push:
-    branches:
-      - main
-
-  # Les previews de PR sont gerees par pr-previews.yml (pull_request_target, sans code de PR).
-
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      seed:
-        description: Run seed after migrations
-        type: boolean
-        required: false
-        default: false
-      profile:
-        description: Seed profile
-        type: choice
-        required: false
-        default: medium
-        options:
-          - small
-          - medium
-          - large
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: neon-disposable-template
+  cancel-in-progress: false
 
 jobs:
-  setup:
-    name: Setup
+  seed-template:
+    if: github.ref == 'refs/heads/main'
+    name: Migrate and seed only the disposable template
     runs-on: ubuntu-latest
-    outputs:
-      branch: ${{ steps.branch_name.outputs.current_branch }}
-      should_seed: ${{ steps.flags.outputs.should_seed }}
-      seed_profile: ${{ steps.flags.outputs.seed_profile }}
+    timeout-minutes: 20
     steps:
-      - name: Get branch name
-        id: branch_name
-        uses: tj-actions/branch-names@v8
-
-      - name: Compute run flags
-        id: flags
-        shell: bash
-        run: |
-          SHOULD_SEED=false
-          SEED_PROFILE=medium
-
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            SHOULD_SEED=true
-            SEED_PROFILE=medium
-          fi
-
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.seed }}" = "true" ]; then
-            SHOULD_SEED=true
-            SEED_PROFILE="${{ inputs.profile }}"
-          fi
-
-          echo "should_seed=$SHOULD_SEED" >> "$GITHUB_OUTPUT"
-          echo "seed_profile=$SEED_PROFILE" >> "$GITHUB_OUTPUT"
-
-  create_neon_branch:
-    name: Create Neon Branch, Migrate and Seed
-    needs: setup
-    if: |
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' &&
-        (github.event.action == 'opened' || github.event.action == 'reopened' || github.event.action == 'synchronize'))
-    runs-on: ubuntu-latest
-    steps:
-      - name: Get branch expiration date
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: echo "EXPIRES_AT=$(date -u --date '+14 days' +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
-
-      - name: Create Neon Branch
-        id: create_neon_branch
-        uses: neondatabase/create-branch-action@v6
-        with:
-          project_id: ${{ vars.NEON_PROJECT_ID }}
-          api_key: ${{ secrets.NEON_API_KEY }}
-          # Les branches PR derivent de preview/main (donnees fictives seedees), jamais de
-          # `production`. Si preview/main n'existe pas, l'action echoue au lieu de cloner production.
-          parent_branch: ${{ github.event_name == 'pull_request' && 'preview/main' || '' }}
-          branch_name: ${{ github.event_name == 'pull_request' && format('preview/pr-{0}-{1}', github.event.number, needs.setup.outputs.branch) || 'preview/main' }}
-          expires_at: ${{ github.event_name == 'pull_request' && env.EXPIRES_AT || '' }}
-      - name: Check Neon outputs
-        shell: bash
-        run: |
-          echo "branch_id=${{ steps.create_neon_branch.outputs.branch_id }}"
-          echo "created=${{ steps.create_neon_branch.outputs.created }}"
-          if [ -z "${{ steps.create_neon_branch.outputs.db_url }}" ]; then
-            echo "Neon db_url output is empty"
-            exit 1
-          fi
-
-      - name: Check out repository
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run migrations
-        run: npm run migration:run
+      - run: npm ci
+      - name: Resolve the exact disposable target, then migrate and seed
         env:
-          DATABASE_URL: ${{ steps.create_neon_branch.outputs.db_url_pooled }}
-          DATABASE_URL_DIRECT: ${{ steps.create_neon_branch.outputs.db_url }}
-          DB_SSL: 'true'
-
-      - name: Run seed
-        if: needs.setup.outputs.should_seed == 'true'
-        run: npx tsx apps/api/src/database/seeds/seed.ts --profile=${{ needs.setup.outputs.seed_profile }}
-        env:
-          DATABASE_URL: ${{ steps.create_neon_branch.outputs.db_url_pooled }}
-          DATABASE_URL_DIRECT: ${{ steps.create_neon_branch.outputs.db_url }}
-          DB_SSL: 'true'
-
-  delete_neon_branch:
-    name: Delete Neon Branch
-    needs: setup
-    if: github.event_name == 'pull_request' && github.event.action == 'closed'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Delete Neon Branch
-        uses: neondatabase/delete-branch-action@v3
-        with:
-          project_id: ${{ vars.NEON_PROJECT_ID }}
-          api_key: ${{ secrets.NEON_API_KEY }}
-          branch: preview/pr-${{ github.event.number }}-${{ needs.setup.outputs.branch }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PREVIEW_TEMPLATE_BRANCH_ID: ${{ vars.NEON_PREVIEW_TEMPLATE_BRANCH_ID }}
+        run: node scripts/refresh-neon-preview-template.mjs

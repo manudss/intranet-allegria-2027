@@ -1,0 +1,29 @@
+# Intégrer seulement au moment de l'ouverture préprod, après validation des comptes et des données.
+# Les URL sont publiques ; les fonctions privées utilisent les comptes propres à cette base.
+(preproduction) {
+	@internalDocs path /api/docs /api/docs/* /api/docs-json /api/docs-yaml
+	respond @internalDocs 404
+	header X-Robots-Tag "noindex, nofollow"
+	header Content-Security-Policy "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; img-src 'self' data: blob:"
+	header Cache-Control "private, no-store"
+	encode zstd gzip
+}
+
+{$PREPROD_INTRANET_HOST} {
+	import preproduction
+	reverse_proxy 127.0.0.1:18081
+}
+
+{$PREPROD_SITE_HOST} {
+	import preproduction
+	@app not path /site /site/* /api /api/* /health
+	rewrite @app /site{uri}
+	reverse_proxy 127.0.0.1:18081
+}
+
+{$PREPROD_MOBILE_HOST} {
+	import preproduction
+	@app not path /m /m/* /api /api/* /health
+	rewrite @app /m{uri}
+	reverse_proxy 127.0.0.1:18081
+}

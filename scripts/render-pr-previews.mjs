@@ -110,7 +110,7 @@ async function ensure() {
       '',
       HOWTO,
       '',
-      `Base de donnees Neon prete pour cette PR : \`${e.NEON_BRANCH_NAME ?? `preview/pr-${pr}`}\` (fictive, derivee de \`preview/main\`).`,
+      `Base de donnees Neon prete pour cette PR : \`${e.NEON_BRANCH_NAME ?? `preview/pr-${pr}`}\` (fictive, derivee de \`preview/template\`).`,
       'Les services Render sont crees au premier `/preview` et supprimes a la fermeture de la PR.',
     ].join('\n'));
     console.log('no preview services: status comment only, no build.');
@@ -251,7 +251,7 @@ async function refresh() {
     '',
     linksTable(apiUrl, realWeb, realSite, realMobile),
     '',
-    `Base de donnees Neon isolee pour cette PR : \`${e.NEON_BRANCH_NAME ?? `preview/pr-${pr}`}\` (fictive, derivee de \`preview/main\`).`,
+    `Base de donnees Neon isolee pour cette PR : \`${e.NEON_BRANCH_NAME ?? `preview/pr-${pr}`}\` (fictive, derivee de \`preview/template\`).`,
     'Les services Render sont en plan gratuit (le premier appel peut etre lent). Chaque `/preview` relance les builds (minutes de pipeline gratuites). Ils sont supprimes a la fermeture de la PR.',
   ].join('\n'));
 }

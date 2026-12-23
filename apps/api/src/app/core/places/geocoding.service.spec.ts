@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GeocodingService } from './geocoding.service';
 
 const ok = (rows: unknown[]) => ({ ok: true, status: 200, json: async () => rows });
@@ -19,6 +19,17 @@ function make() {
 }
 
 describe('GeocodingService (conditions Nominatim)', () => {
+  it('ne contacte pas le fournisseur externe en préproduction', async () => {
+    const { svc, calls } = make();
+    vi.stubEnv('PREPROD_DISABLE_EXTERNAL_MAP_SERVICES', 'true');
+    try {
+      await expect(svc.search('1 rue Test Saint-Étienne')).rejects.toThrow(/désactivé/);
+      expect(calls).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('refuse les requêtes trop courtes (pas d\'autocomplétion à la frappe)', async () => {
     const { svc, calls } = make();
     await expect(svc.search('rue')).rejects.toThrow();

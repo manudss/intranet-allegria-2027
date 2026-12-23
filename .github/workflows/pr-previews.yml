@@ -61,13 +61,13 @@ jobs:
       - name: Safety expiry for the Neon branch (14 days)
         run: echo "EXPIRES_AT=$(date -u --date '+14 days' +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
 
-      - name: Neon branch for this PR (from fictitious preview/main)
+      - name: Neon branch for this PR (from fictitious preview/template)
         id: neon
         uses: neondatabase/create-branch-action@v6
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           api_key: ${{ secrets.NEON_API_KEY }}
-          parent_branch: preview/main
+          parent_branch: preview/template
           branch_name: preview/pr-${{ github.event.pull_request.number }}
           expires_at: ${{ env.EXPIRES_AT }}
 
@@ -112,7 +112,7 @@ jobs:
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           api_key: ${{ secrets.NEON_API_KEY }}
-          parent_branch: preview/main
+          parent_branch: preview/template
           branch_name: preview/pr-${{ github.event.issue.number }}
           expires_at: ${{ env.EXPIRES_AT }}
 
@@ -162,7 +162,7 @@ jobs:
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           api_key: ${{ secrets.NEON_API_KEY }}
-          parent_branch: preview/main
+          parent_branch: preview/template
           branch_name: preview/pr-${{ inputs.pr }}
           expires_at: ${{ env.EXPIRES_AT }}
 

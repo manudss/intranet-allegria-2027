@@ -2,13 +2,16 @@ name: Mailman PR 97 preview2 smoke (no deploy)
 on:
   push:
     branches: [ops/mailman-pr97-preview2]
+    paths:
+      - '.github/workflows/mailman-pr97-preview2-smoke.yml'
+      - 'scripts/render-mailman-pr97-preview2*.mjs'
 permissions:
   contents: read
 env:
   CANDIDATE: c60a716b44c868f466a9ca412c7dfe66b8cd0f6e
 jobs:
   isolated:
-    if: github.event.head_commit.message != '[deploy-mailman-pr97-preview2]'
+    if: github.event.head_commit.message != '[deploy-mailman-pr97-preview2]' && !contains(github.event.head_commit.message, '[full-preview-only]')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

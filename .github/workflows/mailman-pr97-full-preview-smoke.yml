@@ -46,6 +46,7 @@ jobs:
           fi
           grep -F 'must not have mail transports' /tmp/refused.log
           docker run -d --name al-full-app --network al-full-ci "${flags[@]}" \
+            --memory=512000000 --memory-swap=512000000 \
             -e DATABASE_URL="$db" -e DB_SSL=false -e "CORS_ORIGIN=https://$host" al-full-runtime
           docker exec -i al-full-app node --input-type=module - "https://$host" <<'JS'
           import assert from 'node:assert/strict';
@@ -71,3 +72,5 @@ jobs:
           assert.equal((await read('/api/rehearsal')).status, 404);
           console.log('Preview mounts, exact fixture runtime config, private API and absent Mailman route verified.');
           JS
+          docker exec al-full-app cat /sys/fs/cgroup/memory.events | tee /tmp/al-full-memory.events
+          awk '$1 == "oom_kill" { found=1; if ($2 != 0) exit 1 } END { if (!found) exit 1 }' /tmp/al-full-memory.events

@@ -160,7 +160,7 @@ test('browser Mailpit gate checks the matching server endpoint on callback and o
   f.expectedRedirect = `${origin}/auth/callback`;
   const oidcClient = await makeOidcClient({ issuer: f.issuer, clientId: id, secret, callback: f.expectedRedirect, resource });
   const authorizeStaff = makeStaffAuthorizer({ intranetOrigin: origin, teamIssuer: f.issuer, tool: 'mailpit', serviceBearer: entitlementSecret });
-  f.gate = createGate({ origin, tool: 'mailpit', oidcClient, authorizeStaff });
+  f.gate = createGate({ origin, tool: 'mailpit', oidcClient, authorizeStaff, privateProof: true });
   const get = (path, cookie) => fetch(new URL(path, origin), { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
   assert.equal((await get('/internal/authorize')).status, 401);
   const start = await get('/auth/signin');
@@ -177,11 +177,11 @@ test('browser Mailpit gate checks the matching server endpoint on callback and o
   assert.equal((await get(path)).status, 401);
   const signedIn = await get(path, browserTx);
   assert.equal(signedIn.status, 303);
-  assert.equal(signedIn.headers.get('location'), '/');
+  assert.equal(signedIn.headers.get('location'), '/auth/probe');
   const browserSession = signedIn.headers.getSetCookie().find((x) => x.startsWith('__Host-alegria-suite=')).split(';')[0];
   assert.equal((await get(path, browserTx)).status, 401);
-  assert.equal((await get('/internal/authorize', browserSession)).status, 204);
+  assert.equal((await get('/auth/probe', browserSession)).status, 200);
   f.admissionAllowed = false;
-  assert.equal((await get('/internal/authorize', browserSession)).status, 403);
+  assert.equal((await get('/auth/probe', browserSession)).status, 403);
   assert.deepEqual(f.recorded, ['token', 'userinfo', 'entitlement:mailpit', 'entitlement:mailpit', 'entitlement:mailpit']);
 });

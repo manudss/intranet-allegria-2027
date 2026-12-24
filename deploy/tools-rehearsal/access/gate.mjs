@@ -41,7 +41,7 @@ function send(res, status, body = '', extra = {}) {
 }
 
 /** Process-local state for isolated tests only. A process restart logs out the fixture users. */
-export function createGate({ origin, tool, oidcClient, authorizeStaff, jitsi, preview = false }) {
+export function createGate({ origin, tool, oidcClient, authorizeStaff, jitsi, preview = false, privateProof = false }) {
   if (!Object.hasOwn(locales, tool)) throw new Error('Unknown tool');
   const base = new URL(origin);
   if (base.origin !== origin || (!preview && base.protocol !== 'https:')) throw new Error('Invalid gate origin');
@@ -86,7 +86,14 @@ export function createGate({ origin, tool, oidcClient, authorizeStaff, jitsi, pr
         if (old) sessions.delete(old);
         const sessionId = mintId();
         if (!store(sessions, sessionId, { principal, deadline: Date.now() + 15 * 60_000 })) return send(res, 503);
-        return send(res, 303, '', { Location: tool === 'visio' ? '/auth/' : '/', 'Set-Cookie': [cookie(transactionCookie, '', 0), cookie(sessionCookie, sessionId, 900)] });
+        const destination = privateProof ? '/auth/probe' : tool === 'visio' ? '/auth/' : '/';
+        return send(res, 303, '', { Location: destination, 'Set-Cookie': [cookie(transactionCookie, '', 0), cookie(sessionCookie, sessionId, 900)] });
+      }
+      if (privateProof && req.method === 'GET' && url.pathname === '/auth/probe') {
+        const session = currentSession(req);
+        if (!session) return send(res, 401);
+        const granted = await checkAccess({ principal: session.principal, tool, authorizeStaff });
+        return send(res, granted ? 200 : 403, granted ? 'Accès de répétition accordé.' : 'Accès refusé.');
       }
       if (req.method === 'GET' && url.pathname === '/internal/authorize' && tool !== 'visio') {
         const session = currentSession(req);

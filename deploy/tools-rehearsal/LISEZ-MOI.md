@@ -64,7 +64,7 @@ Utilisez un certificat éphémère valide pour `visio.suite-rehearsal.invalid` e
 
 ## Vérifier l'identité d'équipe sans ouvrir le DNS
 
-`npm ci --prefix access && npm test --prefix access` rejoue cinq tests : parcours OIDC fictif, identité incohérente, callback répété, accès Jitsi et vérification individuelle des droits Mailpit, dont révocation.
+`npm ci --prefix access && npm test --prefix access` rejoue sept tests : parcours OIDC fictif, identité incohérente, callback répété, accès Jitsi, contrôle individuel des droits Mailpit dont révocation, contrat du fichier privé et démarrage commun des trois callbacks.
 
 `node access/private-lab.mjs CERT CLE [REGLAGES_PRIVES]` ne fait qu'écouter sur `127.0.0.1:19443`; il ne route aucune requête vers les services réels. Fournissez un certificat privé avec les trois SAN ci-dessous (plus un navigateur d'essai qui résout les trois noms vers cette écoute et accepte uniquement ce certificat). Sans réglages, les callbacks doivent répondre `401` : c'est un contrôle réseau et TLS, pas une validation Neon.
 
@@ -77,3 +77,15 @@ Utilisez un certificat éphémère valide pour `visio.suite-rehearsal.invalid` e
 Paramètres à valider chez le fournisseur : code confidentiel `client_secret_basic`, PKCE `S256`, scope `openid` sans `offline_access`. Le fichier local de réglages de mode `0600` contient `confirm: "suite-rehearsal-only"`, `issuer`, `intranetOrigin`, et `clients` indexé par `cloud`, `visio`, `mailpit`, avec `id`, `callback`, `resource`, `secretFile`, `entitlementFile` pour chacun. Les deux fichiers secrets par client sont distincts et privés (`0600`). L'issuer exact et la page login/consent doivent appartenir à la branche Alegria de test, pas à la production ou au pilote de mail.
 
 Le serveur vérifie le droit du sujet `(iss, sub)` actif à l'inscription de la session puis à chaque décision d'accès, via `POST /api/sso/team/entitlements/{nextcloud|jitsi|mailpit}`. Une erreur ou un refus ferme l'accès. Un consentement OAuth, un cookie de famille ou une adresse e-mail ne donne aucun droit. Il faut encore prouver le retour réel d'OIDC, un compte équipe autorisé, un compte sans droit et une révocation en cours de session. L'accès à des outils existants et la mise en production sont des étapes distinctes.
+
+### Dans un même job privé, sans exporter les identifiants
+
+Le job d'essai de confiance peut générer un seul fichier JSON hors checkout (mode `0600`, propriétaire égal à l'UID qui lance Node, pas de lien symbolique). La racine contient exactement les trois clés `nextcloud`, `jitsi`, `mailpit`. Chacune porte `issuer`, `intranet_origin`, `id`, `client_secret`, `callback`, `resource`, `entitlement_token`. Le job configure séparément `SUITE_EXPECTED_ISSUER` et `SUITE_EXPECTED_INTRANET_ORIGIN` depuis l'identité vérifiée de sa branche jetable, jamais depuis le fichier qu'il doit contrôler. Les identifiants doivent être distincts et l'issuer, l'origine et les callbacks exacts. Ne publiez pas ce fichier, n'en faites pas une sortie de job et ne le placez pas dans un artefact. N'activez ni traçage navigateur ni journal de debug. Nettoyez TLS, profil du navigateur et fichier privé à la fin, y compris si l'essai échoue.
+
+```sh
+node access/private-lab.mjs --job-settings "$CERT_TEST" "$CLE_TLS_TEST" "$FICHIER_PRIVE"
+```
+
+Depuis le même job exécutant le lanceur, `node access/browser-preflight.mjs "$CERT_TEST" [URL_HTTPS_ALEGRIA]` contrôle les trois entrées et, en option, qu'une page HTTP 200 de l'origine Alegria isolée est joignable dans le même Chromium. Il ne remplit aucun formulaire. Le navigateur de test ne résout que les trois noms privés vers sa boucle locale (les autres noms continuent à utiliser le DNS normal) et n'accepte l'exception TLS locale que pour l'empreinte de la clé de son certificat éphémère. En phase OAuth, ouvrir `/auth/signin` dans ce même navigateur; le retour autorisé aboutit à `/auth/probe` (réponse 200), et relire cette même URL avec la même session doit donner 403 après retrait du droit sur le compte fictif. En l'absence de session, `/auth/probe` renvoie 401. Aucun outil réel n'est raccordé par ce lanceur. Aucun lancement de workflow n'est inclus dans cette procédure.
+
+Pour répéter seulement le fichier et le réseau avec Chromium et le fournisseur fictif : `npm ci --prefix access && npm ci --prefix jitsi && SUITE_BROWSER_PREFLIGHT=1 npm test --prefix access`. Option facultative : `SUITE_BROWSER_PUBLIC_HTTPS` indique une page HTTPS publique qui doit rester joignable normalement dans ce test.

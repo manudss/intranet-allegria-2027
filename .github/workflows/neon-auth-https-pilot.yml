@@ -83,6 +83,14 @@ jobs:
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/neon-auth-proof-branch.mjs create
+      - name: Detect the private capture handoff without reading its values
+        run: |
+          set -euo pipefail
+          if grep -q '^NEON_AUTH_CAPTURE_SMTP_USERNAME=' "$NEON_AUTH_PILOT_SEED_FILE" &&
+             grep -q '^NEON_AUTH_CAPTURE_SMTP_PASSWORD=' "$NEON_AUTH_PILOT_SEED_FILE"; then
+            printf 'NEON_AUTH_EMAIL_LINKS_MODE=capture\n' >> "$GITHUB_ENV"
+            printf 'Private capture handoff supplied; the isolated branch will be configured for captured mail.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Configure managed Better Auth only on the isolated database
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -90,7 +98,9 @@ jobs:
           NEON_AUTH_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
           NEON_AUTH_APP_ORIGIN: ${{ steps.render.outputs.url }}
           NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
-        run: node scripts/provision-neon-auth-preview.mjs
+          NEON_AUTH_CAPTURE_SMTP_HOST: mailpit.alegria2027.fr
+          NEON_AUTH_CAPTURE_SMTP_PORT: '465'
+        run: node --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/provision-neon-auth-preview.mjs
       - name: Migrate and seed fictional accounts without logging the password
         run: |
           node --input-type=module <<'NODE'

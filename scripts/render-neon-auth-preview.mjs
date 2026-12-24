@@ -5,6 +5,9 @@ import { pathToFileURL } from 'node:url';
 const repository = 'manudss/intranet-allegria-2027';
 const imagePattern = /^ghcr\.io\/manudss\/intranet-allegria-2027@sha256:[a-f0-9]{64}$/;
 const labels = ['DATABASE_URL', 'DB_SSL', 'NEON_AUTH_BASE_URL', 'NEON_AUTH_APP_ORIGIN', 'NEON_AUTH_SERVICE_EMAIL', 'NEON_AUTH_SERVICE_PASSWORD', 'FAMILY_HEALTH_ENCRYPTION_KEY'];
+// Optional private capture handoff: both SMTP values or neither, entered by the operator in the
+// reserved service and removed before it deploys.
+const captureKeys = ['NEON_AUTH_CAPTURE_SMTP_USERNAME', 'NEON_AUTH_CAPTURE_SMTP_PASSWORD'];
 
 export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = {}) {
   const pr = e.PR_NUMBER ?? '';
@@ -75,10 +78,20 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
     throw new Error('Refusing a service that is not the fresh reserved preview.');
   }
   if (mode === 'credential') {
-    const credentials = vars.map((item) => item.envVar ?? item).filter(({ key }) => key === 'NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD');
-    const password = credentials[0]?.value;
-    if (credentials.length !== 1 || !/^[A-Za-z0-9]{24,128}$/.test(password ?? '')) throw new Error('The private hosted seed credential was not supplied correctly.');
-    return { password };
+    const rows = (key) => vars.map((item) => item.envVar ?? item).filter((item) => item.key === key);
+    const seeds = rows('NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD');
+    const password = seeds[0]?.value;
+    if (seeds.length !== 1 || !/^[A-Za-z0-9]{24,128}$/.test(password ?? '')) throw new Error('The private hosted seed credential was not supplied correctly.');
+    const supplied = captureKeys.map(rows);
+    if (supplied.some((items) => items.length > 1) || supplied[0].length !== supplied[1].length) {
+      throw new Error('The private capture handoff must carry both SMTP values or neither.');
+    }
+    const capture = supplied[0].length === 0 ? {} : Object.fromEntries(captureKeys.map((key, index) => {
+      const value = supplied[index][0].value;
+      if (!/^[\x21-\x7e]{1,256}$/.test(value ?? '')) throw new Error('The private capture handoff is malformed.');
+      return [key, value];
+    }));
+    return { password, capture };
   }
   if (values.NEON_AUTH_APP_ORIGIN !== service.serviceDetails.url || labels.some((key) => !values[key])) {
     throw new Error('Credentials do not come from the verified disposable preview configuration.');
@@ -96,7 +109,9 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
     { key: 'CORS_ORIGIN', value: service.serviceDetails.url },
   ]);
   const committed = await api('GET', `${path}/env-vars`);
-  if (committed.some((item) => (item.envVar ?? item).key === 'NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD')) throw new Error('Seed credential was not removed from the service.');
+  if (committed.some((item) => ['NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD', ...captureKeys].includes((item.envVar ?? item).key))) {
+    throw new Error('Seed or capture credential was not removed from the service.');
+  }
   const deployed = await api('POST', `${path}/deploys`, { imageUrl: e.PREVIEW_IMAGE, clearCache: 'do_not_clear' });
   return { id: service.id, url: service.serviceDetails.url, deployId: deployed.id };
 }
@@ -111,7 +126,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(info ? `Deleted and verified absence of the exact disposable Render service ${info.id}.` : 'No disposable Render service for this run exists.');
   } else if (mode === 'credential') {
     if (!e.NEON_AUTH_PILOT_SEED_FILE?.startsWith('/')) throw new Error('A private seed credential file path is required.');
-    writeFileSync(e.NEON_AUTH_PILOT_SEED_FILE, `NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD=${info.password}\n`, { flag: 'wx', mode: 0o600 });
+    const lines = [`NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD=${info.password}`,
+      ...Object.entries(info.capture).map(([key, value]) => `${key}=${value}`)];
+    writeFileSync(e.NEON_AUTH_PILOT_SEED_FILE, `${lines.join('\n')}\n`, { flag: 'wx', mode: 0o600 });
     console.log('Received the private seed credential without printing it.');
   } else {
     if (!e.GITHUB_OUTPUT) throw new Error('Expected GitHub workflow output path.');

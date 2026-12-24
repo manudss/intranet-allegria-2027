@@ -13,12 +13,12 @@ const env = {
   PREVIEW_RENDER_SERVICE_ID: 'srv-example', RENDER_OWNER_ID: owner, RENDER_ENVIRONMENT_ID: environment,
   RENDER_API_KEY: 'fixture-not-a-real-key', PREVIEW_IMAGE: image, NEON_AUTH_PILOT_EXPIRES_AT: new Date(Date.now() + 3600000).toISOString(),
 };
-function mock({ plan = 'free', present = true, wrongOwner = false } = {}) {
+function mock({ plan = 'free', present = true, wrongOwner = false, extraEnv = [] } = {}) {
   const service = { id: 'srv-example', type: 'web_service', name, ownerId: wrongOwner ? 'tea-other' : owner,
     environmentId: environment, serviceDetails: { runtime: 'image', plan, url } };
   const writes = [];
   let envVars = [{ key: 'NEON_AUTH_PREVIEW_LOCK', value: 'awaiting-configuration' },
-    { key: 'NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD', value: 'TestFixtureOnlyDeliberatelyFake2026' }];
+    { key: 'NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD', value: 'TestFixtureOnlyDeliberatelyFake2026' }, ...extraEnv];
   const json = (value) => new Response(JSON.stringify(value));
   return { writes, fetcher: async (request, { method, body }) => {
     assert.equal(request.origin, 'https://api.render.com');
@@ -65,9 +65,24 @@ test('removes the hosted seed password before deploying, with a deadline, and cl
   assert.deepEqual(api.writes.map(({ method }) => method), ['PUT', 'POST']);
   assert.equal(api.writes[0].body.find(({ key }) => key === 'NEON_AUTH_PILOT_EXPIRES_AT').value, env.NEON_AUTH_PILOT_EXPIRES_AT);
   assert.ok(!api.writes[0].body.some(({ key }) => key === 'NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD'));
+  assert.ok(!api.writes[0].body.some(({ key }) => key.startsWith('NEON_AUTH_CAPTURE_SMTP_')));
   assert.equal((await renderPreview('cleanup', env, api)).id, 'srv-example');
   assert.equal(await renderPreview('cleanup', env, api), null);
   const wrong = mock({ wrongOwner: true });
   await assert.rejects(renderPreview('cleanup', env, wrong));
   assert.deepEqual(wrong.writes, []);
+});
+
+test('hands the optional private capture values to the same job and refuses a partial handoff', async () => {
+  const capture = [{ key: 'NEON_AUTH_CAPTURE_SMTP_USERNAME', value: 'alegria-neon' },
+    { key: 'NEON_AUTH_CAPTURE_SMTP_PASSWORD', value: 'fixture-only-capture-secret' }];
+  const api = mock({ extraEnv: capture });
+  assert.deepEqual((await renderPreview('credential', env, api)).capture,
+    { NEON_AUTH_CAPTURE_SMTP_USERNAME: 'alegria-neon', NEON_AUTH_CAPTURE_SMTP_PASSWORD: 'fixture-only-capture-secret' });
+  assert.equal(api.writes.length, 0);
+  const partial = mock({ extraEnv: [capture[0]] });
+  await assert.rejects(renderPreview('credential', env, partial));
+  assert.deepEqual(partial.writes, []);
+  const none = mock();
+  assert.deepEqual((await renderPreview('credential', env, none)).capture, {});
 });

@@ -5,6 +5,7 @@ from urllib.parse import urlparse, parse_qs
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -99,6 +100,20 @@ def verify(temp):
         subprocess.run(driver, check=True, timeout=105, env=env)
         assert all(checkpoint.values())
         print('SMTP : message fictif capturé uniquement en local, destinataire ajouté observé dans la capture, retiré absent du roster et de la capture de contrôle.')
+    except Exception:
+        # Sanitized diagnosis for the CI wrapper. Never print database rows, credentials or mail.
+        for kind in ('error', 'mailman'):
+            logfile = state/'core'/'logs'/f'{kind}.log'
+            if logfile.is_file():
+                with logfile.open(errors='replace') as stream:
+                    for line in stream:
+                        error = re.search(r'\b([A-Z][a-zA-Z]+(?:Error|Exception)):', line)
+                        if error:
+                            hint = next((v for v in ('Read-only file system', 'Permission denied',
+                                                      'No such file or directory', 'Name or service not known')
+                                         if v in line), '')
+                            print(f'Fixture probe failure: Core {kind} {error.group(1)} {hint}', flush=True)
+        raise
     finally:
         probe.shutdown()
         thread.join()

@@ -30,7 +30,11 @@ export function organizationTree(entries: readonly VolunteerOrganizationEntry[])
   )) {
     if (entry.parentTeamId === null) continue;
     const parent = valid.get(entry.parentTeamId);
-    if (!parent || rank[entry.organizationKind] !== rank[parent.organizationKind] + 1) continue;
+    const expectedParent =
+      entry.organizationKind === 'TEAM'
+        ? parent?.organizationKind === 'COMMISSION' || parent?.organizationKind === 'SUB_COMMISSION'
+        : parent && rank[entry.organizationKind] === rank[parent.organizationKind] + 1;
+    if (!parent || !expectedParent) continue;
     valid.set(entry.id, entry);
     const branch = children.get(parent.id) ?? [];
     branch.push(entry);

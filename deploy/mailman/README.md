@@ -80,3 +80,51 @@ Le banc peuple une base PostgreSQL éphémère avec cinq comptes fictifs et leur
 Pour l'entrée SMTP de production, ne pas modifier les MX existants. Préférer une entrée distincte si elle est disponible et vérifiée. Si l'adresse IP SMTP est partagée, tester d'abord en parallèle une passerelle qui sépare strictement par destinataire : domaine de test vers Mailpit, domaine des listes vers Mailman en LMTP privé, tous les autres refusés avant la transmission du message. Tester depuis l'extérieur la réception de chaque domaine, le refus des adresses hors périmètre et l'absence de livraison croisée. Ne publier le MX du seul sous-domaine de listes qu'après ces preuves et la validation du relais sortant. Mailpit est une boîte de capture, pas un relais de production.
 
 Dev et préprod partagent uniquement le domaine d'alias `test.liste.alegria2027.fr`, distinct du domaine de production `liste.alegria2027.fr` et du domaine des boîtes de capture `test.alegria2027.fr`. Le mode doit être explicite. En dev et préprod, le constructeur refuse le domaine de production avant toute requête. Il exige aussi un identifiant stable et unique par installation ou prévisualisation : par exemple `alegria-dev-dev01-exemple` et `alegria-preprod-pre01-exemple`. Même dans le domaine de test, un alias d'une autre installation est refusé. Le préfixe ne remplace pas la séparation des domaines. Le futur déploiement doit également avoir un Mailman de test séparé et des accès distincts, sans identifiants de la production ; aucune écriture API distante n'est activée ici. Aucun MX, y compris celui du domaine d'alias de test, n'est publié par ce code.
+
+### Installer, relancer et reconstruire le banc privé
+
+Le script `deploy/mailman/lab/service.py` pilote un Mailman Core 3.3.10 déjà installé dans
+un environnement Python isolé. Il ne modifie ni service système, ni DNS, ni réseau public. Utiliser
+un utilisateur non privilégié, un dossier d'état privé, une base intranet fictive distincte et une
+capture SMTP locale réservée aux données fictives. Les paramètres et identifiants Core ne sont pas
+partagés entre installations. Exemple, avec une capture de test déjà démarrée sur `127.0.0.1:18252` :
+
+```sh
+python3 -m venv /tmp/alegria-mailman-venv
+/tmp/alegria-mailman-venv/bin/pip install -r deploy/mailman/lab/requirements.txt
+PY=/tmp/alegria-mailman-venv/bin/python
+SVC=deploy/mailman/lab/service.py
+STATE=/tmp/alegria-core-fixture
+"$PY" "$SVC" install --state "$STATE" --rest 18191 --lmtp 18024 --smtp-capture 18252
+"$PY" "$SVC" start --state "$STATE"
+"$PY" "$SVC" status --state "$STATE"
+"$PY" "$SVC" restart --state "$STATE"
+"$PY" "$SVC" stop --state "$STATE"
+```
+
+`restart` conserve le même état Core et les mêmes accès REST. `install` ne démarre rien et refuse
+d'écraser une installation existante. Pour reconstruire, arrêter l'ancienne instance en conservant
+son état, installer une instance vide dans un autre dossier, initialiser le domaine `.example` par
+REST privé, puis demander explicitement une réconciliation complète de la base fictive. L'ancienne
+base Mailman n'est pas nécessaire pour reconstruire la configuration et les membres ; la file de
+modération, les archives, les rebonds et l'historique des messages ne font pas partie de cette reconstruction.
+
+Le module `volunteer-mailing-rehearsal` fournit un producteur PostgreSQL et un worker appelables dans
+le banc dédié, mais n'est pas chargé par le module standard. Il ne fournit aucun résultat actif sans
+`enabled: true`. Le banc initialise seul la table `volunteer_mailing_rehearsal` (pas de migration
+applicative), fixe au préalable les listes et destinataires fictifs autorisés et construit le worker
+pour le mode `lab` uniquement. Sur mutation réussie, seuls deux compteurs de génération persistants
+permettent le rattrapage ; aucune adresse ni donnée de bénévole n'est loggée ou placée dans la file.
+Un verrou PostgreSQL empêche deux workers pour le même banc d'appliquer le même instantané en parallèle.
+Le worker marque la génération traitée après succès ; si le processus s'arrête entre les écritures
+Mailman et ce point, il relit le roster et converge au prochain passage. Un signal concurrent laisse la
+génération suivante à traiter. `requestRepair()` est le point d'entrée du rattrapage explicite après un
+arrêt, une interruption de notification ou une reconstruction ; aucune cadence automatique n'est installée.
+Le signal d'interception n'est pas transactionnel avec l'écriture intranet (la demande complète de
+rattrapage couvre cette fenêtre côté banc). Le candidat de vraie recette doit encore raccorder ce
+rattrapage à son propre exécuteur et vérifier ses permissions, son accès et son isolation avant activation.
+
+Ce script n'installe ni n'active les aliases dev/préprod réels. La première preuve ne couvre que des alias
+`.example`, avec des adresses fictives et la capture SMTP locale. Pour utiliser les domaines de recette
+réservés, il reste à valider un service de recette distinct, son point d'entrée privé, une voie sortante
+restreinte et la décision de déploiement. Aucun accès de production n'est nécessaire.

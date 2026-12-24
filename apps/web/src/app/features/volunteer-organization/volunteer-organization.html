@@ -179,7 +179,9 @@
         />
         } @else { @for (group of dayOfSections(); track group.section.id) { @if
         (entry.organizationKind === 'COMMISSION') {
-        <h4>{{ group.section.name }}</h4>
+        <h4>
+          {{ group.section.id === entry.id ? 'Rattachés à la commission' : group.section.name }}
+        </h4>
         } @if (group.teams.length) {
         <ul class="teams">
           @for (team of group.teams; track team.id) {

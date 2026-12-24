@@ -64,20 +64,29 @@ export class VolunteerOrganizationComponent {
   );
   protected readonly sousCommissions = computed(() => {
     const commission = this.commission();
-    return commission ? (this.tree()?.children.get(commission.id) ?? []) : [];
+    return commission
+      ? (this.tree()?.children.get(commission.id) ?? []).filter(
+          (entry) => entry.organizationKind === 'SUB_COMMISSION',
+        )
+      : [];
   });
   protected readonly dayOfSections = computed(() => {
     const selected = this.selected();
     const tree = this.tree();
     if (!selected || !tree) return [];
-    const subCommissions =
+    const sections =
       selected.organizationKind === 'SUB_COMMISSION'
         ? [selected]
         : selected.organizationKind === 'COMMISSION'
-          ? (tree.children.get(selected.id) ?? [])
+          ? [selected, ...this.sousCommissions()]
           : [];
-    return subCommissions
-      .map((section) => ({ section, teams: tree.children.get(section.id) ?? [] }))
+    return sections
+      .map((section) => ({
+        section,
+        teams: (tree.children.get(section.id) ?? []).filter(
+          (entry) => entry.organizationKind === 'TEAM',
+        ),
+      }))
       .filter(
         ({ section, teams }) =>
           selected.organizationKind === 'SUB_COMMISSION' ||

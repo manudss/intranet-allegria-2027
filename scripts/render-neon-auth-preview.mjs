@@ -1,26 +1,30 @@
 #!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { planToolsProof } from './plan-neon-tools-proof.mjs';
 
 const repository = 'manudss/intranet-allegria-2027';
 const imagePattern = /^ghcr\.io\/manudss\/intranet-allegria-2027@sha256:[a-f0-9]{64}$/;
+const suiteLabels = ['ALEGRIA_TEAM_OAUTH_CLIENTS', 'ALEGRIA_NEXTCLOUD_ACCESS_TOKEN', 'ALEGRIA_JITSI_ACCESS_TOKEN', 'ALEGRIA_MAILPIT_ACCESS_TOKEN'];
 const labels = ['DATABASE_URL', 'DB_SSL', 'NEON_AUTH_BASE_URL', 'NEON_AUTH_APP_ORIGIN', 'NEON_AUTH_SERVICE_EMAIL', 'NEON_AUTH_SERVICE_PASSWORD', 'FAMILY_HEALTH_ENCRYPTION_KEY'];
 
 export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = {}) {
   const pr = e.PR_NUMBER ?? '';
   const run = e.GITHUB_RUN_ID ?? '';
   const attempt = e.GITHUB_RUN_ATTEMPT ?? '';
-  const pilot = e.GITHUB_ACTIONS === 'true' && e.GITHUB_REF === 'refs/heads/feat/neon-managed-auth' && !pr &&
+  const suite = e.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' && e.GITHUB_REF === 'refs/heads/feat/neon-tools-sso';
+  if (e.NEON_TEAM_PROOF_APPLY && !suite) throw new Error('Refusing unauthorised suite target.');
+  const pilot = e.GITHUB_ACTIONS === 'true' && (suite || (e.GITHUB_REF === 'refs/heads/feat/neon-managed-auth' && e.NEON_AUTH_HOSTED_PILOT === 'true')) && !pr &&
     /^[1-9][0-9]{0,18}$/.test(run) && /^[1-9][0-9]{0,4}$/.test(attempt) &&
-    e.NEON_AUTH_HOSTED_PILOT === 'true' && e.RENDER_OWNER_ID === 'tea-dagn51gu01pc738kbmgg' &&
+    e.RENDER_OWNER_ID === 'tea-dagn51gu01pc738kbmgg' &&
     e.RENDER_ENVIRONMENT_ID === 'evm-dbhn6u8ae00c73e74u8g';
-  if (!(pilot ? ['reserve', 'credential', 'deploy', 'cleanup'] : ['reserve', 'credential', 'deploy']).includes(mode) || e.GITHUB_REPOSITORY !== repository ||
+  if ((suite && !pilot) || !(pilot ? ['reserve', 'credential', 'deploy', 'cleanup'] : ['reserve', 'credential', 'deploy']).includes(mode) || e.GITHUB_REPOSITORY !== repository ||
     (!pilot && (!/^[1-9][0-9]{0,5}$/.test(pr) || e.RENDER_NEON_AUTH_FREE_PILOT !== 'approved')) ||
     !/^tea-[a-z0-9]+$/.test(e.RENDER_OWNER_ID ?? '') || !/^(env|evm)-[a-z0-9]+$/.test(e.RENDER_ENVIRONMENT_ID ?? '') ||
     !e.RENDER_API_KEY || !imagePattern.test(e.PREVIEW_IMAGE ?? '')) {
     throw new Error('A verified Alegria Render workspace, development environment and explicit free pilot gate are required.');
   }
-  const name = pilot ? `al-na-${run}${attempt.padStart(5, '0')}-api` : `al-pr${pr}-api`;
+  const name = pilot ? `al-${suite ? 'ts' : 'na'}-${run}${attempt.padStart(5, '0')}-api` : `al-pr${pr}-api`;
   const origin = new RegExp(`^https://${name}(?:-[a-z0-9]+)?\\.onrender\\.com$`);
   const api = async (method, path, body, allowAbsent = false) => {
     const response = await fetcher(new URL(`/v1${path}`, 'https://api.render.com'), {
@@ -83,12 +87,34 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   if (values.NEON_AUTH_APP_ORIGIN !== service.serviceDetails.url || labels.some((key) => !values[key])) {
     throw new Error('Credentials do not come from the verified disposable preview configuration.');
   }
+  if (suite) {
+    const issuer = new URL(values.NEON_AUTH_BASE_URL);
+    const clientRows = JSON.parse(values[suiteLabels[0]] ?? '[]');
+    const plan = planToolsProof(values.NEON_AUTH_APP_ORIGIN, `${run}${attempt.padStart(5, '0')}`, e.NEON_BRANCH_ID);
+    const expected = new Map(plan.clients.map(c => [c.tool, c.body]));
+    const ids = new Set();
+    const match = (c) => {
+      if (!c || typeof c !== 'object' || Object.keys(c).sort().join(',') !== 'callback,id,resource,tool' ||
+          !/^[A-Za-z0-9_.~-]{6,180}$/.test(c.id) || ids.has(c.id) ||
+          c.callback !== expected.get(c.tool)?.redirect_uris[0] || c.resource !== expected.get(c.tool)?.resources[0]) return false;
+      ids.add(c.id);
+      return true;
+    };
+    const tokens = suiteLabels.slice(1).map(key => values[key]);
+    if (issuer.protocol !== 'https:' || issuer.pathname !== '/allegria_tools_auth_preview/auth' ||
+        !issuer.hostname.endsWith('.neon.tech') || issuer.username || issuer.password || issuer.port || issuer.hash || issuer.search ||
+        !Array.isArray(clientRows) || clientRows.length !== 3 || !clientRows.every(match) ||
+        clientRows.map(c => c.tool).sort().join(',') !== 'jitsi,mailpit,nextcloud' ||
+        tokens.some(token => !/^[A-Za-z0-9_-]{32,160}$/.test(token ?? '')) || new Set(tokens).size !== 3 ||
+        values.NEON_AUTH_EMAIL_LINKS_MODE) throw new Error('Refusing incomplete or non-isolated suite runtime settings.');
+  }
   const emailMode = values.NEON_AUTH_EMAIL_LINKS_MODE;
   if (emailMode && emailMode !== 'capture') throw new Error('Only private captured auth email is allowed in preview.');
   const expiry = Date.parse(e.NEON_AUTH_PILOT_EXPIRES_AT ?? '');
   if (pilot && (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 240 * 60_000)) throw new Error('A bounded Render pilot expiration is required.');
   await api('PUT', `${path}/env-vars`, [
     ...labels.map((key) => ({ key, value: values[key] })),
+    ...(suite ? [{ key: 'ALEGRIA_TEAM_OAUTH_MODE', value: 'fictional-probe' }, ...suiteLabels.map(key => ({ key, value: values[key] }))] : []),
     ...(pilot ? [{ key: 'NEON_AUTH_PILOT_EXPIRES_AT', value: e.NEON_AUTH_PILOT_EXPIRES_AT }] : []),
     ...(emailMode ? [{ key: 'NEON_AUTH_EMAIL_LINKS_MODE', value: emailMode }] : []),
     { key: 'PREVIEW_DEPLOYMENT', value: 'true' },

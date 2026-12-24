@@ -1,5 +1,5 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
-import { assertDisposableSeed } from '../seeds/neon-demo-identities';
+import { assertDisposableSeed, toolsSeedTarget } from '../seeds/neon-demo-identities';
 
 export class NeonManagedIdentity1792100000000 implements MigrationInterface {
   async up(q: QueryRunner): Promise<void> {
@@ -8,7 +8,9 @@ export class NeonManagedIdentity1792100000000 implements MigrationInterface {
     assertDisposableSeed();
     if (process.env.NEON_AUTH_SEED_TARGET !== 'ci-fixture') {
       const [check] = await q.query('SELECT current_database() AS db, purpose FROM preview_neon_seed_safety');
-      if (check?.db !== 'allegria_auth_preview' || check.purpose !== 'fictional-auth-preview') {
+      const tools = process.env.NEON_AUTH_SEED_TARGET === toolsSeedTarget;
+      if (check?.db !== (tools ? 'allegria_tools_auth_preview' : 'allegria_auth_preview') ||
+          check.purpose !== (tools ? 'fictional-tools-preview' : 'fictional-auth-preview')) {
         throw new Error('Neon Auth cutover refused outside the attested disposable preview database.');
       }
     }

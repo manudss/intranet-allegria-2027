@@ -6,7 +6,7 @@ import { NeonAuth, neonConfig, neonCookie } from './neon-auth';
 export const toolNames = { nextcloud: 'Nextcloud', jitsi: 'Visio Alegria', mailpit: 'Boîte de test Alegria' } as const;
 export type TeamTool = keyof typeof toolNames;
 export type TeamClient = { id: string; tool: TeamTool; callback: string; resource?: string; offlineAccess?: boolean };
-const proofOrigin = /^https:\/\/(?:al-na-[1-9][0-9]{0,23}-api(?:-[a-z0-9]+)?\.onrender\.com)$/;
+const proofOrigin = /^https:\/\/(?:al-ts-[1-9][0-9]{0,23}-api(?:-[a-z0-9]+)?\.onrender\.com)$/;
 const permittedScopes = new Set(['openid', 'email', 'profile', 'offline_access']);
 const exactHttps = (s: string) => {
   try {

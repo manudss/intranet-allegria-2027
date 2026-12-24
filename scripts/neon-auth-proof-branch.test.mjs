@@ -64,3 +64,27 @@ test('cleans up only an exact, positively verified child and verifies its absenc
   await proofBranch('cleanup', { ...env, PROOF_CREATED_BRANCH_ID: child.id }, right);
   assert.deepEqual(right.writes, [{ method: 'DELETE', pathname: `${path}/branches/${child.id}`, body: null }]);
 });
+
+test('a suite preflight is read-only and refuses another branch or project', async () => {
+  const suite = { ...env, GITHUB_REF: 'refs/heads/feat/neon-tools-sso', NEON_TEAM_PROOF_APPLY: 'isolated-fiction-only', NEON_PROJECT_ID: 'noisy-wind-48690750' };
+  const root = '/api/v2/projects/noisy-wind-48690750';
+  const requested = [];
+  const fetcher = async (url, opts) => {
+    assert.equal(opts.method, 'GET');
+    requested.push(url.pathname);
+    if (url.pathname === `${root}/branches`) {
+      assert.equal(url.searchParams.get('search'), 'preview/neon-tools-proof-14200002');
+      return Response.json({ branches: [] });
+    }
+    if (url.pathname === root) return Response.json({ project: { id: suite.NEON_PROJECT_ID, owner: { subscription_type: 'free' }, compute_time_seconds: 500, data_transfer_bytes: 1000 } });
+    if (url.pathname === `${root}/branches/count`) return Response.json({ count: 6 });
+    if (url.pathname === `${root}/branches/${template}`) return Response.json({ branch: { id: template, name: 'preview/template', project_id: suite.NEON_PROJECT_ID, default: false } });
+    throw Error('unexpected path');
+  };
+  await proofBranch('preflight', suite, { fetcher });
+  assert.equal(requested.length, 4);
+  requested.length = 0;
+  await assert.rejects(proofBranch('preflight', { ...suite, NEON_PROJECT_ID: 'other-project' }, { fetcher }));
+  await assert.rejects(proofBranch('preflight', { ...suite, GITHUB_REF: env.GITHUB_REF }, { fetcher }));
+  assert.equal(requested.length, 0);
+});

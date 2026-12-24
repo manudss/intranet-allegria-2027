@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TeamToolAccess1792130000000 } from '../../../database/migrations/1792130000000-TeamToolAccess';
 import { teamOAuthConfig, teamOAuthRequest, teamToolBridgeAllows, toolRedirect, TeamOAuthService, type TeamClient } from './team-oauth.service';
 
-const origin = 'https://al-na-123456-api.onrender.com';
+const origin = 'https://al-ts-123456-api.onrender.com';
 const issuer = 'https://ep-fiction.neonauth.us-east-1.aws.neon.tech/allegria_tools_auth_preview/auth';
 const clients: TeamClient[] = [{ id: 'fixture-nextcloud', tool: 'nextcloud', callback: 'https://nextcloud.fixture.test/callback' }];
 const query = `client_id=fixture-nextcloud&scope=openid%20profile&redirect_uri=${encodeURIComponent(clients[0].callback)}&response_type=code&state=STATE&code_challenge_method=S256&code_challenge=${'a'.repeat(43)}&sig=fixture%2Bbytes`;

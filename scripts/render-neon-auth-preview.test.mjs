@@ -71,3 +71,23 @@ test('removes the hosted seed password before deploying, with a deadline, and cl
   await assert.rejects(renderPreview('cleanup', env, wrong));
   assert.deepEqual(wrong.writes, []);
 });
+
+test('suite uses a separate service and does not accept the mail pilot as a suite target', async () => {
+  const suite = { ...env, GITHUB_REF: 'refs/heads/feat/neon-tools-sso', NEON_TEAM_PROOF_APPLY: 'isolated-fiction-only' };
+  const calls = [];
+  const fetcher = async (request, { method, body }) => {
+    calls.push([method, request.pathname]);
+    if (request.pathname === '/v1/owners') return Response.json([{ owner: { id: owner } }]);
+    if (method === 'GET') return Response.json([]);
+    const spec = JSON.parse(body);
+    assert.equal(spec.name, 'al-ts-14200002-api');
+    assert.equal(spec.serviceDetails.plan, 'free');
+    assert.equal(spec.serviceDetails.preDeployCommand, undefined);
+    return Response.json({ service: { ...spec, id: 'srv-suite', serviceDetails: { ...spec.serviceDetails, url: 'https://al-ts-14200002-api.onrender.com' } } });
+  };
+  assert.equal((await renderPreview('reserve', suite, { fetcher })).id, 'srv-suite');
+  assert.equal(calls.filter(([method]) => method === 'POST').length, 1);
+  calls.length = 0;
+  await assert.rejects(renderPreview('reserve', { ...suite, GITHUB_REF: env.GITHUB_REF }, { fetcher }), /suite target/);
+  assert.equal(calls.length, 0);
+});

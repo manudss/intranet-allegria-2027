@@ -4,8 +4,6 @@ import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-const DATABASE = 'allegria_auth_preview';
-const ROLE = 'allegria_auth_preview_owner';
 const REPO = 'manudss/intranet-allegria-2027';
 const apiOrigin = 'https://console.neon.tech';
 const branchId = /^br-[a-z0-9-]{1,59}$/;
@@ -17,8 +15,14 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
   const proof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run) && !pr;
   const hosted = proof && env.NEON_AUTH_HOSTED_PILOT === 'true' && env.GITHUB_REF === 'refs/heads/feat/neon-managed-auth';
-  const localProof = proof && !hosted;
-  const expectedName = proof ? `preview/neon-auth-proof-${run}` : `preview/pr-${pr}`;
+  const suite = proof && env.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' &&
+    env.GITHUB_REF === 'refs/heads/feat/neon-tools-sso' && env.NEON_PROJECT_ID === 'noisy-wind-48690750';
+  if (env.NEON_TEAM_PROOF_APPLY && !suite) throw new Error('Refusing unauthorised suite target.');
+  const localProof = proof && !hosted && !suite;
+  const expectedName = proof ? `preview/neon-${suite ? 'tools' : 'auth'}-proof-${run}` : `preview/pr-${pr}`;
+  const DATABASE = suite ? 'allegria_tools_auth_preview' : 'allegria_auth_preview';
+  const ROLE = `${DATABASE}_owner`;
+  const purpose = suite ? 'fictional-tools-preview' : 'fictional-auth-preview';
   const branch = env.NEON_BRANCH_ID ?? '';
   const project = env.NEON_PROJECT_ID ?? '';
   const appOrigin = env.NEON_AUTH_APP_ORIGIN ?? '';
@@ -33,7 +37,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   }
   if (env.GITHUB_REPOSITORY !== REPO || (!proof && !/^[1-9][0-9]{0,5}$/.test(pr)) || !branchId.test(branch) ||
       !projectId.test(project) || !env.NEON_API_KEY || env.NEON_AUTH_PROVISION_SCOPE !== 'fictional-preview-only' ||
-      (localProof ? appOrigin !== 'http://localhost:3000' : !new RegExp(`^https://${hosted ? `al-na-${run}` : `al-pr${pr}`}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin))) {
+      (localProof ? appOrigin !== 'http://localhost:3000' : !new RegExp(`^https://${suite ? `al-ts-${run}` : hosted ? `al-na-${run}` : `al-pr${pr}`}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin))) {
     throw new Error('Requires a verified internal PR, exact preview Render URL and explicit fictional-preview-only scope.');
   }
   const projectPath = `/api/v2/projects/${project}`;
@@ -72,6 +76,8 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
       child.default !== false || child.protected !== false || !branchId.test(child.parent_id ?? '')) {
     throw new Error('Refusing a branch other than this exact disposable PR preview.');
   }
+  const ttl = Date.parse(child.expires_at ?? '') - Date.now();
+  if (suite && (!Number.isFinite(ttl) || ttl <= 10 * 60_000 || ttl > 240 * 60_000)) throw new Error('Suite requires a bounded live expiry.');
   const { branch: parent } = await api('GET', `${projectPath}/branches/${child.parent_id}`);
   if (parent.id !== child.parent_id || parent.project_id !== project || parent.name !== 'preview/template' || parent.default !== false ||
       (proof && parent.id !== 'br-winter-river-b2h8ysln')) {
@@ -174,12 +180,12 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   if (authCheck.branch_id !== branch || authCheck.db_name !== DATABASE || authCheck.auth_provider !== 'better_auth' ||
       authCheck.base_url?.replace(/\/$/, '') !== endpoint.href.replace(/\/$/, '') || localhostCheck.allow_localhost !== localProof ||
       (!localProof && !domainsCheck.domains?.some((x) => x.domain === appOrigin))) throw new Error('Neon branch and origin review failed.');
-  await attestDatabase(direct);
+  await attestDatabase(direct, DATABASE, purpose);
   return {
     DATABASE_URL: pooled, DATABASE_URL_DIRECT: direct, DB_SSL: 'true',
     NEON_AUTH_BASE_URL: base, NEON_AUTH_APP_ORIGIN: appOrigin,
     NEON_AUTH_SERVICE_EMAIL: email, NEON_AUTH_SERVICE_PASSWORD: password,
-    NEON_AUTH_SEED_TARGET: 'disposable-preview',
+    NEON_AUTH_SEED_TARGET: suite ? 'disposable-tools-preview' : 'disposable-preview',
     ...(!localProof ? { NEON_AUTH_DEMO_EMAIL_DOMAIN: 'test.alegria2027.fr' } : {}),
     ...(capture ? { NEON_AUTH_EMAIL_LINKS_MODE: 'capture' } : {}),
     ...(proof ? { NEON_AUTH_PROOF_RUN_ID: run } : {}),
@@ -206,7 +212,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         throw new Error('Could not attest trusted TLS and authenticated capture SMTP.');
       } finally { transport.close(); }
     },
-    attestDatabase: async (connectionString) => {
+    attestDatabase: async (connectionString, database, purpose) => {
       const { Client } = await import('pg');
       const client = new Client({ connectionString, ssl: { rejectUnauthorized: true } });
       await client.connect();
@@ -214,9 +220,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         const { rows: [{ name, existing }] } = await client.query(
           "SELECT current_database() AS name, to_regclass('public.users') AS existing",
         );
-        if (name !== DATABASE || existing !== null) throw new Error('Preview database is not fresh.');
+        if (name !== database || existing !== null) throw new Error('Preview database is not fresh.');
         await client.query('CREATE TABLE preview_neon_seed_safety (purpose text PRIMARY KEY)');
-        await client.query("INSERT INTO preview_neon_seed_safety(purpose) VALUES ('fictional-auth-preview')");
+        await client.query('INSERT INTO preview_neon_seed_safety(purpose) VALUES ($1)', [purpose]);
       } finally { await client.end(); }
     },
   });

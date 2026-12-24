@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Optional operator step, never wired to a public workflow. Only an already isolated,
-// unexpired Neon child can be configured. Client secrets go only to a local 0600 file.
+// Only an already isolated, unexpired Neon child can be configured.
+// Management access is step-local; client secrets go only to an owner-only local file.
 import { open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -25,7 +25,9 @@ export async function configureToolsProof(env, { fetcher = fetch, now = Date.now
       headers: { authorization: `Bearer ${env.NEON_API_KEY}`, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(`Neon API ${method}: HTTP ${response.status}. Verify actual state before retrying.`);
+    const endpoint = url.pathname.endsWith('/auth/oauth-provider/clients') ? 'OAuth clients' :
+      url.pathname.endsWith('/auth/plugins/oauth-provider') ? 'OAuth provider' : 'branch attestation';
+    if (!response.ok) throw new Error(`Neon ${endpoint} ${method}: HTTP ${response.status}. Verify actual state before retrying.`);
     try { return await response.json(); } catch { throw new Error(`Neon API ${method} did not return valid JSON.`); }
   };
   const [{ branch: child }, { branch: parent }, auth, { endpoints }, { domains }, { allow_localhost }] = await Promise.all([

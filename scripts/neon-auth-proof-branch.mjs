@@ -10,15 +10,17 @@ export async function proofBranch(mode, e, { fetcher = fetch, onCreate = () => {
   const projectId = e.NEON_PROJECT_ID ?? '';
   const run = e.GITHUB_RUN_ID ?? '';
   const attempt = e.GITHUB_RUN_ATTEMPT ?? '';
+  const suite = e.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' &&
+    e.GITHUB_REF === 'refs/heads/feat/neon-tools-sso' && projectId === 'noisy-wind-48690750';
   if (e.GITHUB_ACTIONS !== 'true' || e.GITHUB_REPOSITORY !== 'manudss/intranet-allegria-2027' ||
-      e.GITHUB_REF !== 'refs/heads/feat/neon-managed-auth' ||
+      (!suite && (e.GITHUB_REF !== 'refs/heads/feat/neon-managed-auth' || e.NEON_TEAM_PROOF_APPLY)) ||
       !/^[1-9][0-9]{0,18}$/.test(run) || !/^[1-9][0-9]{0,4}$/.test(attempt) ||
-      !/^[a-z0-9-]{1,60}$/.test(projectId) || !e.NEON_API_KEY || !['create', 'cleanup'].includes(mode)) {
+      !/^[a-z0-9-]{1,60}$/.test(projectId) || !e.NEON_API_KEY || !['preflight', 'create', 'cleanup'].includes(mode)) {
     throw new Error('Refusing any non-pilot branch, repository or workflow attempt.');
   }
   const proofId = `${run}${attempt.padStart(5, '0')}`;
   const path = `/api/v2/projects/${projectId}`;
-  const name = `preview/neon-auth-proof-${proofId}`;
+  const name = `preview/neon-${suite ? 'tools' : 'auth'}-proof-${proofId}`;
   const api = async (method, target, body) => {
     const response = await fetcher(new URL(target, 'https://console.neon.tech'), {
       method, redirect: 'error', signal: AbortSignal.timeout(15_000),
@@ -68,7 +70,8 @@ export async function proofBranch(mode, e, { fetcher = fetch, onCreate = () => {
     !Number.isFinite(project.data_transfer_bytes) || project.data_transfer_bytes > 4_500_000_000) {
     throw new Error('Neon Free allowance or headroom not verified. No live proof resources created.');
   }
-  const hosted = e.NEON_AUTH_HOSTED_PILOT === 'true';
+  if (mode === 'preflight') return null;
+  const hosted = suite || e.NEON_AUTH_HOSTED_PILOT === 'true';
   const expires = new Date(now() + (hosted ? 240 : 60) * 60 * 1000).toISOString();
   const payload = await api('POST', `${path}/branches`, {
     branch: { parent_id: templateId, name, expires_at: expires, protected: false },
@@ -97,6 +100,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const id = await proofBranch(mode, process.env, { onCreate: async ({ id, proofId, expires }) => {
     appendFileSync(process.env.GITHUB_OUTPUT, `id=${id}\nproof_id=${proofId}\nexpires_at=${expires}\n`);
   } });
-  if (mode === 'create') console.log('Verified and created one automatically expiring child of preview/template within Neon Free allowances.');
+  if (mode === 'preflight') console.log('Neon Free limits and exact preview template verified; no writes.');
+  else if (mode === 'create') console.log('Verified and created one automatically expiring child of preview/template within Neon Free allowances.');
   else console.log(id ? 'Deleted and verified absence of this run’s disposable child.' : 'No branch for this run exists.');
 }

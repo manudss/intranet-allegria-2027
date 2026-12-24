@@ -9,7 +9,7 @@ import { TeamOAuthController } from './team-oauth.controller';
 import { TeamOAuthService } from './team-oauth.service';
 import { NeonAuth } from './neon-auth';
 
-const origin = 'https://al-na-20271225-api.onrender.com';
+const origin = 'https://al-ts-20271225-api.onrender.com';
 const issuer = 'https://ep-fiction.neonauth.us-east-1.aws.neon.tech/allegria_tools_auth_preview/auth';
 const callback = 'https://outil.fixture.test/auth/callback';
 const resource = 'https://outil.fixture.test/';

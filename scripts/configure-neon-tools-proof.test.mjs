@@ -9,7 +9,7 @@ const now = () => Date.parse('2026-12-24T08:00:00Z');
 const project = 'noisy-wind-48690750';
 const child = 'br-alone-proof';
 const parent = 'br-winter-river-b2h8ysln';
-const origin = 'https://al-na-25-api.onrender.com';
+const origin = 'https://al-ts-25-api.onrender.com';
 const issuer = 'https://ep-fixture.neonauth.c-6.eu-central-1.aws.neon.tech/allegria_tools_auth_preview/auth';
 const root = `/api/v2/projects/${project}/branches/${child}`;
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { planToolsProof } from './plan-neon-tools-proof.mjs';
 
 const run = '42';
-const origin = 'https://al-na-42-api.onrender.com';
+const origin = 'https://al-ts-42-api.onrender.com';
 const child = 'br-fixture-child';
 test('plans one proposed client per verified private callback, with distinct resource and consent', () => {
   const p = planToolsProof(origin, run, child);

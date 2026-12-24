@@ -2,6 +2,8 @@ import { demoEmailDomain } from './demo-email';
 import type { DataSource } from 'typeorm';
 import { NeonAuth, neonConfig } from '../../app/core/auth/neon-auth';
 
+export const toolsSeedTarget = 'disposable-tools-preview';
+
 export function assertDisposableSeed(env = process.env) {
   const mode = env.NEON_AUTH_SEED_TARGET;
   const { base, origin } = neonConfig(env);
@@ -11,17 +13,22 @@ export function assertDisposableSeed(env = process.env) {
   const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
   const hostedPilot = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run)
     && new RegExp(`^https://al-na-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin);
-  if (mode !== 'disposable-preview' || !env.DATABASE_URL || !env.DATABASE_URL_DIRECT ||
-      (!localProof && !hostedPilot && !/^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin))) {
+  const tools = mode === toolsSeedTarget;
+  const suitePilot = env.GITHUB_ACTIONS === 'true' && env.GITHUB_REF === 'refs/heads/feat/neon-tools-sso' &&
+    env.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' && /^[1-9][0-9]{0,23}$/.test(run) &&
+    new RegExp(`^https://al-ts-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin);
+  const regular = mode === 'disposable-preview' && (localProof || hostedPilot || /^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin));
+  if (!(tools ? suitePilot : regular) || !env.DATABASE_URL || !env.DATABASE_URL_DIRECT) {
     throw new Error('Seed refused: no confirmed disposable Neon preview target.');
   }
+  const database = tools ? 'allegria_tools_auth_preview' : 'allegria_auth_preview';
   const auth = new URL(base);
   const endpoint = auth.hostname.split('.')[0];
   const direct = new URL(env.DATABASE_URL_DIRECT);
   const pooled = new URL(env.DATABASE_URL);
   if (direct.protocol !== 'postgresql:' || pooled.protocol !== 'postgresql:' ||
       direct.hostname.split('.')[0] !== endpoint || pooled.hostname.split('.')[0] !== `${endpoint}-pooler` ||
-      [auth.pathname, direct.pathname, pooled.pathname].some((path) => path.split('/')[1] !== 'allegria_auth_preview')) {
+      [auth.pathname, direct.pathname, pooled.pathname].some((path) => path.split('/')[1] !== database)) {
     throw new Error('Seed refused: preview DB and Neon Auth do not share the dedicated endpoint/database.');
   }
 }
@@ -38,7 +45,8 @@ export function demoSeedPassword(fixturePassword: string, env = process.env): st
 export async function assertDisposableDatabase(ds: DataSource) {
   if (process.env.NEON_AUTH_SEED_TARGET === 'ci-fixture') return;
   const [row] = await ds.query('SELECT purpose FROM preview_neon_seed_safety');
-  if (row?.purpose !== 'fictional-auth-preview') throw new Error('Seed refused: preview DB marker missing.');
+  const purpose = process.env.NEON_AUTH_SEED_TARGET === toolsSeedTarget ? 'fictional-tools-preview' : 'fictional-auth-preview';
+  if (row?.purpose !== purpose) throw new Error('Seed refused: preview DB marker missing.');
 }
 
 export async function linkDemoIdentities(ds: DataSource, password: string) {

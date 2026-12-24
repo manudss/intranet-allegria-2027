@@ -7,7 +7,7 @@ const fixture = JSON.parse(readFileSync(new URL('./fixtures/neon-team-oauth-priv
 
 export function planToolsProof(origin, run, branch) {
   if (!/^[1-9][0-9]{0,23}$/.test(run ?? '') || !/^br-[a-z0-9-]{1,59}$/.test(branch ?? '') ||
-      !new RegExp(`^https://al-na-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin ?? '')) {
+      !new RegExp(`^https://al-ts-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin ?? '')) {
     throw new Error('Indicate this dedicated test run, child branch and exact disposable app origin.');
   }
   if (['br-muddy-unit-b2qd1ucv', 'br-winter-river-b2h8ysln'].includes(branch) || run === '5154400073300001') {

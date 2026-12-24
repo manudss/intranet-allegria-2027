@@ -39,6 +39,12 @@ def control(args, state):
             raise RuntimeError('Provide three distinct nonprivileged loopback ports')
         subprocess.run([sys.executable, '-c', 'from importlib.metadata import version; assert version("mailman")=="3.3.10"'], check=True)
         password = secrets.token_hex(32)
+        # Only the isolated interactive fixture opts in. Keep inbound, outbound, pipeline,
+        # REST, LMTP and virgin (welcome/notification) handling active for the real assertions.
+        compact_runners = ''
+        if args.compact_interactive_fixture:
+            compact_runners = ''.join(f'\n[runner.{name}]\nstart: no\n' for name in (
+                'archive', 'bounces', 'command', 'retry', 'task', 'digest'))
         cfg.write_text(f'''[mailman]
 layout: here
 sender_headers: from
@@ -57,7 +63,7 @@ lmtp_host: {HOST}
 lmtp_port: {args.lmtp}
 smtp_host: {HOST}
 smtp_port: {args.smtp_capture}
-''')
+{compact_runners}''')
         control_file.write_text(json.dumps({'rest': args.rest, 'lmtp': args.lmtp, 'smtp': args.smtp_capture, 'password': password}))
         print('Private lab installed, not started.')
         return
@@ -113,6 +119,8 @@ if __name__ == '__main__':
     p.add_argument('--rest', type=int)
     p.add_argument('--lmtp', type=int)
     p.add_argument('--smtp-capture', type=int)
+    p.add_argument('--compact-interactive-fixture', action='store_true',
+                   help='Disable runners unrelated to the isolated interactive fixture at installation')
     args = p.parse_args()
     os.umask(0o077)
     if args.state.is_symlink():

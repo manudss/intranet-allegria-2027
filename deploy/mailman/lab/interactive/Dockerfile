@@ -13,6 +13,8 @@ RUN mkdir -p /opt/rehearsal-fixtures && bash deploy/mailman/lab/intranet/prepare
 ENV ALEGRIA_REHEARSAL_SOURCE_LAB=/opt/alegria-rehearsal/deploy/mailman/lab \
     ALEGRIA_REHEARSAL_FIXTURE_DIR=/opt/rehearsal-fixtures \
     ALEGRIA_REHEARSAL_PG_BIN=/usr/lib/postgresql/15/bin \
+    ALEGRIA_COMPACT_REHEARSAL=1 MALLOC_ARENA_MAX=2 \
+    NODE_OPTIONS="--max-old-space-size=96 --max-semi-space-size=4" \
     PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER node
 # No port declaration or publication. The only HTTP listener is loopback by default.

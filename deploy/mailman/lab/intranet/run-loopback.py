@@ -70,7 +70,8 @@ def run_scenario(temp, web, inbound, smtp, db):
     def command(action, *params):
         subprocess.run([sys.executable, str(source_lab/'service.py'), '--state', str(state), action, *params], check=True, timeout=45)
     def install():
-        command('install', '--rest', str(web), '--lmtp', str(inbound), '--smtp-capture', str(smtp))
+        compact = ['--compact-interactive-fixture'] if os.environ.get('ALEGRIA_COMPACT_REHEARSAL') == '1' else []
+        command('install', '--rest', str(web), '--lmtp', str(inbound), '--smtp-capture', str(smtp), *compact)
         assert not (state/'core/master.pid').exists()
         settings = json.loads((state/'lab.json').read_text())
         command('start')

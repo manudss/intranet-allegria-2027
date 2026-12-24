@@ -10,16 +10,15 @@ permissions:
   pull-requests: read
   packages: write
 
-concurrency:
-  group: neon-auth-https-disposable-first-render
-  cancel-in-progress: false
-
 jobs:
   pilot:
     if: >-
       github.repository == 'manudss/intranet-allegria-2027' &&
       github.actor == 'manudss' &&
       contains(github.event.head_commit.message, '[neon-auth-https-pilot]')
+    concurrency:
+      group: neon-auth-https-disposable-first-render
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 310
     env:

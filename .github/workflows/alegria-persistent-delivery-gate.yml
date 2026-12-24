@@ -1,0 +1,50 @@
+name: Check Alegria persistent delivery source
+
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        required: true
+        type: string
+    outputs:
+      allowed:
+        value: ${{ jobs.gate.outputs.allowed }}
+      sha:
+        value: ${{ jobs.gate.outputs.sha }}
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      allowed: ${{ steps.check.outputs.allowed }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: Require exact SHA before checkout
+        env:
+          DELIVERY_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -eu
+          [[ "$DELIVERY_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - name: Read checker from the trusted workflow commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          persist-credentials: false
+      - name: Check out the exact source to inspect, without running it
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: source
+          persist-credentials: false
+      - name: Reject protected managed-identity trees
+        id: check
+        env:
+          DELIVERY_SOURCE_SHA: ${{ inputs.source_sha }}
+          DELIVERY_SOURCE_DIR: source
+        run: node control/scripts/alegria-persistent-delivery-gate.mjs

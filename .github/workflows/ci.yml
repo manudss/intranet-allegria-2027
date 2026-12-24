@@ -16,6 +16,13 @@ on:
       - 'scripts/alegria-preview2.test.mjs'
       - 'scripts/render-pr-previews.test.mjs'
       - 'docs/alegria-preview2.md'
+      - '.github/workflows/alegria-persistent-delivery-gate.yml'
+      - '.github/workflows/alegria-delivery-gate-checks.yml'
+      - '.github/workflows/preproduction-deploy.yml'
+      - '.github/workflows/prod-deploy.yml'
+      - 'scripts/alegria-persistent-delivery-gate.mjs'
+      - 'scripts/alegria-persistent-delivery-gate.test.mjs'
+      - 'docs/alegria-persistent-delivery-gate.md'
 
 permissions:
   contents: read

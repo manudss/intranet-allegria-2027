@@ -26,10 +26,17 @@ on:
       - 'scripts/alegria-preview2.test.mjs'
       - 'scripts/render-pr-previews.test.mjs'
       - 'docs/alegria-preview2.md'
+      - '.github/workflows/alegria-persistent-delivery-gate.yml'
+      - '.github/workflows/alegria-delivery-gate-checks.yml'
+      - '.github/workflows/preproduction-deploy.yml'
+      - '.github/workflows/prod-deploy.yml'
+      - 'scripts/alegria-persistent-delivery-gate.mjs'
+      - 'scripts/alegria-persistent-delivery-gate.test.mjs'
+      - 'docs/alegria-persistent-delivery-gate.md'
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Branche, tag ou sha a builder (defaut : la branche par defaut)'
+        description: 'SHA complet a builder (defaut = main)'
         required: false
         default: ''
 
@@ -42,7 +49,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  delivery-gate:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/alegria-persistent-delivery-gate.yml
+    with:
+      source_sha: ${{ github.event_name == 'workflow_dispatch' && inputs.ref != '' && inputs.ref || github.sha }}
+
   build:
+    needs: delivery-gate
+    if: needs.delivery-gate.outputs.allowed == 'true'
     name: Build + push ghcr.io/${{ github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -50,7 +66,8 @@ jobs:
       - name: Checkout du ref exact a builder
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref != '' && inputs.ref || github.sha }}
+          ref: ${{ needs.delivery-gate.outputs.sha }}
+          persist-credentials: false
 
       - name: Resolution du sha et des tags
         id: t

@@ -27,6 +27,13 @@ on:
       - 'scripts/alegria-preview2.test.mjs'
       - 'scripts/render-pr-previews.test.mjs'
       - 'docs/alegria-preview2.md'
+      - '.github/workflows/alegria-persistent-delivery-gate.yml'
+      - '.github/workflows/alegria-delivery-gate-checks.yml'
+      - '.github/workflows/preproduction-deploy.yml'
+      - '.github/workflows/prod-deploy.yml'
+      - 'scripts/alegria-persistent-delivery-gate.mjs'
+      - 'scripts/alegria-persistent-delivery-gate.test.mjs'
+      - 'docs/alegria-persistent-delivery-gate.md'
   workflow_dispatch:
     inputs:
       reseed:
@@ -50,13 +57,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  delivery-gate:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/alegria-persistent-delivery-gate.yml
+    with:
+      source_sha: ${{ github.sha }}
+
   image:
+    needs: delivery-gate
+    if: needs.delivery-gate.outputs.allowed == 'true'
     name: Build and push demo image
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.delivery-gate.outputs.sha }}
           persist-credentials: false
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -70,14 +87,14 @@ jobs:
           file: Dockerfile.preview
           push: true
           tags: |
-            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:${{ needs.delivery-gate.outputs.sha }}
             ${{ env.IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
   deploy:
     name: Deploy to the Oracle VM
-    needs: image
+    needs: [delivery-gate, image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -85,6 +102,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.delivery-gate.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:

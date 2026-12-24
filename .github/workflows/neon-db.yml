@@ -16,6 +16,13 @@ on:
       - 'scripts/alegria-preview2.test.mjs'
       - 'scripts/render-pr-previews.test.mjs'
       - 'docs/alegria-preview2.md'
+      - '.github/workflows/alegria-persistent-delivery-gate.yml'
+      - '.github/workflows/alegria-delivery-gate-checks.yml'
+      - '.github/workflows/preproduction-deploy.yml'
+      - '.github/workflows/prod-deploy.yml'
+      - 'scripts/alegria-persistent-delivery-gate.mjs'
+      - 'scripts/alegria-persistent-delivery-gate.test.mjs'
+      - 'docs/alegria-persistent-delivery-gate.md'
   workflow_dispatch:
 
 permissions:
@@ -26,14 +33,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  delivery-gate:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/alegria-persistent-delivery-gate.yml
+    with:
+      source_sha: ${{ github.sha }}
+
   seed-template:
-    if: github.ref == 'refs/heads/main'
+    needs: delivery-gate
+    if: needs.delivery-gate.outputs.allowed == 'true'
     name: Migrate and seed only the disposable template
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.delivery-gate.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:

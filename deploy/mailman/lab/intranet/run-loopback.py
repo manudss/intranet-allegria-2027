@@ -53,6 +53,7 @@ def verify(temp):
                 response = 'OK'
                 phase = parse_qs(urlparse(self.path).query)['phase'][0]
                 assert phase in checkpoint and not checkpoint[phase]
+                print(f'Fixture checkpoint: {phase}', flush=True)
                 if phase == 'added':
                     assert not sink.messages, 'subscription generated mail'
                     core.post(inbound, OWNER, 'fictitious-added')
@@ -81,6 +82,9 @@ def verify(temp):
                 self.end_headers()
                 self.wfile.write(b'OK')
             except Exception as exc:
+                safe = {'Added member did not receive fixture', 'Removed member received fixture'}
+                hint = str(exc) if str(exc) in safe else type(exc).__name__
+                print(f'Fixture probe failure: {hint}', flush=True)
                 self.send_response(500)
                 self.end_headers()
                 self.wfile.write(str(exc).encode())

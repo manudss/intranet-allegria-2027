@@ -31,15 +31,21 @@ CHECKS = (
 
 def replay():
     try:
+        child_env = {key: os.environ[key] for key in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ',
+                     'PYTHONDONTWRITEBYTECODE', 'ALEGRIA_REHEARSAL_SOURCE_LAB') if key in os.environ}
         run = subprocess.run([sys.executable, str(FIXTURES/'run-loopback.py')],
-                             cwd=FIXTURES, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             cwd=FIXTURES, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True, timeout=135, check=False)
         ok = run.returncode == 0 and all(marker in run.stdout for marker, _ in CHECKS)
         if not ok and ACCESS is None and os.environ.get('ALEGRIA_REHEARSAL_CI_DIAGNOSTICS') == '1':
             # Never log generated Core credentials in the public CI output.
-            safe_classes = ('AssertionError', 'RuntimeError', 'PermissionError', 'OSError', 'TimeoutExpired')
+            safe_classes = ('AssertionError', 'RuntimeError', 'PermissionError', 'OSError', 'TimeoutExpired', 'TypeError', 'AggregateError', 'CalledProcessError')
             for line in run.stdout.splitlines():
-                if line.lstrip().startswith('File "'):
+                if line.startswith(('Fixture checkpoint: ', 'Fixture probe failure: ')):
+                    print(line[:140], flush=True)
+                elif line.lstrip().startswith('at run ('):
+                    print(line.split(')', 1)[0] + ')', flush=True)
+                elif line.lstrip().startswith('File "'):
                     print(line.split(', in ')[0], flush=True)
                 elif line.startswith(tuple(item + ':' for item in safe_classes)):
                     message = line.split(':', 1)[0]

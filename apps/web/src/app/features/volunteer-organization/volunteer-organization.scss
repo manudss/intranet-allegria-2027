@@ -59,8 +59,8 @@
   border-block-start: 0;
 }
 .org-column button {
-  --t-padding: 0.55rem;
-  font-size: 0.92rem;
+  --t-padding: 0.35rem;
+  font-size: clamp(0.76rem, 1.28vw, 0.92rem);
   inline-size: 100%;
   min-block-size: 3.35rem;
   white-space: normal;

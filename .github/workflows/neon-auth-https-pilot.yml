@@ -1,8 +1,8 @@
-name: Branch-only Neon Auth HTTPS pilot
+name: Better Auth PR 96 HTTPS rehearsal (second Render only)
 
 on:
   push:
-    branches: [feat/neon-managed-auth, feat/neon-auth-review]
+    branches: [feat/neon-auth-review-preview2]
 
 permissions:
   actions: read
@@ -15,7 +15,7 @@ jobs:
     if: >-
       github.repository == 'manudss/intranet-allegria-2027' &&
       github.actor == 'manudss' &&
-      contains(github.event.head_commit.message, '[neon-auth-https-pilot]')
+      contains(github.event.head_commit.message, '[neon-auth-preview2-pilot]')
     concurrency:
       group: neon-auth-https-disposable-first-render
       cancel-in-progress: false
@@ -23,39 +23,45 @@ jobs:
     timeout-minutes: 310
     env:
       NEON_AUTH_HOSTED_PILOT: 'true'
-      RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
-      RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
+      RENDER_OWNER_ID: tea-dbppb5d9fdbs73f1fqf0
       NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Require a fresh opt-in with no changes since a green branch commit
+      - name: Require a fresh opt-in and verify the separate draft PR head
+        id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git diff --quiet HEAD^ HEAD
           parent=$(git rev-parse HEAD^)
-          case "$GITHUB_REF_NAME" in
-            feat/neon-managed-auth|feat/neon-auth-review) ;;
-            *) exit 1 ;;
-          esac
+          test "$GITHUB_REF_NAME" = 'feat/neon-auth-review-preview2'
           gh run list --workflow ci.yml --commit "$parent" --branch "$GITHUB_REF_NAME" --event push --limit 10 --json conclusion --jq '[.[] | select(.conclusion == "success")] | length' | grep -Ex '[1-9][0-9]*'
-          if [[ "$GITHUB_REF_NAME" == 'feat/neon-auth-review' ]]; then
-            pr=$(gh api 'repos/manudss/intranet-allegria-2027/pulls?state=open&base=main&head=manudss%3Afeat%2Fneon-auth-review')
-            jq -e --arg sha "$GITHUB_SHA" 'length == 1 and (.[0] | .draft == true and .head.sha == $sha and .head.ref == "feat/neon-auth-review" and .head.repo.full_name == "manudss/intranet-allegria-2027" and .base.repo.full_name == "manudss/intranet-allegria-2027" and .base.ref == "main")' <<< "$pr"
-            jq -r '.[0].number | "Review preview for draft PR #\(.)."' <<< "$pr" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          test "$RENDER_OWNER_ID" = 'tea-dagn51gu01pc738kbmgg'
-          test "$RENDER_ENVIRONMENT_ID" = 'evm-dbhn6u8ae00c73e74u8g'
+          pr=$(gh api repos/manudss/intranet-allegria-2027/pulls/96)
+          jq -e '.number == 96 and .state == "open" and .draft == true and .head.ref == "feat/neon-auth-review" and .head.repo.full_name == "manudss/intranet-allegria-2027" and .base.repo.full_name == "manudss/intranet-allegria-2027" and .base.ref == "main"' <<< "$pr"
+          sha=$(jq -r .head.sha <<< "$pr")
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          gh run list --workflow ci.yml --commit "$sha" --branch feat/neon-auth-review --event push --limit 10 --json conclusion --jq '[.[] | select(.conclusion == "success")] | length' | grep -Ex '[1-9][0-9]*'
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+          printf 'Draft PR #96 runtime: %s\n' "$sha" >> "$GITHUB_STEP_SUMMARY"
+          test "$RENDER_OWNER_ID" = 'tea-dbppb5d9fdbs73f1fqf0'
           printf 'NEON_AUTH_PREVIEW_ENV_FILE=%s/neon-https-pilot.env\nNEON_AUTH_PILOT_SEED_FILE=%s/neon-https-seed.env\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Check out the exact PR app separately
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.candidate.outputs.sha }}
+          path: candidate
+          persist-credentials: false
       - run: npm ci
+      - run: npm ci
+        working-directory: candidate
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -66,22 +72,22 @@ jobs:
         id: image
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile.preview
+          context: candidate
+          file: candidate/Dockerfile.preview
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/${{ github.repository }}:neon-auth-https-pilot-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Reserve the locked free Render service in Allegria2027 dev
+          tags: ghcr.io/${{ github.repository }}:neon-auth-preview2-pr96-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Reserve one locked free image service in the exact second workspace
         id: render
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
           PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
         run: |
           node scripts/render-neon-auth-preview.mjs reserve
           echo 'Locked Render reservation. The operator has 12 minutes to enter the seed password in this new service only.' >> "$GITHUB_STEP_SUMMARY"
       - name: Wait twelve minutes for one scheduled credential handoff, then read only once
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
           PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
           PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
         run: |
@@ -92,14 +98,6 @@ jobs:
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/neon-auth-proof-branch.mjs create
-      - name: Detect the private capture handoff without reading its values
-        run: |
-          set -euo pipefail
-          if grep -q '^NEON_AUTH_CAPTURE_SMTP_USERNAME=' "$NEON_AUTH_PILOT_SEED_FILE" &&
-             grep -q '^NEON_AUTH_CAPTURE_SMTP_PASSWORD=' "$NEON_AUTH_PILOT_SEED_FILE"; then
-            printf 'NEON_AUTH_EMAIL_LINKS_MODE=capture\n' >> "$GITHUB_ENV"
-            printf 'Private capture handoff supplied; the isolated branch will be configured for captured mail.\n' >> "$GITHUB_STEP_SUMMARY"
-          fi
       - name: Configure managed Better Auth only on the isolated database
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -107,9 +105,7 @@ jobs:
           NEON_AUTH_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
           NEON_AUTH_APP_ORIGIN: ${{ steps.render.outputs.url }}
           NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
-          NEON_AUTH_CAPTURE_SMTP_HOST: mailpit.alegria2027.fr
-          NEON_AUTH_CAPTURE_SMTP_PORT: '465'
-        run: node --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/provision-neon-auth-preview.mjs
+        run: node scripts/provision-neon-auth-preview.mjs
       - name: Migrate and seed fictional accounts without logging the password
         run: |
           node --input-type=module <<'NODE'
@@ -120,12 +116,19 @@ jobs:
           appendFileSync(path, `FAMILY_HEALTH_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}\n`);
           process.loadEnvFile(path);
           process.loadEnvFile(process.env.NEON_AUTH_PILOT_SEED_FILE);
-          execFileSync('npm', ['run', 'migration:run'], { stdio: 'inherit' });
-          execFileSync('npm', ['run', 'seed:api:small'], { stdio: 'inherit' });
+          execFileSync('npm', ['run', 'migration:run'], { cwd: 'candidate', stdio: 'inherit' });
+          execFileSync('npm', ['run', 'seed:api:small'], { cwd: 'candidate', stdio: 'inherit' });
           NODE
+      - name: Check that the draft still points to the same verified runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNTIME: ${{ steps.candidate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gh api repos/manudss/intranet-allegria-2027/pulls/96 | jq -e --arg sha "$EXPECTED_RUNTIME" '.state == "open" and .draft == true and .head.sha == $sha'
       - name: Remove the seed secret from Render and deploy with branch-local runtime credentials
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
           PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
           PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
           NEON_AUTH_PILOT_EXPIRES_AT: ${{ steps.neon.outputs.expires_at }}
@@ -142,7 +145,10 @@ jobs:
             sleep 15
           done
           node --env-file="$NEON_AUTH_PREVIEW_ENV_FILE" --env-file="$NEON_AUTH_PILOT_SEED_FILE" scripts/check-neon-auth-preview.mjs
-          printf 'Verified HTTPS pilot: %s/ and %s/m/\nExpires at: %s\n' "$API_URL" "$API_URL" "$EXPIRES_AT" >> "$GITHUB_STEP_SUMMARY"
+          site_status=$(curl --silent --fail --max-time 20 --output "$RUNNER_TEMP/neon-pilot-site.html" --write-out '%{response_code}' "$API_URL/site/")
+          test "$site_status" = 200
+          grep -qi '<html' "$RUNNER_TEMP/neon-pilot-site.html"
+          printf 'Verified HTTPS: %s/ | %s/m/ | %s/site/ | %s/health\nExpires at: %s\n' "$API_URL" "$API_URL" "$API_URL" "$API_URL" "$EXPIRES_AT" >> "$GITHUB_STEP_SUMMARY"
       - name: Remove the local seed and database credentials
         if: always() && steps.image.outcome == 'success'
         run: rm -f -- "$NEON_AUTH_PILOT_SEED_FILE" "$NEON_AUTH_PREVIEW_ENV_FILE"
@@ -159,7 +165,7 @@ jobs:
       - name: Delete and verify the exact disposable Render service
         if: always() && steps.render.outcome != 'skipped' && steps.image.outcome == 'success'
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
           PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
           PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
         run: node scripts/render-neon-auth-preview.mjs cleanup

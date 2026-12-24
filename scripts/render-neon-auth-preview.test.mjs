@@ -2,20 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderPreview } from './render-neon-auth-preview.mjs';
 
-const owner = 'tea-dagn51gu01pc738kbmgg';
-const environment = 'evm-dbhn6u8ae00c73e74u8g';
+const owner = 'tea-dbppb5d9fdbs73f1fqf0';
 const name = 'al-na-14200002-api';
 const url = `https://${name}.onrender.com`;
 const image = `ghcr.io/manudss/intranet-allegria-2027@sha256:${'a'.repeat(64)}`;
 const env = {
-  GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/feat/neon-managed-auth', GITHUB_REPOSITORY: 'manudss/intranet-allegria-2027',
+  GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/feat/neon-auth-review-preview2', GITHUB_REPOSITORY: 'manudss/intranet-allegria-2027',
   GITHUB_RUN_ID: '142', GITHUB_RUN_ATTEMPT: '2', NEON_AUTH_HOSTED_PILOT: 'true',
-  PREVIEW_RENDER_SERVICE_ID: 'srv-example', RENDER_OWNER_ID: owner, RENDER_ENVIRONMENT_ID: environment,
+  PREVIEW_RENDER_SERVICE_ID: 'srv-example', RENDER_OWNER_ID: owner,
   RENDER_API_KEY: 'fixture-not-a-real-key', PREVIEW_IMAGE: image, NEON_AUTH_PILOT_EXPIRES_AT: new Date(Date.now() + 3600000).toISOString(),
 };
-function mock({ plan = 'free', present = true, wrongOwner = false, extraEnv = [] } = {}) {
+function mock({ plan = 'free', present = true, wrongOwner = false, wrongMarker = false, extraEnv = [] } = {}) {
   const service = { id: 'srv-example', type: 'web_service', name, ownerId: wrongOwner ? 'tea-other' : owner,
-    environmentId: environment, serviceDetails: { runtime: 'image', plan, url } };
+    environmentId: null, serviceDetails: { runtime: 'image', plan, url } };
   const writes = [];
   let envVars = [{ key: 'NEON_AUTH_PREVIEW_LOCK', value: 'awaiting-configuration' },
     { key: 'NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD', value: 'TestFixtureOnlyDeliberatelyFake2026' }, ...extraEnv];
@@ -25,6 +24,7 @@ function mock({ plan = 'free', present = true, wrongOwner = false, extraEnv = []
     const path = request.pathname;
     if (method === 'GET') {
       if (path === '/v1/owners') return json([{ owner: { id: owner } }]);
+      if (path === '/v1/services/srv-dbppdod9fdbs73f1o5d0') return json({ id: 'srv-dbppdod9fdbs73f1o5d0', name: 'iam-demo-apps', ownerId: wrongMarker ? 'tea-other' : owner });
       if (path === '/v1/services') return json(present ? [{ service }] : []);
       if (path === '/v1/services/srv-example') return present ? json(service) : new Response(null, { status: 404 });
       if (path === '/v1/services/srv-example/env-vars') return json(envVars.map((envVar) => ({ envVar })));
@@ -40,7 +40,7 @@ function mock({ plan = 'free', present = true, wrongOwner = false, extraEnv = []
 }
 
 test('never reserves on another branch, account, or id', async () => {
-  for (const mutation of [{ GITHUB_REF: 'refs/heads/main' }, { RENDER_OWNER_ID: 'tea-other' }, { RENDER_ENVIRONMENT_ID: 'evm-other' }]) {
+  for (const mutation of [{ GITHUB_REF: 'refs/heads/main' }, { RENDER_OWNER_ID: 'tea-dagn51gu01pc738kbmgg' }, { RENDER_ENVIRONMENT_ID: 'evm-other' }]) {
     const api = mock({ present: false });
     await assert.rejects(renderPreview('reserve', { ...env, ...mutation }, api));
     assert.deepEqual(api.writes, []);
@@ -73,27 +73,18 @@ test('removes the hosted seed password before deploying, with a deadline, and cl
   assert.deepEqual(wrong.writes, []);
 });
 
-test('hands the optional private capture values to the same job and refuses a partial handoff', async () => {
-  const capture = [{ key: 'NEON_AUTH_CAPTURE_SMTP_USERNAME', value: 'alegria-neon' },
-    { key: 'NEON_AUTH_CAPTURE_SMTP_PASSWORD', value: 'fixture-only-capture-secret' }];
-  const api = mock({ extraEnv: capture });
-  assert.deepEqual((await renderPreview('credential', env, api)).capture,
-    { NEON_AUTH_CAPTURE_SMTP_USERNAME: 'alegria-neon', NEON_AUTH_CAPTURE_SMTP_PASSWORD: 'fixture-only-capture-secret' });
-  assert.equal(api.writes.length, 0);
-  const partial = mock({ extraEnv: [capture[0]] });
-  await assert.rejects(renderPreview('credential', env, partial));
-  assert.deepEqual(partial.writes, []);
-  const none = mock();
-  assert.deepEqual((await renderPreview('credential', env, none)).capture, {});
-});
-
-test('review preview allows a fictional seed and rejects all SMTP credential handoffs', async () => {
-  const review = { ...env, GITHUB_REF: 'refs/heads/feat/neon-auth-review' };
-  assert.deepEqual((await renderPreview('credential', review, mock())).capture, {});
+test('accepts only the fictional seed and rejects any SMTP credential handoff on the second account', async () => {
+  assert.equal((await renderPreview('credential', env, mock())).password.length > 24, true);
   const api = mock({ extraEnv: [
     { key: 'NEON_AUTH_CAPTURE_SMTP_USERNAME', value: 'fixture-user' },
     { key: 'NEON_AUTH_CAPTURE_SMTP_PASSWORD', value: 'fixture-secret' },
   ] });
-  await assert.rejects(renderPreview('credential', review, api), /fictional seed only/);
+  await assert.rejects(renderPreview('credential', env, api), /fictional seed only/);
+  assert.deepEqual(api.writes, []);
+});
+
+test('refuses a workspace marker mismatch without making any write', async () => {
+  const api = mock({ present: false, wrongMarker: true });
+  await assert.rejects(renderPreview('reserve', env, api), /second workspace/);
   assert.deepEqual(api.writes, []);
 });

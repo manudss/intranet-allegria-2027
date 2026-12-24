@@ -4,7 +4,7 @@ import { proofBranch } from './neon-auth-proof-branch.mjs';
 
 const env = {
   GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'manudss/intranet-allegria-2027',
-  GITHUB_REF: 'refs/heads/feat/neon-managed-auth', GITHUB_RUN_ID: '142', GITHUB_RUN_ATTEMPT: '2',
+  GITHUB_REF: 'refs/heads/feat/neon-auth-review-preview2', GITHUB_RUN_ID: '142', GITHUB_RUN_ATTEMPT: '2',
   NEON_PROJECT_ID: 'project-example', NEON_API_KEY: 'fixture-only',
 };
 const path = '/api/v2/projects/project-example';

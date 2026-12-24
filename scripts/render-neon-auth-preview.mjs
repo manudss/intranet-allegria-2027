@@ -13,17 +13,14 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   const pr = e.PR_NUMBER ?? '';
   const run = e.GITHUB_RUN_ID ?? '';
   const attempt = e.GITHUB_RUN_ATTEMPT ?? '';
-  const pilot = e.GITHUB_ACTIONS === 'true' && ['refs/heads/feat/neon-managed-auth', 'refs/heads/feat/neon-auth-review'].includes(e.GITHUB_REF) && !pr &&
+  const pilot = e.GITHUB_ACTIONS === 'true' && e.GITHUB_REF === 'refs/heads/feat/neon-auth-review-preview2' && !pr &&
     /^[1-9][0-9]{0,18}$/.test(run) && /^[1-9][0-9]{0,4}$/.test(attempt) &&
-    e.NEON_AUTH_HOSTED_PILOT === 'true' && e.RENDER_OWNER_ID === 'tea-dagn51gu01pc738kbmgg' &&
-    e.RENDER_ENVIRONMENT_ID === 'evm-dbhn6u8ae00c73e74u8g';
-  if (!(pilot ? ['reserve', 'credential', 'deploy', 'cleanup'] : ['reserve', 'credential', 'deploy']).includes(mode) || e.GITHUB_REPOSITORY !== repository ||
-    (!pilot && (!/^[1-9][0-9]{0,5}$/.test(pr) || e.RENDER_NEON_AUTH_FREE_PILOT !== 'approved')) ||
-    !/^tea-[a-z0-9]+$/.test(e.RENDER_OWNER_ID ?? '') || !/^(env|evm)-[a-z0-9]+$/.test(e.RENDER_ENVIRONMENT_ID ?? '') ||
+    e.NEON_AUTH_HOSTED_PILOT === 'true' && e.RENDER_OWNER_ID === 'tea-dbppb5d9fdbs73f1fqf0' && !e.RENDER_ENVIRONMENT_ID;
+  if (!pilot || !['reserve', 'credential', 'deploy', 'cleanup'].includes(mode) || e.GITHUB_REPOSITORY !== repository ||
     !e.RENDER_API_KEY || !imagePattern.test(e.PREVIEW_IMAGE ?? '')) {
     throw new Error('A verified Alegria Render workspace, development environment and explicit free pilot gate are required.');
   }
-  const name = pilot ? `al-na-${run}${attempt.padStart(5, '0')}-api` : `al-pr${pr}-api`;
+  const name = `al-na-${run}${attempt.padStart(5, '0')}-api`;
   const origin = new RegExp(`^https://${name}(?:-[a-z0-9]+)?\\.onrender\\.com$`);
   const api = async (method, path, body, allowAbsent = false) => {
     const response = await fetcher(new URL(`/v1${path}`, 'https://api.render.com'), {
@@ -37,9 +34,14 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   };
   const owners = await api('GET', '/owners');
   if (!owners.some((item) => (item.owner ?? item).id === e.RENDER_OWNER_ID)) throw new Error('Render owner was not verified.');
+  const markerRead = await api('GET', '/services/srv-dbppdod9fdbs73f1o5d0');
+  const marker = markerRead.service ?? markerRead;
+  if (marker?.id !== 'srv-dbppdod9fdbs73f1o5d0' || marker.ownerId !== e.RENDER_OWNER_ID || marker.name !== 'iam-demo-apps') {
+    throw new Error('Could not independently identify the second workspace.');
+  }
   const verify = (service) => {
     if (!/^srv-[a-z0-9]+$/.test(service.id) || service.name !== name || service.ownerId !== e.RENDER_OWNER_ID ||
-      service.environmentId !== e.RENDER_ENVIRONMENT_ID || service.type !== 'web_service' ||
+      service.environmentId || service.type !== 'web_service' ||
       service.serviceDetails?.runtime !== 'image' || service.serviceDetails?.plan !== 'free' ||
       !origin.test(service.serviceDetails?.url ?? '')) throw new Error('Not the verified free image service for this PR.');
     return service;
@@ -60,7 +62,7 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   if (mode === 'reserve') {
     if ((await listed()).length) throw new Error('PR service already exists. Refusing to adopt it.');
     const response = await api('POST', '/services', {
-      type: 'web_service', name, ownerId: e.RENDER_OWNER_ID, environmentId: e.RENDER_ENVIRONMENT_ID,
+      type: 'web_service', name, ownerId: e.RENDER_OWNER_ID,
       autoDeployTrigger: 'off', image: { ownerId: e.RENDER_OWNER_ID, imagePath: e.PREVIEW_IMAGE },
       // Initial start is deliberately stopped; it gets no DB URL or auth credentials yet.
       envVars: [{ key: 'NEON_AUTH_PREVIEW_LOCK', value: 'awaiting-configuration' }],
@@ -83,30 +85,20 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
     const password = seeds[0]?.value;
     if (seeds.length !== 1 || !/^[A-Za-z0-9]{24,128}$/.test(password ?? '')) throw new Error('The private hosted seed credential was not supplied correctly.');
     const supplied = captureKeys.map(rows);
-    if (e.GITHUB_REF === 'refs/heads/feat/neon-auth-review' && supplied.some((items) => items.length)) {
+    if (supplied.some((items) => items.length)) {
       throw new Error('The review pilot accepts the fictional seed only, not mail capture credentials.');
     }
-    if (supplied.some((items) => items.length > 1) || supplied[0].length !== supplied[1].length) {
-      throw new Error('The private capture handoff must carry both SMTP values or neither.');
-    }
-    const capture = supplied[0].length === 0 ? {} : Object.fromEntries(captureKeys.map((key, index) => {
-      const value = supplied[index][0].value;
-      if (!/^[\x21-\x7e]{1,256}$/.test(value ?? '')) throw new Error('The private capture handoff is malformed.');
-      return [key, value];
-    }));
-    return { password, capture };
+    return { password };
   }
   if (values.NEON_AUTH_APP_ORIGIN !== service.serviceDetails.url || labels.some((key) => !values[key])) {
     throw new Error('Credentials do not come from the verified disposable preview configuration.');
   }
-  const emailMode = values.NEON_AUTH_EMAIL_LINKS_MODE;
-  if (emailMode && emailMode !== 'capture') throw new Error('Only private captured auth email is allowed in preview.');
+  if (values.NEON_AUTH_EMAIL_LINKS_MODE) throw new Error('Capture may only be configured by the operator after exact-target review.');
   const expiry = Date.parse(e.NEON_AUTH_PILOT_EXPIRES_AT ?? '');
   if (pilot && (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 240 * 60_000)) throw new Error('A bounded Render pilot expiration is required.');
   await api('PUT', `${path}/env-vars`, [
     ...labels.map((key) => ({ key, value: values[key] })),
     ...(pilot ? [{ key: 'NEON_AUTH_PILOT_EXPIRES_AT', value: e.NEON_AUTH_PILOT_EXPIRES_AT }] : []),
-    ...(emailMode ? [{ key: 'NEON_AUTH_EMAIL_LINKS_MODE', value: emailMode }] : []),
     { key: 'PREVIEW_DEPLOYMENT', value: 'true' },
     { key: 'NEON_AUTH_PREVIEW_LOCK', value: 'configured' },
     { key: 'CORS_ORIGIN', value: service.serviceDetails.url },
@@ -129,9 +121,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(info ? `Deleted and verified absence of the exact disposable Render service ${info.id}.` : 'No disposable Render service for this run exists.');
   } else if (mode === 'credential') {
     if (!e.NEON_AUTH_PILOT_SEED_FILE?.startsWith('/')) throw new Error('A private seed credential file path is required.');
-    const lines = [`NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD=${info.password}`,
-      ...Object.entries(info.capture).map(([key, value]) => `${key}=${value}`)];
-    writeFileSync(e.NEON_AUTH_PILOT_SEED_FILE, `${lines.join('\n')}\n`, { flag: 'wx', mode: 0o600 });
+    writeFileSync(e.NEON_AUTH_PILOT_SEED_FILE, `NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD=${info.password}\n`, { flag: 'wx', mode: 0o600 });
     console.log('Received the private seed credential without printing it.');
   } else {
     if (!e.GITHUB_OUTPUT) throw new Error('Expected GitHub workflow output path.');

@@ -42,10 +42,34 @@ jobs:
       - name: Test the Render orchestration scripts
         run: node --test scripts/*.test.mjs
 
+      - name: Check the disabled Mailman preproduction deploy hook
+        run: bash deploy/preproduction/mailman-rehearsal-hook.test.sh
+
       - name: Build public site and mobile PWA
         run: |
           npm run build:site
           npm run build:mobile
+
+  mailman-private-rehearsal:
+    name: Mailman install and restart (loopback fixtures)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+
+      - name: Install pinned lab dependencies
+        run: pip install -r deploy/mailman/lab/requirements.txt
+
+      - name: Prove fresh install and persistent-state restart
+        run: python deploy/mailman/lab/verify-service.py
 
   api-auth-smoke:
     name: API auth smoke test (fictitious data)

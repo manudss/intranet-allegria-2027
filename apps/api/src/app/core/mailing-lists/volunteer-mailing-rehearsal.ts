@@ -101,5 +101,13 @@ export function prepareVolunteerMailingRehearsal(options: {
       return 'processed';
     });
 
-  return { publisher, runOnce, requestRepair };
+  /** On an explicitly enabled fixture boot, re-read the source even if the ledger is clean. */
+  const recoverAtStartup = async () => {
+    await requestRepair();
+    if ((await runOnce()) !== 'processed') {
+      throw new Error('Volunteer mailing rehearsal startup repair is not confirmed');
+    }
+  };
+
+  return { publisher, runOnce, requestRepair, recoverAtStartup };
 }

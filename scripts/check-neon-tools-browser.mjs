@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const launcherSHA = '188e35576fb5ca702105cbfd853ea0c0b2690414';
+const launcherSHA = '1b858dcc8060c60ec45399d9923a11350a5d2549';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const hosts = ['cloud', 'visio', 'mailpit'].map(n => `${n}.suite-rehearsal.invalid`);
 const maxWait = 14_000;

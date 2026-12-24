@@ -24,7 +24,7 @@ jobs:
       NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
       RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
       RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
-      SUITE_LAUNCHER_SHA: 188e35576fb5ca702105cbfd853ea0c0b2690414
+      SUITE_LAUNCHER_SHA: 1b858dcc8060c60ec45399d9923a11350a5d2549
     steps:
       - uses: actions/checkout@v5
         with:

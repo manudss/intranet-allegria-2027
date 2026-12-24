@@ -132,6 +132,28 @@ describe('VolunteerTeamsService', () => {
     expect(membershipsRepository.find).not.toHaveBeenCalled();
   });
 
+  it('conserve le code stable et refuse la suppression d’un nœud de l’organigramme', async () => {
+    const teamsRepository = { save: vi.fn(), remove: vi.fn() };
+    const service = new VolunteerTeamsService(
+      teamsRepository as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    vi.spyOn(service, 'findTeam').mockResolvedValue({
+      id: 1,
+      code: 'ORG_X',
+      organizationKind: 'COMMISSION',
+    } as never);
+
+    await expect(service.updateTeam(1, { code: 'AUTRE' })).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    await expect(service.removeTeam(1)).rejects.toBeInstanceOf(ConflictException);
+    expect(teamsRepository.save).not.toHaveBeenCalled();
+    expect(teamsRepository.remove).not.toHaveBeenCalled();
+  });
+
   describe('types d equipe', () => {
     it('refuse un type inexistant a la creation d une equipe', async () => {
       const service = new VolunteerTeamsService(

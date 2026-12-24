@@ -13,6 +13,8 @@ import { VolunteerTeamType } from './volunteer-team-type.entity';
 import { VolunteerMission } from './volunteer-mission.entity';
 import { VolunteerTeamMembership } from './volunteer-team-membership.entity';
 
+export type VolunteerOrganizationKind = 'COPIL' | 'COMMISSION' | 'SUB_COMMISSION' | 'TEAM';
+
 @Unique('uq_volunteer_teams_code', ['code'])
 @Entity({ name: 'volunteer_teams' })
 export class VolunteerTeam {
@@ -37,6 +39,16 @@ export class VolunteerTeam {
   @ManyToOne(() => VolunteerTeamType, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'type_id' })
   type!: VolunteerTeamType | null;
+
+  @Column({ name: 'organization_kind', type: 'varchar', length: 20, nullable: true })
+  organizationKind!: VolunteerOrganizationKind | null;
+
+  @Column({ name: 'parent_team_id', type: 'int', nullable: true })
+  parentTeamId!: number | null;
+
+  @ManyToOne(() => VolunteerTeam, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'parent_team_id', foreignKeyConstraintName: 'FK_volunteer_teams_parent' })
+  parentTeam!: VolunteerTeam | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;

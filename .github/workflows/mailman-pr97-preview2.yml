@@ -1,0 +1,130 @@
+name: Mailman PR 97 private fixture (Render 2)
+on:
+  push:
+    branches: [ops/mailman-pr97-preview2]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: alegria-mailman-pr97-preview2
+  cancel-in-progress: false
+env:
+  CANDIDATE: 4a174098b9f5468dd16bcde46657e8a432204245
+jobs:
+  image:
+    if: >-
+      github.repository == 'manudss/intranet-allegria-2027' && github.actor == 'manudss' &&
+      github.event.head_commit.message == '[deploy-mailman-pr97-preview2]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Validate empty opt-in commit, exact stacked draft, and complete CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD^ HEAD
+          test "$(git show -s --format=%B)" = '[deploy-mailman-pr97-preview2]'
+          gh api repos/manudss/intranet-allegria-2027/pulls/97 | jq -e --arg sha "$CANDIDATE" '
+            .number == 97 and .state == "open" and .draft and .head.sha == $sha and
+            .head.ref == "feat/volunteer-organization-mailman" and .base.ref == "feat/volunteer-organization" and
+            .head.repo.full_name == "manudss/intranet-allegria-2027" and .base.repo.full_name == .head.repo.full_name'
+          gh api "repos/manudss/intranet-allegria-2027/actions/workflows/ci.yml/runs?head_sha=$CANDIDATE&event=push&branch=feat%2Fvolunteer-organization-mailman&status=success" |
+            jq -e --arg sha "$CANDIDATE" 'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")'
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: candidate
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and exercise the image with no secrets, no network, and 512 MB
+        run: |
+          set -euo pipefail
+          docker build -f candidate/deploy/mailman/lab/interactive/Dockerfile -t mailman-verify candidate
+          docker run -d --name mailman-verify --network none --read-only --cap-drop ALL \
+            --security-opt=no-new-privileges --memory=512m --memory-swap=512m \
+            --tmpfs /tmp:rw,nosuid,size=512m,mode=1777 mailman-verify
+          trap 'docker logs mailman-verify; docker rm -f mailman-verify' EXIT
+          for test in access-test verify-http; do
+            docker exec mailman-verify /opt/rehearsal-python/bin/python "deploy/mailman/lab/interactive/$test.py"
+          done
+      - name: Push the image only after smoke test
+        id: image
+        run: |
+          set -euo pipefail
+          repo=ghcr.io/manudss/intranet-allegria-2027
+          tag="$repo:mailman97-preview2-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag mailman-verify "$tag"
+          docker push "$tag"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$tag")
+          digest=${ref#"$repo@"}
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          token=$(curl -fsS --get --data-urlencode 'scope=repository:manudss/intranet-allegria-2027:pull' https://ghcr.io/token | jq -er .token)
+          echo "::add-mask::$token"
+          printf 'Authorization: Bearer %s\nAccept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json\n' "$token" |
+            curl -fsS -I -H @- "https://ghcr.io/v2/manudss/intranet-allegria-2027/manifests/$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+  render:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 145
+    environment: mailman-pr97-preview2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.15.0
+      - name: Revalidate the exact open draft immediately before creating a service
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/manudss/intranet-allegria-2027/pulls/97 |
+            jq -e --arg sha "$CANDIDATE" '.state == "open" and .draft and .head.sha == $sha'
+          node --test scripts/render-mailman-pr97-preview2.test.mjs
+      - name: Create the only allowed service and verify live HTTPS access
+        id: deploy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_MAILMAN_PREVIEW2_API_KEY }}
+          MAILMAN_REHEARSAL_PASSWORD: ${{ secrets.MAILMAN_PR97_REHEARSAL_PASSWORD }}
+          PREVIEW_IMAGE: ghcr.io/manudss/intranet-allegria-2027@${{ needs.image.outputs.digest }}
+        run: node scripts/render-mailman-pr97-preview2.mjs deploy
+      - name: Keep access available until its two-hour expiry or PR change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPIRES: ${{ steps.deploy.outputs.expires }}
+        run: |
+          set -euo pipefail
+          end=$(date -u -d "$EXPIRES" +%s)
+          start=$(date -u +%s)
+          ((end > start && end - start <= 7200))
+          until (( $(date -u +%s) >= end )); do
+            sleep 60
+            gh api repos/manudss/intranet-allegria-2027/pulls/97 |
+              jq -e --arg sha "$CANDIDATE" '.state == "open" and .draft and .head.sha == $sha' > /tmp/mailman-pr97-still-open || break
+          done
+      - name: Delete and check the exact service from this run
+        if: always()
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_MAILMAN_PREVIEW2_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/manudss/intranet-allegria-2027@${{ needs.image.outputs.digest }}
+        run: node scripts/render-mailman-pr97-preview2.mjs cleanup

@@ -4,6 +4,8 @@ on:
     branches: [ops/mailman-pr97-preview2]
 permissions:
   contents: read
+env:
+  CANDIDATE: fb1acd5b0cf7189a44e6985a0d02ac9cc163ae28
 jobs:
   isolated:
     if: github.event.head_commit.message != '[deploy-mailman-pr97-preview2]'
@@ -13,6 +15,11 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: candidate
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24.15.0
@@ -21,11 +28,11 @@ jobs:
       - name: Build locally, then exercise the image without any cloud credentials or networking
         run: |
           set -euo pipefail
-          docker build -f deploy/mailman/lab/interactive/Dockerfile -t mailman-verify .
+          docker build -f candidate/deploy/mailman/lab/interactive/Dockerfile -t mailman-verify candidate
           docker run -d --name mailman-verify --network none --read-only --cap-drop ALL \
             --security-opt=no-new-privileges --memory=512m --memory-swap=512m \
-            --tmpfs /tmp:rw,nosuid,size=512m,mode=1777 mailman-verify
-          trap 'docker logs mailman-verify; docker rm -f mailman-verify' EXIT
+            --tmpfs /tmp:rw,nosuid,size=512m,mode=1777 -e ALEGRIA_REHEARSAL_CI_DIAGNOSTICS=1 mailman-verify
+          trap 'docker exec mailman-verify cat /sys/fs/cgroup/memory.events || true; docker logs mailman-verify; docker rm -f mailman-verify' EXIT
           for test in access-test verify-http; do
             docker exec mailman-verify /opt/rehearsal-python/bin/python "deploy/mailman/lab/interactive/$test.py"
           done

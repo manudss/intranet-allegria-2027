@@ -10,7 +10,7 @@ concurrency:
   group: alegria-mailman-pr97-preview2
   cancel-in-progress: false
 env:
-  CANDIDATE: 4a174098b9f5468dd16bcde46657e8a432204245
+  CANDIDATE: fb1acd5b0cf7189a44e6985a0d02ac9cc163ae28
 jobs:
   image:
     if: >-

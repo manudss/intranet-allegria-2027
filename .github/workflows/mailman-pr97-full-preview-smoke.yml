@@ -1,0 +1,73 @@
+name: PR 97 full organization preview (offline smoke, no deploy)
+on:
+  push:
+    branches: [ops/mailman-pr97-preview2]
+permissions:
+  contents: read
+env:
+  CANDIDATE: fb1acd5b0cf7189a44e6985a0d02ac9cc163ae28
+jobs:
+  full-preview:
+    if: github.event.head_commit.message != '[deploy-mailman-pr97-preview2]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Build the exact production-style image with one synthetic preview origin
+        run: |
+          set -euo pipefail
+          name="al-pr97-full-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "FIXTURE_NAME=$name" >> "$GITHUB_ENV"
+          docker build -f Dockerfile.preview --build-arg "WEB_ORGANIZATION_PREVIEW_ORIGIN=https://$name.onrender.com" -t al-full-runtime .
+          docker build -f Dockerfile.preview --target build --build-arg "WEB_ORGANIZATION_PREVIEW_ORIGIN=https://$name.onrender.com" -t al-full-build .
+      - name: Run the real app and PostgreSQL on an internal network with no external providers
+        run: |
+          set -euo pipefail
+          docker pull postgres:17
+          docker network create --internal al-full-ci
+          trap 'docker logs al-full-app || true; docker rm -f al-full-app al-full-db || true; docker network rm al-full-ci' EXIT
+          docker run -d --name al-full-db --network al-full-ci -e POSTGRES_USER=fixture \
+            -e POSTGRES_PASSWORD=fixture-not-a-secret -e POSTGRES_DB=fixture postgres:17
+          for i in $(seq 1 40); do
+            if docker exec al-full-db pg_isready -U fixture -d fixture; then break; fi
+            sleep 1
+          done
+          db='postgresql://fixture:fixture-not-a-secret@al-full-db:5432/fixture'
+          docker run --rm --network al-full-ci -e DATABASE_URL="$db" -e DB_SSL=false al-full-build \
+            sh -ec 'npm run migration:run && npm run seed:api:small'
+          host="$FIXTURE_NAME.onrender.com"
+          flags=(-e "RENDER_SERVICE_NAME=$FIXTURE_NAME" -e "RENDER_EXTERNAL_HOSTNAME=$host" \
+            -e PREVIEW_DEPLOYMENT=true -e ALEGRIA_FULL_ORGANIZATION_PREVIEW=true)
+          if docker run --rm --network none "${flags[@]}" -e FAMILY_SMTP_HOST=disabled.invalid al-full-runtime > /tmp/refused.log 2>&1; then
+            echo 'Unsafe full preview started with SMTP enabled'; exit 1
+          fi
+          grep -F 'must not have mail transports' /tmp/refused.log
+          docker run -d --name al-full-app --network al-full-ci "${flags[@]}" \
+            -e DATABASE_URL="$db" -e DB_SSL=false -e "CORS_ORIGIN=https://$host" al-full-runtime
+          docker exec -i al-full-app node --input-type=module - "https://$host" <<'JS'
+          import assert from 'node:assert/strict';
+          import { setTimeout } from 'node:timers/promises';
+          const origin = process.argv[2];
+          const root = 'http://127.0.0.1:3000';
+          const read = (path) => fetch(root + path, { redirect: 'error', signal: AbortSignal.timeout(5_000) });
+          let ready = false;
+          for (let i = 0; i < 45; i++) {
+            try { if ((await read('/health')).status === 200) { ready = true; break; } } catch {}
+            await setTimeout(1_000);
+          }
+          assert.ok(ready);
+          const rendered = await read('/app-config.json');
+          assert.equal(rendered.status, 200);
+          assert.deepEqual(await rendered.json(), { apiBaseUrl: '', organizationPreviewOrigin: origin });
+          for (const path of ['/', '/recette-annuaire', '/m/', '/site/']) {
+            const response = await read(path);
+            assert.equal(response.status, 200, path);
+            assert.match(await response.text(), /<html/i);
+          }
+          assert.equal((await read('/api/volunteer-teams')).status, 401);
+          assert.equal((await read('/api/rehearsal')).status, 404);
+          console.log('Preview mounts, exact fixture runtime config, private API and absent Mailman route verified.');
+          JS

@@ -16,7 +16,8 @@ RUN npm ci
 COPY . .
 RUN npx nx build api --configuration production
 ENV WEB_API_URL=/api
-RUN npm run build:web
+ARG WEB_ORGANIZATION_PREVIEW_ORIGIN
+RUN WEB_ORGANIZATION_PREVIEW_ORIGIN="$WEB_ORGANIZATION_PREVIEW_ORIGIN" npm run build:web
 # Site public et appli mobile servis par la meme API sous /site/ et /m/ (un seul service Render gratuit).
 ENV SITE_API_URL=/api MOBILE_API_URL=/api
 RUN npm run build:site -- --base-href=/site/

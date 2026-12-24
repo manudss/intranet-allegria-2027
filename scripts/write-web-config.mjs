@@ -16,6 +16,13 @@ const normalizeApiBaseUrl = (value) => {
 const config = {
   apiBaseUrl: normalizeApiBaseUrl(process.env[envKey] ?? process.env.WEB_API_URL),
 };
+const organizationPreviewOrigin = process.env.WEB_ORGANIZATION_PREVIEW_ORIGIN;
+if (app === 'web' && organizationPreviewOrigin) {
+  if (config.apiBaseUrl || !/^https:\/\/al-pr[1-9][0-9]{0,5}-full-[1-9][0-9]{0,19}-[1-9][0-9]{0,5}\.onrender\.com$/.test(organizationPreviewOrigin)) {
+    throw new Error('Organization preview requires an exact full Render preview origin and a same-origin API.');
+  }
+  config.organizationPreviewOrigin = organizationPreviewOrigin;
+}
 
 await mkdir(dirname(configPath), { recursive: true });
 await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');

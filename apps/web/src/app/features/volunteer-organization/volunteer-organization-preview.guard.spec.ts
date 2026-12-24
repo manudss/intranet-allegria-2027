@@ -12,4 +12,27 @@ describe('Page fictive annuaire réservée à la preview', () => {
     expect(isOrganizationPreview('https://al-pr96-web.onrender.com', '/api/health')).toBe(false);
     expect(isOrganizationPreview('https://al-pr96-web.onrender.com', api + '?test=1')).toBe(false);
   });
+  it('autorise seulement l’origine exacte compilée dans une image complète', () => {
+    const url = 'https://al-pr97-full-123456-1.onrender.com';
+    expect(isOrganizationPreview(url, '/api/health', url)).toBe(true);
+    expect(isOrganizationPreview(url, '/api/health')).toBe(false);
+    expect(
+      isOrganizationPreview('https://al-pr97-full-123456-2.onrender.com', '/api/health', url),
+    ).toBe(false);
+    expect(
+      isOrganizationPreview('https://al-pr95-full-123456-1.onrender.com', '/api/health', url),
+    ).toBe(false);
+    expect(isOrganizationPreview(url, api, url)).toBe(false);
+    expect(isOrganizationPreview(url, '/api/health?fake=1', url)).toBe(false);
+    expect(
+      isOrganizationPreview(url + '.lookalike.invalid', '/api/health', url + '.lookalike.invalid'),
+    ).toBe(false);
+    expect(
+      isOrganizationPreview('https://alegria2027.fr', '/api/health', 'https://alegria2027.fr'),
+    ).toBe(false);
+    expect(
+      isOrganizationPreview('http://localhost:4200', '/api/health', 'http://localhost:4200'),
+    ).toBe(false);
+    expect(isOrganizationPreview('https://al-pr96-web.onrender.com', api, url)).toBe(false);
+  });
 });

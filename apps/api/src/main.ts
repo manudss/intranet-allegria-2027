@@ -7,6 +7,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app/app.module';
 import { parseCorsOrigins } from './app/config/environment';
+import { checkFullOrganizationPreview } from './app/config/full-organization-preview';
 import { configureTrustProxy } from './app/config/trust-proxy';
 import { configureExtraMounts, configureWebHosting, resolveExtraMounts, resolveWebStaticDir } from './app/config/web-hosting';
 
@@ -22,6 +23,7 @@ async function bootstrap() {
     logger.log('Disposable preview is expired.');
     return;
   }
+  checkFullOrganizationPreview(process.env);
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
 
   try {
@@ -34,6 +36,7 @@ async function bootstrap() {
     });
 
     const configService = app.get(ConfigService);
+    checkFullOrganizationPreview(process.env);
     const globalPrefix = 'api';
     const corsOrigin = configService.get<string>('CORS_ORIGIN', 'http://localhost:4200');
     const port = configService.get<number>('PORT', 3000);

@@ -1,5 +1,6 @@
 export interface RuntimeConfig {
   apiBaseUrl: string;
+  organizationPreviewOrigin?: string;
 }
 
 declare global {
@@ -40,12 +41,19 @@ export const loadRuntimeConfig = async (): Promise<void> => {
     const payload = (await response.json()) as Partial<RuntimeConfig>;
     setRuntimeConfig({
       apiBaseUrl: normalizeApiBaseUrl(payload.apiBaseUrl),
+      organizationPreviewOrigin:
+        typeof payload.organizationPreviewOrigin === 'string'
+          ? payload.organizationPreviewOrigin
+          : undefined,
     });
   } catch (error) {
     console.error('Failed to load runtime config.', error);
     setRuntimeConfig(DEFAULT_RUNTIME_CONFIG);
   }
 };
+
+export const getOrganizationPreviewOrigin = (): string =>
+  currentRuntimeConfig().organizationPreviewOrigin ?? '';
 
 export const apiUrl = (path: string): string => {
   const { apiBaseUrl } = currentRuntimeConfig();

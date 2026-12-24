@@ -6,6 +6,8 @@ import { Role, User, UserRole } from '../entities';
 import { AccessRightsService } from '../access-rights/access-rights.service';
 import { AuthController } from './auth.controller';
 import { NeonAuth } from './neon-auth';
+import { TeamOAuthController } from './team-oauth.controller';
+import { TeamOAuthService } from './team-oauth.service';
 import { AuthService } from './auth.service';
 import { AuthTokenGuard } from './auth-token.guard';
 import { GlobalAuthGuard } from './global-auth.guard';
@@ -17,10 +19,11 @@ import { UsersService } from './users.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([User, Role, UserRole]), ThrottlerModule.forRoot([{ name: 'auth-mail', ttl: 600000, limit: 8 }])],
-  controllers: [AuthController, UsersController, RolesController],
+  controllers: [AuthController, UsersController, RolesController, TeamOAuthController],
   providers: [
     NeonAuth,
     AuthService,
+    TeamOAuthService,
     UsersService,
     RolesService,
     AuthTokenGuard,

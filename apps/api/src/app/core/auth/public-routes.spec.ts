@@ -14,6 +14,7 @@ import { ProgramController } from '../program/program.controller';
 import { PublicProgramController } from '../program/public-program.controller';
 import { RolesController } from './roles.controller';
 import { UsersController } from './users.controller';
+import { TeamOAuthController } from './team-oauth.controller';
 import { AuthController } from './auth.controller';
 import { GlobalAuthGuard } from './global-auth.guard';
 import { AuthTokenGuard } from './auth-token.guard';
@@ -42,6 +43,7 @@ const routesOf = (controller: Ctor) =>
 const all: Ctor[] = [
   AppController,
   AuthController,
+  TeamOAuthController,
   UsersController,
   RolesController,
   ParticipantsController,
@@ -67,6 +69,11 @@ describe('public routes allow-list', () => {
         'GET /',
         'GET /health',
         'POST /auth/login',
+        'GET /sso/team/login',
+        'POST /sso/team/login',
+        'GET /sso/team/consent',
+        'POST /sso/team/consent',
+        'POST /sso/team/entitlements/:tool',
         'POST /auth/logout',
         'GET /auth/email-options',
         'POST /auth/password-reset/request',

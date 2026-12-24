@@ -120,6 +120,21 @@ export class NeonAuth {
     return { user, cookies, cookie };
   }
 
+  private async teamOAuth(path: 'oauth2/continue' | 'oauth2/consent', body: Record<string, unknown>, cookie: string) {
+    const res = await this.request(path, { body, cookie });
+    const data = res.ok ? await res.json().catch(() => null) : null;
+    if (data?.redirect !== true || typeof data.url !== 'string') throw new ServiceUnavailableException('Retour de connexion indisponible.');
+    return data.url as string;
+  }
+
+  continueTeamOAuth(query: string, cookie: string) {
+    return this.teamOAuth('oauth2/continue', { selected: true, oauth_query: query }, cookie);
+  }
+
+  consentTeamOAuth(query: string, cookie: string, accept: boolean) {
+    return this.teamOAuth('oauth2/consent', { accept, oauth_query: query }, cookie);
+  }
+
   async requestPasswordReset(email: string, redirectTo: string) {
     const response = await this.request('request-password-reset', { body: { email, redirectTo }, proxy: true });
     if (!response.ok) throw new ServiceUnavailableException('Envoi du lien indisponible.');

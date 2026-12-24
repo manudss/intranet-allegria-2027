@@ -1,0 +1,22 @@
+# SSO équipe, preuve isolée
+
+Cette branche n'active pas de SSO sur les services en place. Le fournisseur OAuth de Neon est en bêta ; les tests locaux utilisent un gestionnaire fictif. L'essai réel est distinct du pilote mail et de l'espace famille. Pas de DNS public, pas de projet ou service partagé modifié. Attendre la vérification du quota gratuit et disposer d'un nettoyage par identifiants exacts avant de créer une instance.
+
+## Contrat
+
+- Sur le nouvel enfant du modèle fictif, utiliser une base logique `allegria_tools_auth_preview` et le `base_url` exact du gestionnaire comme issuer. Comparer cet issuer à la découverte OIDC. L'origine du web de preuve est ajoutée à la liste des origines approuvées de **cet enfant seulement**.
+- Les écrans Alegria à inscrire dans le fournisseur sont `https://<hôte-app-jetable>/api/sso/team/login` et `https://<hôte-app-jetable>/api/sso/team/consent`. Ils passent au gestionnaire la demande signée sans la réécrire ; une session issue du login normal peut reprendre la demande si elle possède le droit. Accepter un consentement ne remplace jamais le contrôle applicatif à chaque accès.
+- Client géré par outil, avec URL de retour HTTPS unique, `client_secret_basic`, PKCE S256 et ressource exacte envoyée à l'autorisation et à l'échange. Ne pas inscrire de retour avant que le navigateur de répétition atteigne l'instance isolée en HTTPS. Les origines du tunnel privé, les IDs de clients et la compatibilité Neon restent à confirmer. Pas d'accès hors ligne pour le pilote.
+- `POST /api/sso/team/entitlements/{nextcloud|jitsi|mailpit}` reçoit `{ "iss": "<issuer exact>", "sub": "<sujet vérifié>" }` avec un `Authorization: Bearer ...` différent par outil. Seul le garde de l'outil appelle cette route, après avoir validé le jeton OIDC (issuer, audience, échéance, nonce à l'authentification et autres contrôles du client). Ne pas déduire un droit sur l'e-mail, un en-tête fourni par le navigateur ou un jeton non validé. Tout échec du contrôle bloque l'accès. Vérifier à chaque accès protégé, pas seulement à la création de la session outil.
+- Les droits sont dans `team_tool_access` : aucune ligne par défaut, une ligne par `users.id` et outil. Le sujet de l'issuer équipe doit correspondre à `users.neon_auth_id`, et le compte doit être actif. Ne jamais réutiliser le sujet de l'espace famille. L'outil doit maintenir une association locale au couple stable issuer/sujet quand il a besoin d'un compte local.
+
+## Configuration isolée
+
+- `ALEGRIA_TEAM_OAUTH_MODE=fictional-probe`, `PREVIEW_DEPLOYMENT=true`, `NEON_AUTH_PILOT_EXPIRES_AT` (horodatage réel du pilote), `NEON_AUTH_BASE_URL` (base logique dédiée ci-dessus) et `NEON_AUTH_APP_ORIGIN` (hôte exact d'un service Render jetable). Le mode échoue fermé sur un hôte ordinaire, une base différente ou une preuve expirée.
+- `ALEGRIA_TEAM_OAUTH_CLIENTS`: tableau d'objets `{ "id", "tool", "callback", "resource" }`, sans secrets, avec les valeurs vérifiées. N'activer que les outils prêts pour l'essai.
+- `ALEGRIA_NEXTCLOUD_ACCESS_TOKEN`, `ALEGRIA_JITSI_ACCESS_TOKEN`, `ALEGRIA_MAILPIT_ACCESS_TOKEN`: secrets opaques indépendants par outil, 32 à 160 caractères base64url, conservés côté serveur et remis uniquement au garde de preuve correspondant. Ils ne sont pas les secrets clients OIDC. Aucun de ces secrets ne doit passer en paramètres, dans les journaux ou dans les réglages de toutes les branches.
+- Après la migration et la création des identités fictives, attribuer les lignes uniquement par l'identifiant local des comptes fictifs vérifiés et rattachés au gestionnaire de cet enfant. Laisser un autre compte équipe sans droit et vérifier sa réponse. Vérifier aussi la révocation en supprimant la ligne, sans modifier l'identité. Ne jamais exécuter ces opérations dans la base partagée.
+
+## Vérification avant de démontrer
+
+Tester depuis le navigateur de l'essai : connexion d'un compte équipe autorisé, login via session intranet existante, consentement et refus, retour à l'outil et échange réel, compte équipe sans droit, compte inactif, issuer famille ou autre, révocation avec une session outil déjà ouverte. Vérifier que les retours privés et l'interface Alegria sont atteignables en HTTPS, que les outils en service restent inchangés, puis retirer les clients/credentials, le service de preuve et l'enfant Neon en confirmant leur absence. Le test Jitsi doit porter sur une autorisation de salon et non la remise du jeton d'identité au serveur visio.

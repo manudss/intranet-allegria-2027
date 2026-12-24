@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -39,7 +40,8 @@ def replay():
         ok = run.returncode == 0 and all(marker in run.stdout for marker, _ in CHECKS)
         if not ok and ACCESS is None and os.environ.get('ALEGRIA_REHEARSAL_CI_DIAGNOSTICS') == '1':
             # Never log generated Core credentials in the public CI output.
-            safe_classes = ('AssertionError', 'RuntimeError', 'PermissionError', 'OSError', 'TimeoutExpired', 'TypeError', 'AggregateError', 'CalledProcessError')
+            safe_classes = ('AssertionError', 'RuntimeError', 'PermissionError', 'OSError', 'TimeoutExpired', 'TypeError', 'AggregateError', 'CalledProcessError', 'QueryFailedError',
+                            'FileNotFoundError', 'Error')
             for line in run.stdout.splitlines():
                 if line.startswith(('Fixture checkpoint: ', 'Fixture probe failure: ')):
                     print(line[:140], flush=True)
@@ -49,7 +51,12 @@ def replay():
                     print(line.split(', in ')[0], flush=True)
                 elif any(line.startswith(item + ':') or line.startswith(item + ' [') for item in safe_classes):
                     message = line.split()[0].rstrip(':')
-                    for hint in ('Read-only file system', 'did not stop', 'did not become ready', 'Address already in use'):
+                    status = re.match(r'Error: Unexpected Mailman Core status: ([1-5][0-9]{2})$', line)
+                    if status:
+                        message += ': Mailman HTTP ' + status.group(1)
+                    for hint in ('Read-only file system', 'did not stop', 'did not become ready',
+                                 'Address already in use', 'Mailman Core request failed',
+                                 'Permission denied', 'No such file or directory'):
                         if hint in line:
                             message += ': ' + hint
                     print(message, flush=True)

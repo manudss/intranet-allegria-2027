@@ -2,6 +2,7 @@ import { managedListAddress } from './mailing-list-plan';
 
 export type MailingListMode = 'production' | 'development' | 'preproduction' | 'lab';
 export const DEFAULT_MAILING_LAB_DOMAIN = 'lists.alegria.example';
+export const ALEGRIA_PRODUCTION_LIST_DOMAIN = 'liste.alegria2027.fr';
 export const ALEGRIA_STAGE_LIST_DOMAIN = 'test.liste.alegria2027.fr';
 const dnsLabel = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 const hostPattern = new RegExp(`^(?:${dnsLabel}\\.)+${dnsLabel}$`);
@@ -24,12 +25,7 @@ export function mailingListDomain(mode: MailingListMode, configured?: string): s
   if (
     (mode === 'lab' && !lab) ||
     (staging(mode) && domain !== ALEGRIA_STAGE_LIST_DOMAIN) ||
-    (mode === 'production' &&
-      (lab ||
-        /\.(?:test|invalid|localhost|local)$/.test(domain) ||
-        [ALEGRIA_STAGE_LIST_DOMAIN, 'test.alegria2027.fr', 'mailpit.alegria2027.fr'].includes(
-          domain,
-        )))
+    (mode === 'production' && domain !== ALEGRIA_PRODUCTION_LIST_DOMAIN)
   ) {
     throw new Error('Mailing list domain does not match the environment');
   }

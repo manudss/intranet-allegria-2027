@@ -79,6 +79,26 @@ jobs:
       - name: Exercise intranet mutations, durable repair and Core on loopback
         run: bash deploy/mailman/lab/intranet/verify.sh
 
+  mailman-interactive-container:
+    name: Mailman interactive fixture container (no network)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Build the dedicated rehearsal image
+        run: docker build -f deploy/mailman/lab/interactive/Dockerfile -t alegria-mailman-fixture .
+
+      - name: Run one UI-triggered scenario in an isolated container
+        run: |
+          set -euo pipefail
+          docker run -d --name alegria-mailman-fixture --network none --cap-drop ALL             --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,size=512m,mode=1777             alegria-mailman-fixture
+          trap 'docker logs alegria-mailman-fixture; docker rm -f alegria-mailman-fixture' EXIT
+          docker exec alegria-mailman-fixture /opt/rehearsal-python/bin/python             deploy/mailman/lab/interactive/verify-http.py
+
   api-auth-smoke:
     name: API auth smoke test (fictitious data)
     runs-on: ubuntu-latest

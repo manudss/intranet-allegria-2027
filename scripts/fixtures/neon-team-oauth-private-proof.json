@@ -1,0 +1,11 @@
+{
+  "scope": "isolated fictional tool proof only",
+  "verifiedInBrowser": "2026-12-24T09:35:25+01:00",
+  "publicDnsChanges": false,
+  "requestedScopes": ["openid"],
+  "clients": [
+    { "tool": "nextcloud", "name": "Alegria - essai Nextcloud", "callback": "https://cloud.suite-rehearsal.invalid/auth/callback", "resource": "https://cloud.suite-rehearsal.invalid/" },
+    { "tool": "jitsi", "name": "Alegria - essai Visio", "callback": "https://visio.suite-rehearsal.invalid/auth/callback", "resource": "https://visio.suite-rehearsal.invalid/" },
+    { "tool": "mailpit", "name": "Alegria - essai Mailpit", "callback": "https://mailpit.suite-rehearsal.invalid/auth/callback", "resource": "https://mailpit.suite-rehearsal.invalid/" }
+  ]
+}

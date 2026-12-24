@@ -83,7 +83,11 @@ export class VolunteerTeamsService {
     }
 
     if (Object.prototype.hasOwnProperty.call(dto, 'code')) {
-      team.code = this.requireTrimmedText(dto.code, 'code', 80);
+      const code = this.requireTrimmedText(dto.code, 'code', 80);
+      if (team.organizationKind && code !== team.code) {
+        throw new ConflictException("Le code d'une équipe de l'organigramme est stable");
+      }
+      team.code = code;
     }
 
     if (Object.prototype.hasOwnProperty.call(dto, 'description')) {
@@ -188,6 +192,9 @@ export class VolunteerTeamsService {
 
   async removeTeam(id: number): Promise<void> {
     const team = await this.findTeam(id);
+    if (team.organizationKind) {
+      throw new ConflictException("Cette équipe appartient à l'organigramme officiel");
+    }
     await this.volunteerTeamsRepository.remove(team);
   }
 

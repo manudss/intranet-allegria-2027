@@ -70,7 +70,9 @@ const base: VolunteerListSnapshot = {
     assignment(6, 15),
     assignment(7, 12, null, '2027-10-30'),
   ],
-  preferences: [{ teamId: 11, volunteerId: 3, delivery: 'plaintext_digests' }],
+  preferences: [
+    { address: 'alegria-commission@listes.example', volunteerId: 3, delivery: 'plaintext_digests' },
+  ],
   rules: [
     {
       teamId: 11,
@@ -104,7 +106,7 @@ const base: VolunteerListSnapshot = {
 
 describe('Projection privée de l’organigramme et des adhésions', () => {
   it('ne crée aucune liste automatiquement pour des nœuds non configurés', () => {
-    expect(projectVolunteerLists({ ...base, rules: [] })).toEqual([]);
+    expect(projectVolunteerLists({ ...base, rules: [], preferences: [] })).toEqual([]);
     expect(projectVolunteerLists(base).map((x) => x.teamId)).toEqual([11, 13, 10]);
   });
 
@@ -141,6 +143,7 @@ describe('Projection privée de l’organigramme et des adhésions', () => {
     }));
     expect(projectVolunteerLists({ ...base, volunteers })[0]).toEqual({
       teamId: 11,
+      address: base.rules[0].address,
       ready: false,
       reasons: [
         { reason: 'unverified-address', count: 1 },
@@ -160,19 +163,71 @@ describe('Projection privée de l’organigramme et des adhésions', () => {
     const later = projectVolunteerLists({ ...base, date: '2027-11-01' })[1];
     expect(later).toEqual({
       teamId: 13,
+      address: base.rules[1].address,
       ready: false,
       reasons: [{ reason: 'no-managers', count: 1 }],
     });
     const withoutManagerRecipient = {
       ...base,
+      preferences: [],
       rules: [{ ...base.rules[1], includeManagersInAudience: false }],
       assignments: base.assignments.filter((m) => m.volunteerId !== 3 || m.volunteerTeamId !== 13),
     };
     expect(projectVolunteerLists(withoutManagerRecipient)[0]).toEqual({
       teamId: 13,
+      address: base.rules[1].address,
       ready: false,
       reasons: [{ reason: 'manager-outside-audience', count: 1 }],
     });
+  });
+
+  it('projette trois alias indépendants pour une même commission, avec déduplication par liste', () => {
+    const addresses = ['responsables', 'preparation', 'diffusion'].map(
+      (suffix) => `alegria-exemple-${suffix}@listes.example`,
+    );
+    const input: VolunteerListSnapshot = {
+      ...base,
+      assignments: [...base.assignments, assignment(2, 12), assignment(4, 13)],
+      dayOfDirectAssignments: [
+        assignment(4, 12),
+        assignment(5, 12),
+        assignment(7, 12, null, '2027-10-30'),
+      ],
+      rules: [
+        {
+          ...base.rules[0],
+          address: addresses[0],
+          audience: 'preparation-instance',
+          policy: 'team-discussion',
+        },
+        { ...base.rules[0], address: addresses[1], audience: 'preparation-branch' },
+        { ...base.rules[0], address: addresses[2], audience: 'operational-branch' },
+      ],
+      preferences: [{ address: addresses[1], volunteerId: 3, delivery: 'plaintext_digests' }],
+    };
+    const results = projectVolunteerLists(input);
+    expect(results.map((x) => x.ready && x.spec.recipients.map((r) => r.email))).toEqual([
+      [email(2)],
+      [email(2), email(3)],
+      [email(2), email(3), email(4), email(5)],
+    ]);
+    expect(
+      results.map((x) => x.ready && x.spec.recipients.find((r) => r.email === email(3))?.delivery),
+    ).toEqual([undefined, 'plaintext_digests', 'regular']);
+    expect(results.map((x) => x.ready && x.spec.managers)).toEqual([
+      [email(2)],
+      [email(2)],
+      [email(2)],
+    ]);
+    expect(projectVolunteerLists({ ...input, dayOfDirectAssignments: undefined })[2]).toEqual({
+      teamId: 11,
+      address: addresses[2],
+      ready: false,
+      reasons: [{ reason: 'day-of-source-unavailable', count: 1 }],
+    });
+    expect(() =>
+      projectVolunteerLists({ ...input, rules: [...input.rules, input.rules[0]] }),
+    ).toThrow('Invalid or duplicated list rule');
   });
 
   it('échoue sur un instantané partiel au lieu de préparer des retraits', () => {

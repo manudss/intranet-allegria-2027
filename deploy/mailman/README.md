@@ -48,3 +48,17 @@ Avant d'ouvrir la fonctionnalité :
 2. Alimenter la source de preuve retenue dans cette même cible. Vérifier membre en cours, futur, expiré, adresse modifiée, adresse commune, utilisateur désactivé et responsable sorti d'une commission. Vérifier que les droits applicatifs n'ont pas changé.
 3. Faire évoluer les abonnements par ajout/retrait, déplacer une équipe et modifier un mode de livraison. Comparer les écarts avant application puis vérifier absence de doublons, maintien de l'alias au renommage et perte du droit de gestion par le responsable sorti. Après dérive ou absence de preuve, suspendre le routage et afficher l'erreur sans publier de roster partiel. Vérifier la révocation même en cas d'incident de synchronisation.
 4. Recréer Mailman à partir d'une instance vide et comparer listes, paramètres, modes de livraison et droits. Seules les listes explicitement activées sont concernées. Activer sur un domaine fictif avec réception locale, tester la réception et les refus pour les trois politiques; vérifier la confidentialité et le fait que l'annuaire ne fournit aucune adresse inactive ni individuelle. À la fin, couper le relais de test et vérifier le nettoyage.
+
+### Plusieurs listes pour une commission
+
+Un alias, une règle de publication et une préférence de livraison par liste. Les essais distinguent :
+
+| Liste | Destinataires |
+| --- | --- |
+| Responsables | Membres de préparation directement affectés à l'instance, commission ou sous-commission. |
+| Préparation | Responsables de la commission et des sous-commissions. N'inclut pas les équipes Jour J. |
+| Diffusion | Préparation et bénévoles Jour J, dans les équipes rattachées ou rattachés sans équipe. |
+
+La présence d'une personne dans plusieurs groupes ne donne qu'une inscription dans un même alias. Si l'expéditeur écrit à deux alias, ce sont deux distributions, sans garantie de déduplication entre elles. Un alias enfant n'est jamais membre de la liste parente. Chaque liste garde sa politique d'envoi et ses auteurs autorisés, indépendamment des appartenances multiples. La liaison avec l'instance parente ne confère ni droit d'accès supplémentaire ni droit d'envoyer.
+
+La lecture compatible avec #95 ne sait pas encore lire les liens Jour J sans équipe dans la base. Ils doivent être fournis par une source explicite, cohérente avec le même instantané ; aucune liste de diffusion de branche ne produit de roster si ce jeu de données est indisponible. Ce contrat n'ajoute ni migration, ni alias automatique, ni route, ni permission.

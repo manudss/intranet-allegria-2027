@@ -146,6 +146,10 @@ export interface VolunteerTeam {
   updatedAt?: string;
   memberships?: VolunteerTeamMembership[];
 }
+export type VolunteerOrganizationList = {
+  label: string;
+} & ({ state: 'inactive' } | { state: 'active'; postingAddress: string; postingRule: string });
+
 /** View-only, authorized directory projection. No personal contact details. */
 export interface VolunteerOrganizationEntry {
   id: number;
@@ -154,11 +158,12 @@ export interface VolunteerOrganizationEntry {
   name: string;
   description: string | null;
   usefulInfo: string | null;
-  /** Null means the viewer has no access to preparation member names. */
-  preparationNames: readonly string[] | null;
-  /** Null means the count is not available in this viewer's scope. */
+  /** Null means the viewer cannot read the people in preparation. */
+  preparation: readonly { name: string; alsoInParent: boolean }[] | null;
+  /** Null rosters are withheld or unavailable, not empty. */
+  dayOfPeople: readonly string[] | null;
   dayOfUnassignedCount: number | null;
-  list: { state: 'inactive' } | { state: 'active'; postingAddress: string; postingRule: string };
+  lists: readonly VolunteerOrganizationList[];
 }
 export interface VolunteerTeamMembership {
   id: number;

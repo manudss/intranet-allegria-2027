@@ -18,21 +18,29 @@ function entry(
     name,
     description: null,
     usefulInfo: null,
-    preparationNames: null,
+    preparation: null,
+    dayOfPeople: null,
     dayOfUnassignedCount: null,
-    list: { state: 'inactive' },
+    lists: [],
     ...more,
   };
 }
 const entries = [
   entry(1, null, 'COPIL', 'COPIL'),
-  entry(2, 1, 'COMMISSION', 'Logistique'),
+  entry(2, 1, 'COMMISSION', 'Logistique', {
+    lists: [
+      { label: 'Responsables', state: 'inactive' },
+      { label: 'Préparation de la branche', state: 'inactive' },
+      { label: 'Diffusion Jour J', state: 'inactive' },
+    ],
+  }),
   entry(3, 2, 'SUB_COMMISSION', 'Équipe de transport', {
     description: 'Organise les déplacements.',
-    preparationNames: ['Référent fictif'],
+    preparation: [{ name: 'Référent fictif', alsoInParent: true }],
+    dayOfPeople: ['Fiche fictive, sans équipe'],
     dayOfUnassignedCount: 2,
   }),
-  entry(4, 3, 'TEAM', 'Accueil des cars'),
+  entry(4, 3, 'TEAM', 'Accueil des cars', { dayOfPeople: ['Volontaire fictif'] }),
   entry(5, 99, 'SUB_COMMISSION', 'Hors périmètre'),
 ];
 
@@ -66,11 +74,20 @@ describe('Annuaire des commissions', () => {
     expect(host.querySelector('#organigramme-sous-commissions')?.textContent?.trim()).toBe(
       'Sous-commissions · Logistique',
     );
+    expect(host.querySelector('[aria-label="Jour J"]')?.textContent).toContain('Volontaire fictif');
+    expect(host.querySelector('[aria-label="Jour J"]')?.textContent).toContain(
+      'Fiche fictive, sans équipe',
+    );
+    expect(host.querySelectorAll('.org-list-contact')).toHaveLength(3);
+    expect(host.querySelector('a[href^="mailto:"]')).toBeNull();
     pick('Équipe de transport');
     const detail = host.querySelector('.org-detail');
     expect(detail?.textContent).toContain('Organise les déplacements.');
     expect(detail?.querySelector('[aria-label="Préparation"]')?.textContent).toContain(
       'Référent fictif',
+    );
+    expect(detail?.querySelector('[aria-label="Préparation"]')?.textContent).toContain(
+      'Également membre de Logistique',
     );
     expect(detail?.querySelector('[aria-label="Jour J"]')?.textContent).toContain(
       'Accueil des cars',

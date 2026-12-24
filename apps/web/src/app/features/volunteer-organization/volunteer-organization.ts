@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
-import type { VolunteerOrganizationEntry } from '../../models/models';
+import type { VolunteerOrganizationEntry, VolunteerOrganizationList } from '../../models/models';
 import { TuiButton, TuiInput, TuiLabel } from '@taiga-ui/core';
 import { TuiBadge } from '@taiga-ui/kit';
 import { PageLayoutComponent } from '../../shared/ui-components';
@@ -94,6 +94,20 @@ export class VolunteerOrganizationComponent {
         )
       : [];
   });
+  protected listTitle(list: VolunteerOrganizationList, entry: VolunteerOrganizationEntry) {
+    const instance = entry.organizationKind === 'SUB_COMMISSION' ? 'sous-commission' : 'commission';
+    switch (list.kind) {
+      case 'responsables':
+        return `Responsables de la ${instance}`;
+      case 'commissions':
+        return 'Commissions et sous-commissions';
+      case 'benevoles':
+        return `Tous les bénévoles de la ${instance}`;
+      case 'other':
+        return list.label;
+    }
+  }
+
   protected readonly addressForList = visibleListAddress;
   protected readonly labels = {
     COPIL: 'Pilotage',

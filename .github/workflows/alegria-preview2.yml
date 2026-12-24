@@ -163,7 +163,7 @@ jobs:
         run: rm -f -- "$RUNNER_TEMP/alegria-preview2-runtime.env" "$RUNNER_TEMP/alegria-preview2-seed.log"
       - name: Verify the real HTTPS routes and no Mailman bench
         run: node scripts/alegria-preview2.mjs smoke
-      - name: Share the verified links on this PR only
+      - name: Publish verified links in the Actions summary and notify the PR
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIEW2_CREATED_SERVICE: ${{ steps.render.outputs.id }}

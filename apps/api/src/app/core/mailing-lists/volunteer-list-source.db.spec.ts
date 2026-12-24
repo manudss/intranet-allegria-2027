@@ -48,7 +48,12 @@ describe('Lecture SQL de liaison avec le schéma d’organigramme', () => {
       `);
       const blocked = await read(new Map([[1, 'compte-verifie@fixture.example']]));
       expect(projectVolunteerLists(blocked)).toEqual([
-        { teamId: 11, ready: false, reasons: [{ reason: 'unverified-address', count: 1 }] },
+        {
+          teamId: 11,
+          address: 'alegria-fixture@listes.example',
+          ready: false,
+          reasons: [{ reason: 'unverified-address', count: 1 }],
+        },
       ]);
       const verified = await read(
         new Map([

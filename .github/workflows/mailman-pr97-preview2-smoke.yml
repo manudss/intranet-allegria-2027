@@ -1,0 +1,31 @@
+name: Mailman PR 97 preview2 smoke (no deploy)
+on:
+  push:
+    branches: [ops/mailman-pr97-preview2]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: github.event.head_commit.message != '[deploy-mailman-pr97-preview2]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.15.0
+      - name: Exercise second-workspace, HTTPS and cleanup guards with fake responses
+        run: node --test scripts/render-mailman-pr97-preview2.test.mjs
+      - name: Build locally, then exercise the image without any cloud credentials or networking
+        run: |
+          set -euo pipefail
+          docker build -f deploy/mailman/lab/interactive/Dockerfile -t mailman-verify .
+          docker run -d --name mailman-verify --network none --read-only --cap-drop ALL \
+            --security-opt=no-new-privileges --memory=512m --memory-swap=512m \
+            --tmpfs /tmp:rw,nosuid,size=512m,mode=1777 mailman-verify
+          trap 'docker logs mailman-verify; docker rm -f mailman-verify' EXIT
+          for test in access-test verify-http; do
+            docker exec mailman-verify /opt/rehearsal-python/bin/python "deploy/mailman/lab/interactive/$test.py"
+          done

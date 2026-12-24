@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildManagedListAddress, mailingListDomain } from './mailing-list-domain';
+import {
+  ALEGRIA_STAGE_LIST_DOMAIN,
+  buildManagedListAddress,
+  mailingListDomain,
+} from './mailing-list-domain';
+import { MailmanCore } from './mailman-core';
 import { projectVolunteerLists } from './volunteer-list-projection';
 import { volunteerMailingLabSeed } from './volunteer-mailing-lab-seed';
 
@@ -20,6 +25,49 @@ describe('Domaine des listes et exemples de recette', () => {
       expect(() => mailingListDomain('production', value)).toThrow();
     }
     expect(() => volunteerMailingLabSeed('liste.alegria2027.fr')).toThrow();
+  });
+
+  it('bloque le domaine prod dans les tests et cloisonne dev, préprod et chaque instance', async () => {
+    const prod = 'liste.alegria2027.fr';
+    const test = ALEGRIA_STAGE_LIST_DOMAIN;
+    expect(() => mailingListDomain('development', prod)).toThrow();
+    expect(() => mailingListDomain('preproduction', prod)).toThrow();
+    expect(() => mailingListDomain('production', test)).toThrow();
+    expect(() => buildManagedListAddress('alegria-exemple', 'development', test)).toThrow();
+    expect(buildManagedListAddress('alegria-exemple', 'development', test, 'dev01')).toBe(
+      `alegria-dev-dev01-exemple@${test}`,
+    );
+    expect(buildManagedListAddress('alegria-exemple', 'preproduction', test, 'dev01')).toBe(
+      `alegria-preprod-dev01-exemple@${test}`,
+    );
+    expect(buildManagedListAddress('alegria-exemple', 'development', test, 'dev02')).toBe(
+      `alegria-dev-dev02-exemple@${test}`,
+    );
+    const doNotFetch: typeof fetch = () => {
+      throw new Error('Unexpected network call');
+    };
+    const stage = {
+      mode: 'development' as const,
+      stageInstance: 'dev01',
+      endpoint: 'https://stage.example/3.1/',
+      username: 'fixture',
+      password: 'fixture',
+    };
+    expect(() => new MailmanCore({ ...stage, listDomain: prod }, doNotFetch)).toThrow(
+      'does not match',
+    );
+    const core = new MailmanCore({ ...stage, listDomain: test }, doNotFetch);
+    const first = projectVolunteerLists(volunteerMailingLabSeed().snapshot)[0];
+    if (!first.ready) throw new Error('Fixture must project');
+    await expect(
+      core.preview({ ...first.spec, address: `alegria-preprod-dev01-exemple@${test}` }),
+    ).rejects.toThrow('configured Mailman stage');
+    await expect(
+      core.preview({ ...first.spec, address: `alegria-dev-dev02-exemple@${test}` }),
+    ).rejects.toThrow('configured Mailman stage');
+    await expect(
+      core.reconcileIsolated({ ...first.spec, address: `alegria-dev-dev01-exemple@${test}` }),
+    ).rejects.toThrow('loopback lab');
   });
 
   it('compare cinq listes sur des comptes fictifs et isole le mode récap par alias', () => {

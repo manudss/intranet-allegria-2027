@@ -4,6 +4,7 @@ const { join } = require('node:path');
 const { MailmanCore } = require(join(process.argv[2], 'mailman-core.js'));
 const [action, port, username, password] = process.argv.slice(3);
 const core = new MailmanCore({
+  mode: 'lab',
   endpoint: `http://127.0.0.1:${port}/3.1/`,
   username,
   password,

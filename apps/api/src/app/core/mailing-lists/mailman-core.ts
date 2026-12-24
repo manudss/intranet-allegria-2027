@@ -1,5 +1,9 @@
 import { Buffer } from 'node:buffer';
-import { mailingListDomain } from './mailing-list-domain';
+import {
+  type MailingListMode,
+  mailingListDomain,
+  mailingListStagePrefix,
+} from './mailing-list-domain';
 import {
   type MailingListSpec,
   type MailmanMembership,
@@ -9,6 +13,8 @@ import {
 } from './mailing-list-plan';
 
 export interface MailmanCoreOptions {
+  mode: MailingListMode;
+  stageInstance?: string;
   /** HTTPS or loopback HTTP, versioned at /3.1/. Never supplied by a request. */
   endpoint: string;
   username: string;
@@ -26,6 +32,8 @@ export class MailmanCore {
   private readonly root: URL;
   private readonly auth: string;
   private readonly domain: string;
+  private readonly mode: MailingListMode;
+  private readonly stagePrefix: string | null;
 
   constructor(
     options: MailmanCoreOptions,
@@ -34,7 +42,8 @@ export class MailmanCore {
     const root = new URL(options.endpoint);
     const loopback = ['127.0.0.1', '[::1]'].includes(root.hostname);
     if (
-      (root.protocol !== 'https:' && (root.protocol !== 'http:' || !loopback)) ||
+      (root.protocol !== 'https:' &&
+        (root.protocol !== 'http:' || !loopback || options.mode !== 'lab')) ||
       root.pathname !== '/3.1/' ||
       root.username ||
       root.password ||
@@ -48,10 +57,9 @@ export class MailmanCore {
     }
     this.root = root;
     this.auth = `Basic ${Buffer.from(`${options.username}:${options.password}`).toString('base64')}`;
-    this.domain = mailingListDomain(
-      options.listDomain.toLowerCase().endsWith('.example') ? 'lab' : 'production',
-      options.listDomain,
-    );
+    this.mode = options.mode;
+    this.domain = mailingListDomain(options.mode, options.listDomain);
+    this.stagePrefix = mailingListStagePrefix(options.mode, options.stageInstance);
   }
 
   private async call(
@@ -90,6 +98,9 @@ export class MailmanCore {
     const canonical = managedListAddress(address);
     const [local, host] = canonical.split('@');
     if (host !== this.domain) throw new Error('Address outside the configured Mailman domain');
+    if (this.stagePrefix && !local.startsWith(this.stagePrefix)) {
+      throw new Error('Address outside the configured Mailman stage');
+    }
     const id = `${local}.${host}`;
     return { address: canonical, id, resource: `lists/${encodeURIComponent(id)}` };
   }
@@ -156,7 +167,11 @@ export class MailmanCore {
 
   /** Lab only for now. The caller must isolate SMTP and snapshot processing. */
   async reconcileIsolated(spec: MailingListSpec) {
-    if (this.root.protocol !== 'http:' || !this.domain.endsWith('.example')) {
+    if (
+      this.mode !== 'lab' ||
+      this.root.protocol !== 'http:' ||
+      !this.domain.endsWith('.example')
+    ) {
       throw new Error('Mailman write path is reserved for a loopback lab with a .example domain');
     }
     const list = this.list(spec.address);

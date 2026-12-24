@@ -1,0 +1,202 @@
+import { Buffer } from 'node:buffer';
+import {
+  type MailingListSpec,
+  type MailmanMembership,
+  managedListAddress,
+  mailmanSettings,
+  planRoster,
+} from './mailing-list-plan';
+
+export interface MailmanCoreOptions {
+  /** HTTPS or loopback HTTP, versioned at /3.1/. Never supplied by a request. */
+  endpoint: string;
+  username: string;
+  password: string;
+  listDomain: string;
+}
+
+const ROLES = ['member', 'owner', 'moderator'] as const;
+const VALID_ID = /^[a-f0-9]{32}$/i;
+const object = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Mailman Core server-side adapter. No controller or background job enables it. */
+export class MailmanCore {
+  private readonly root: URL;
+  private readonly auth: string;
+  private readonly domain: string;
+
+  constructor(
+    options: MailmanCoreOptions,
+    private readonly request: typeof fetch = fetch,
+  ) {
+    const root = new URL(options.endpoint);
+    const loopback = ['127.0.0.1', '[::1]'].includes(root.hostname);
+    if (
+      (root.protocol !== 'https:' && (root.protocol !== 'http:' || !loopback)) ||
+      root.pathname !== '/3.1/' ||
+      root.username ||
+      root.password ||
+      root.search ||
+      root.hash ||
+      !options.username ||
+      options.username.includes(':') ||
+      !options.password
+    ) {
+      throw new Error('Invalid Mailman Core configuration');
+    }
+    this.root = root;
+    this.auth = `Basic ${Buffer.from(`${options.username}:${options.password}`).toString('base64')}`;
+    this.domain = managedListAddress(`alegria-check@${options.listDomain}`).split('@')[1];
+  }
+
+  private async call(
+    method: string,
+    resource: string,
+    expected: readonly number[],
+    form?: Record<string, unknown>,
+  ) {
+    const target = new URL(resource, this.root);
+    if (target.origin !== this.root.origin || !target.pathname.startsWith(this.root.pathname)) {
+      throw new Error('Invalid Mailman Core resource');
+    }
+    const params =
+      form && new URLSearchParams(Object.entries(form).map(([k, v]) => [k, String(v)]));
+    let reply: Response;
+    try {
+      reply = await this.request(target, {
+        method,
+        headers: { authorization: this.auth, accept: 'application/json' },
+        body: params,
+        redirect: 'error',
+        signal: AbortSignal.timeout(8_000),
+      });
+    } catch {
+      throw new Error('Mailman Core request failed');
+    }
+    if (!expected.includes(reply.status)) {
+      await reply.body?.cancel();
+      // API error bodies may identify volunteers or contain request tokens.
+      throw new Error(`Unexpected Mailman Core status: ${reply.status}`);
+    }
+    return reply;
+  }
+
+  private list(address: string): { address: string; id: string; resource: string } {
+    const canonical = managedListAddress(address);
+    const [local, host] = canonical.split('@');
+    if (host !== this.domain) throw new Error('Address outside the configured Mailman domain');
+    const id = `${local}.${host}`;
+    return { address: canonical, id, resource: `lists/${encodeURIComponent(id)}` };
+  }
+
+  private async roster(list: ReturnType<MailmanCore['list']>) {
+    const members: MailmanMembership[] = [];
+    for (const role of [...ROLES, 'nonmember'] as const) {
+      // Core 3.3.10 returns the whole roster when count/page are absent.
+      const reply = await this.call('GET', `${list.resource}/roster/${role}`, [200]);
+      const body: unknown = await reply.json();
+      if (!object(body) || typeof body.total_size !== 'number') {
+        throw new Error('Invalid Mailman roster');
+      }
+      const entries: unknown = body.entries ?? [];
+      if (!Array.isArray(entries) || entries.length !== body.total_size || body.start !== 0) {
+        throw new Error('Incomplete Mailman roster');
+      }
+      for (const entry of entries) {
+        if (
+          !object(entry) ||
+          entry.list_id !== list.id ||
+          entry.role !== role ||
+          typeof entry.member_id !== 'string' ||
+          !VALID_ID.test(entry.member_id) ||
+          typeof entry.email !== 'string'
+        ) {
+          throw new Error('Unexpected Mailman roster entry');
+        }
+        const posting =
+          typeof entry.moderation_action === 'string' ? entry.moderation_action : undefined;
+        if (role === 'nonmember') {
+          if (posting && posting !== 'discard' && posting !== 'reject') {
+            throw new Error('Unexpected nonmember posting override on a managed list');
+          }
+        } else {
+          members.push({
+            id: entry.member_id,
+            role,
+            email: entry.email,
+            posting,
+            delivery: typeof entry.delivery_mode === 'string' ? entry.delivery_mode : undefined,
+          });
+        }
+      }
+    }
+    return members;
+  }
+
+  async preview(spec: MailingListSpec) {
+    const list = this.list(spec.address);
+    // Validate before any HTTP call. Never apply a partial or invalid snapshot.
+    planRoster(spec, []);
+    const reply = await this.call('GET', list.resource, [200, 404]);
+    await reply.body?.cancel();
+    const exists = reply.status === 200;
+    const operations = planRoster(spec, exists ? await this.roster(list) : []);
+    return {
+      create: !exists,
+      added: operations.filter((o) => o.kind === 'add').length,
+      removed: operations.filter((o) => o.kind === 'remove').length,
+      updated: operations.filter((o) => o.kind === 'update').length,
+    };
+  }
+
+  /** Lab only for now. The caller must isolate SMTP and snapshot processing. */
+  async reconcileIsolated(spec: MailingListSpec) {
+    if (this.root.protocol !== 'http:' || !this.domain.endsWith('.example')) {
+      throw new Error('Mailman write path is reserved for a loopback lab with a .example domain');
+    }
+    const list = this.list(spec.address);
+    let operations = planRoster(spec, []);
+    const reply = await this.call('GET', list.resource, [200, 404]);
+    await reply.body?.cancel();
+    if (reply.status === 404) {
+      await this.call('POST', 'lists', [201], { fqdn_listname: list.address });
+    } else {
+      operations = planRoster(spec, await this.roster(list));
+    }
+    await this.call('PATCH', `${list.resource}/config`, [204], mailmanSettings(spec));
+    for (const item of operations) {
+      if (item.kind === 'remove') {
+        await this.call('DELETE', `members/${item.id}?pre_approved=true&pre_confirmed=true`, [204]);
+      } else if (item.kind === 'update') {
+        await this.call('PATCH', `members/${item.id}`, [204], {
+          delivery_mode: item.delivery,
+          moderation_action: item.posting,
+        });
+      } else {
+        const response = await this.call('POST', 'members', [201], {
+          list_id: list.id,
+          subscriber: item.email,
+          role: item.role,
+          ...(item.role === 'member'
+            ? {
+                pre_verified: true,
+                pre_confirmed: true,
+                pre_approved: true,
+                send_welcome_message: false,
+                delivery_mode: item.delivery,
+              }
+            : {}),
+        });
+        if (item.role === 'member' && item.posting) {
+          const id = response.headers.get('location')?.split('/').at(-1);
+          if (!id || !VALID_ID.test(id)) throw new Error('Invalid Mailman member location');
+          await this.call('PATCH', `members/${id}`, [204], { moderation_action: item.posting });
+        }
+      }
+    }
+    if (planRoster(spec, await this.roster(list)).length !== 0) {
+      throw new Error('Mailman roster differs after reconciliation');
+    }
+  }
+}

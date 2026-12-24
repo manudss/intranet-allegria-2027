@@ -1,7 +1,7 @@
 # Dedicated fixture-only image; unrelated to Alegria's deploy/production images.
 FROM node:24.15.0-bookworm-slim
 WORKDIR /opt/alegria-rehearsal
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv tini \
     && rm -rf /var/lib/apt/lists/*
 COPY deploy/mailman/lab/requirements.txt ./requirements.txt
 RUN python3 -m venv /opt/rehearsal-python && /opt/rehearsal-python/bin/pip install --no-cache-dir -r requirements.txt
@@ -15,4 +15,5 @@ ENV ALEGRIA_REHEARSAL_SOURCE_LAB=/opt/alegria-rehearsal/deploy/mailman/lab \
     PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER node
 # No port declaration or publication. The only HTTP listener is loopback by default.
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["/opt/rehearsal-python/bin/python", "deploy/mailman/lab/interactive/server.py"]

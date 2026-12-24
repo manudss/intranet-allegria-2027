@@ -155,3 +155,11 @@ sur une URL temporaire, il faudrait une voie web authentifiée et autorisée (ex
 un tunnel privé vers l'interface seule). Il ne faut ni ouvrir Core ou la capture, ni configurer un
 relais ouvert. Aucune infrastructure de ce type n'est provisionnée ici. Le job et sa page sont rejouables
 sur un hôte de test isolé, sans source de données ou configuration de production.
+
+Le candidat de recette contient aussi un mode HTTPS opt-in, qui refuse de démarrer sur Render sans
+nom d'hôte exact, échéance UTC de quatre heures au maximum et vérificateur d'un mot de passe aléatoire
+jetable. La page, les ressources et la commande exigent cet accès ; le scénario vérifie également
+l'origine HTTPS et n'accepte aucun paramètre ou destinataire. L'accès expiré est refusé. Ce mode ne
+crée ni service, ni secret, ni route sur Render. La validation sur un hôte réel et la remise privée du
+mot de passe restent des étapes distinctes. Ne pas utiliser un mot de passe existant : le vérificateur
+est réservé à une valeur aléatoire d'au moins 32 octets d'entropie.

@@ -6,6 +6,7 @@
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:logs": "docker compose logs -f postgres",
+    "tools:stage": "bash deploy/tools-rehearsal/stage.sh",
     "web:config": "node scripts/write-web-config.mjs",
     "build:web": "npm run web:config && nx build web --configuration production",
     "build:api": "nx build api --configuration production",

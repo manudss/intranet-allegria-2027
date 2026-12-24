@@ -1,0 +1,29 @@
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    read_only: true
+    user: '10485:10485'
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.25
+    mem_limit: 192m
+    pids_limit: 64
+    tmpfs:
+      - /tmp:size=16m,nosuid,noexec,nodev
+      - /data:size=16m,uid=10485,gid=10485,mode=0700,nosuid,noexec,nodev
+    ports:
+      - '127.0.0.1:18190:8025/tcp'
+    volumes:
+      - './state/web.htpasswd:/run/mailpit-auth/web.htpasswd:ro'
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_LABEL: Alegria - mails de test
+      MP_UI_AUTH_FILE: /run/mailpit-auth/web.htpasswd
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_SMTP_ALLOWED_RECIPIENTS: '(?i)^[^@]+@suite\.invalid\z'
+      MP_SMTP_MAX_RECIPIENTS: '1'
+      MP_SMTP_DISABLE_RDNS: 'true'
+      MP_MAX_MESSAGES: '100'
+      MP_MAX_AGE: '48h'
+      MP_MAX_MESSAGE_SIZE: '1'
+      MP_DISABLE_VERSION_CHECK: 'true'

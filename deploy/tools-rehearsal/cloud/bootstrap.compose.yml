@@ -1,0 +1,7 @@
+services:
+  web:
+    environment:
+      NEXTCLOUD_ADMIN_USER: '${CLOUD_BOOTSTRAP_ADMIN:?Use the protected apply command}'
+      NEXTCLOUD_ADMIN_PASSWORD_FILE: /run/alegria/admin-password
+    volumes:
+      - '${CLOUD_STATE}/admin-once:/run/alegria/admin-password:ro'

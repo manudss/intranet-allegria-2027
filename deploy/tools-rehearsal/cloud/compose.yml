@@ -1,0 +1,85 @@
+services:
+  web:
+    image: nextcloud:35.0.4-apache@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+    restart: unless-stopped
+    cpus: 1.0
+    mem_limit: 1536m
+    ports:
+      - '127.0.0.1:${CLOUD_WEB_PORT}:80'
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD_FILE: /run/alegria/db-password
+      REDIS_HOST: cache
+      REDIS_HOST_PASSWORD_FILE: /run/alegria/redis-password
+      NEXTCLOUD_TRUSTED_DOMAINS: '${CLOUD_FQDN}'
+      APACHE_DISABLE_REWRITE_IP: '1'
+      OVERWRITEHOST: '${CLOUD_FQDN}'
+      OVERWRITEPROTOCOL: https
+      OVERWRITECLIURL: 'https://${CLOUD_FQDN}'
+      PHP_MEMORY_LIMIT: 512M
+      PHP_UPLOAD_LIMIT: 256M
+      APACHE_BODY_LIMIT: '268435456'
+    volumes:
+      - cloud_html:/var/www/html
+      - '${CLOUD_STATE}/db-password:/run/alegria/db-password:ro'
+      - '${CLOUD_STATE}/redis-password:/run/alegria/redis-password:ro'
+      - './vendor/collectives-4.9.0.tar.gz:/opt/alegria/collectives.tar.gz:ro'
+      - './php-pilot.ini:/usr/local/etc/php/conf.d/zz-alegria.php.ini:ro'
+      - './apache-pilot.conf:/etc/apache2/conf-enabled/zz-alegria.conf:ro'
+    networks: [default, data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    logging: &small_logs
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+  postgres:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    restart: unless-stopped
+    cpus: 0.5
+    mem_limit: 768m
+    shm_size: 128m
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD_FILE: /run/alegria/db-password
+    command: [postgres, -c, 'shared_buffers=128MB', -c, 'max_connections=45']
+    volumes:
+      - cloud_postgres:/var/lib/postgresql/data
+      - '${CLOUD_STATE}/db-password:/run/alegria/db-password:ro'
+    networks: [data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, nextcloud, -d, nextcloud]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    logging: *small_logs
+  cache:
+    image: redis:8.8.6-trixie@sha256:ef1f11f58200523aa62f1838b1e8021d13f3a451dfaafc18623e9ba21008bbf4
+    restart: unless-stopped
+    cpus: 0.25
+    mem_limit: 192m
+    command: [redis-server, /run/alegria/redis.conf]
+    volumes:
+      - '${CLOUD_STATE}/redis.conf:/run/alegria/redis.conf:ro'
+      - '${CLOUD_STATE}/redis-password:/run/alegria/redis-password:ro'
+    networks: [data]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cat /run/alegria/redis-password)" redis-cli --raw ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    logging: *small_logs
+networks:
+  data:
+    internal: true
+volumes:
+  cloud_html:
+  cloud_postgres:

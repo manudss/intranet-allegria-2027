@@ -1,0 +1,9 @@
+services:
+  web:
+    ports: !override
+      - '127.0.0.1:18189:8000/tcp'
+    volumes:
+      - '${REHEARSAL_BRAND_DIR}/logo-alegria.png:/usr/share/jitsi-meet/images/alegria-logo.png:ro'
+      - '${REHEARSAL_BRAND_DIR}/jitsi-branding.json:/usr/share/jitsi-meet/images/alegria-branding.json:ro'
+  jvb:
+    ports: !reset []

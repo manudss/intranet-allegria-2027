@@ -1,0 +1,30 @@
+services:
+  web:
+    image: ghcr.io/jitsi/web:stable-11653@sha256:ee5220e9a1ea780624963c8f885da80701a9144163510921f7dba9bce94daf3f
+    ports: !override
+      - '127.0.0.1:${PILOT_WEB_PORT}:8000/tcp'
+    cpus: 0.35
+    mem_limit: 384m
+    logging: &small_logs
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+  prosody:
+    image: ghcr.io/jitsi/prosody:stable-11653@sha256:21479b5e66e270b2598cde2eca4d2db549e877f3cccfcdcdab304137bd8f092e
+    cpus: 0.35
+    mem_limit: 512m
+    logging: *small_logs
+  jicofo:
+    image: ghcr.io/jitsi/jicofo:stable-11653@sha256:dbdf26dcc453542f13ff3a846f1713226c89f4968ad76d10ba15453437509eba
+    ports: !reset []
+    cpus: 0.50
+    mem_limit: 1024m
+    logging: *small_logs
+  jvb:
+    image: ghcr.io/jitsi/jvb:stable-11653@sha256:93b03c49ac10b26b4260c9eb925d1b8aad240c816460d9822eeb9b3a5d77ebdd
+    ports: !override
+      - '${PILOT_MEDIA_BIND}:${JVB_PORT}:${JVB_PORT}/udp'
+    cpus: 1.00
+    mem_limit: 2048m
+    logging: *small_logs

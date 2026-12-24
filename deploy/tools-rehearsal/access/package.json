@@ -1,0 +1,8 @@
+{
+  "name": "alegria-suite-access-rehearsal",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {"test": "sh test-https.sh"},
+  "dependencies": {"jose": "6.3.1", "openid-client": "6.9.1"}
+}

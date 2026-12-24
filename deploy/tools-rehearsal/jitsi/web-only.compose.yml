@@ -1,0 +1,28 @@
+services:
+  web:
+    image: ghcr.io/jitsi/web:stable-11653@sha256:ee5220e9a1ea780624963c8f885da80701a9144163510921f7dba9bce94daf3f
+    read_only: true
+    cpus: 0.35
+    mem_limit: 384m
+    tmpfs:
+      - /run:size=16M,mode=1750,exec
+      - /tmp:size=16M,mode=1777,noexec
+    ports:
+      - '127.0.0.1:18189:8000/tcp'
+    environment:
+      PUBLIC_URL: https://visio.suite-rehearsal.invalid
+      DISABLE_HTTPS: '1'
+      ENABLE_LETSENCRYPT: '0'
+      ENABLE_HTTP_REDIRECT: '0'
+      ENABLE_AUTH: '1'
+      ENABLE_GUESTS: '1'
+      ENABLE_RECORDING: '0'
+      DISABLE_LOCAL_RECORDING: '1'
+      ENABLE_LIVESTREAMING: '0'
+      XMPP_SERVER: '127.0.0.1'
+      XMPP_BOSH_URL_BASE: 'http://127.0.0.1:5280'
+    volumes:
+      - './state/jitsi-config:/config:ro'
+      - './state/jitsi-storage:/storage'
+      - '../brand/logo-alegria.png:/usr/share/jitsi-meet/images/alegria-logo.png:ro'
+      - '../brand/jitsi-branding.json:/usr/share/jitsi-meet/images/alegria-branding.json:ro'

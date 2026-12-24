@@ -1,5 +1,9 @@
 # Deployment
 
+## Répétition isolée de Nextcloud, Jitsi et Mailpit
+
+Le [kit des outils](deploy/tools-rehearsal/LISEZ-MOI.md) se prépare avec `npm run tools:stage -- "$ID"`, puis se rejoue avec son lanceur dédié. Il ne démarre pas avec l'API et ne change ni la production ni la préproduction. L'accès Neon réel reste à valider sur une cible distincte.
+
 ## 1. Prerequis locaux
 
 - Node.js `24.15.0` (voir `.nvmrc`)

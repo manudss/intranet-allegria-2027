@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+node_modules/
+*.pem
+*.key
+*.crt
+*.env
+.env*
+*.log
+/cloud/vendor/*.tar.gz
+/jitsi/state/
+/mailpit/state/

@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -6,6 +7,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -21,9 +23,44 @@ core.LIST_ID = core.FIXTURE.replace('@', '.')
 OWNER = 'owner@volunteer.example'
 READER = 'reader@volunteer.example'
 
+@contextmanager
+def native_postgres(temp, port):
+    folder = os.environ.get('ALEGRIA_REHEARSAL_PG_BIN')
+    if not folder:
+        yield
+        return
+    # Dedicated to this disposable process; no HTTP proxy mounts the PostgreSQL port.
+    root = Path(folder)
+    data = temp / 'postgres'
+    postgres = root / 'pg_ctl'
+    subprocess.run([str(root/'initdb'), '-D', str(data), '-U', 'postgres', '--auth=trust',
+                    '--locale=C.UTF-8', '--encoding=UTF8', '--no-instructions'],
+                   check=True, timeout=25, stdout=subprocess.DEVNULL)
+    options = (f'-h 127.0.0.1 -p {port} -k {shlex.quote(str(temp))} '
+               '-c shared_buffers=16MB -c work_mem=1MB -c max_connections=8 '
+               '-c fsync=off -c synchronous_commit=off -c jit=off')
+    subprocess.run([str(postgres), '-D', str(data), '-l', str(temp/'postgres.log'),
+                    '-o', options, '-w', '-t', '15', 'start'],
+                   check=True, timeout=20, stdout=subprocess.DEVNULL)
+    try:
+        for db_name in ('fixture_disabled', 'fixture_enabled'):
+            subprocess.run([str(root/'createdb'), '-h', str(temp), '-p', str(port), '-U', 'postgres', db_name],
+                           check=True, timeout=10, stdout=subprocess.DEVNULL)
+        print('Fixture checkpoint: native postgres ready', flush=True)
+        yield
+    finally:
+        subprocess.run([str(postgres), '-D', str(data), '-w', '-t', '10', '-m', 'fast', 'stop'],
+                       check=True, timeout=15, stdout=subprocess.DEVNULL)
+
+
 def verify(temp):
     web, inbound, smtp = core.ports()
     db, _, _ = core.ports()
+    with native_postgres(temp, db):
+        run_scenario(temp, web, inbound, smtp, db)
+
+
+def run_scenario(temp, web, inbound, smtp, db):
     sink = core.Sink()
     capture = core.Controller(sink, hostname=core.HOST, port=smtp)
     capture.start()

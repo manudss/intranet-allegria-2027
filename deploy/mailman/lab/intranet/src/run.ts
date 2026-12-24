@@ -37,23 +37,25 @@ const listId = alias.replace('@', '.');
 const owner = 'owner@volunteer.example';
 const reader = 'reader@volunteer.example';
 process.env.FIXTURE_HTTP_TOKEN = randomUUID();
-const pg = new PGlite();
-const server = new PGLiteSocketServer({
-  db: pg,
-  host: '127.0.0.1',
-  port: Number(dbPort),
-});
+const pg = process.env.ALEGRIA_REHEARSAL_PG_BIN ? undefined : new PGlite();
+const server =
+  pg &&
+  new PGLiteSocketServer({
+    db: pg,
+    host: '127.0.0.1',
+    port: Number(dbPort),
+  });
 const entities = [Volunteer, VolunteerTeam, VolunteerTeamMembership, VolunteerTeamType];
 
 let stage = 'start';
 async function run() {
-  await server.start();
+  await server?.start();
   stage = 'open-postgres';
   const data = await new DataSource({
     type: 'postgres',
     host: '127.0.0.1',
     port: Number(dbPort),
-    database: 'postgres',
+    database: pg ? 'postgres' : enabled ? 'fixture_enabled' : 'fixture_disabled',
     username: 'postgres',
     entities,
     synchronize: true,
@@ -290,6 +292,6 @@ run()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await server.stop();
-    await pg.close();
+    await server?.stop();
+    await pg?.close();
   });

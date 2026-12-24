@@ -33,7 +33,8 @@ CHECKS = (
 def replay():
     try:
         child_env = {key: os.environ[key] for key in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ',
-                     'PYTHONDONTWRITEBYTECODE', 'ALEGRIA_REHEARSAL_SOURCE_LAB') if key in os.environ}
+                     'PYTHONDONTWRITEBYTECODE', 'ALEGRIA_REHEARSAL_SOURCE_LAB',
+                     'ALEGRIA_REHEARSAL_PG_BIN') if key in os.environ}
         run = subprocess.run([sys.executable, str(FIXTURES/'run-loopback.py')],
                              cwd=FIXTURES, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True, timeout=135, check=False)

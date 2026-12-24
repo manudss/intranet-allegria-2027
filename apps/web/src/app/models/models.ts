@@ -146,6 +146,20 @@ export interface VolunteerTeam {
   updatedAt?: string;
   memberships?: VolunteerTeamMembership[];
 }
+/** View-only, authorized directory projection. No personal contact details. */
+export interface VolunteerOrganizationEntry {
+  id: number;
+  parentTeamId: number | null;
+  organizationKind: 'COPIL' | 'COMMISSION' | 'SUB_COMMISSION' | 'TEAM';
+  name: string;
+  description: string | null;
+  usefulInfo: string | null;
+  /** Null means the viewer has no access to preparation member names. */
+  preparationNames: readonly string[] | null;
+  /** Null means the count is not available in this viewer's scope. */
+  dayOfUnassignedCount: number | null;
+  list: { state: 'inactive' } | { state: 'active'; postingAddress: string; postingRule: string };
+}
 export interface VolunteerTeamMembership {
   id: number;
   volunteerId: number;

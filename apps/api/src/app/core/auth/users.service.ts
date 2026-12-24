@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../entities';
 import { CreateUserDto, UpdateUserDto } from './auth.types';
-import { hashPassword } from './password.util';
+import { NeonAuth } from './neon-auth';
 
 export interface UserSearchParams {
   q?: string;
@@ -38,16 +38,27 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    private readonly neon: NeonAuth,
   ) {}
 
   async create(dto: CreateUserDto): Promise<User> {
-    const user = this.usersRepository.create({
-      email: dto.email.toLowerCase().trim(),
-      passwordHash: hashPassword(dto.password),
-      isActive: dto.isActive ?? true,
+    const email = dto.email.trim().toLowerCase();
+    if (await this.usersRepository.findOneBy({ email })) {
+      throw new ConflictException('Cet email possède déjà un compte Alegria.');
+    }
+    const isActive = dto.isActive ?? true;
+    const neonAuthId = await this.withNeonAdmin(async (admin) => {
+      const identity = await admin.create(email, dto.password);
+      if (!isActive) await admin.setActive(identity.id, false);
+      return identity.id;
     });
+    return this.usersRepository.save(this.usersRepository.create({ email, neonAuthId, isActive }));
+  }
 
-    return this.usersRepository.save(user);
+  private async withNeonAdmin<T>(action: (admin: Awaited<ReturnType<NeonAuth['administrator']>>) => Promise<T>): Promise<T> {
+    const admin = await this.neon.administrator();
+    try { return await action(admin); }
+    finally { await admin.close().catch(() => undefined); }
   }
 
   findAll(): Promise<User[]> {
@@ -240,17 +251,20 @@ export class UsersService {
     const mail = email.toLowerCase().trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) throw new BadRequestException("L'adresse email est invalide");
     let provisional: string | null = null;
-    const [existing] = await manager.query(`SELECT id FROM users WHERE email = $1`, [mail]);
+    const [existing] = await manager.query(`SELECT id, neon_auth_id FROM users WHERE email = $1 FOR UPDATE`, [mail]);
     let userId: number;
     if (existing) {
+      if (!existing.neon_auth_id) throw new ConflictException('Ce compte Alegria doit être rattaché à Better Auth.');
       userId = Number(existing.id);
       const [taken] = await manager.query(`SELECT id FROM volunteers WHERE user_id = $1 AND id <> $2`, [userId, volunteerId]);
       if (taken) throw new ConflictException('Cet email a déjà un compte lié à une autre fiche.');
     } else {
       provisional = this.provisionalPassword();
+      const password = provisional;
+      const identity = await this.withNeonAdmin((admin) => admin.create(mail, password));
       const [row] = await manager.query(
-        `INSERT INTO users (email, "passwordHash", "isActive") VALUES ($1, $2, true) RETURNING id`,
-        [mail, hashPassword(provisional)],
+        `INSERT INTO users (email, neon_auth_id, "isActive") VALUES ($1, $2, true) RETURNING id`,
+        [mail, identity.id],
       );
       userId = Number(row.id);
     }
@@ -265,7 +279,7 @@ export class UsersService {
   /** Crée le compte d'une fiche existante (rôle ANIMATOR par défaut, comme les bénévoles validés). */
   async createAccountFor(volunteerId: number, email?: string) {
     return this.usersRepository.manager.transaction(async (manager) => {
-      const [vol] = await manager.query(`SELECT id, email, user_id FROM volunteers WHERE id = $1`, [volunteerId]);
+      const [vol] = await manager.query(`SELECT id, email, user_id FROM volunteers WHERE id = $1 FOR UPDATE`, [volunteerId]);
       if (!vol) throw new NotFoundException(`Fiche bénévole ${volunteerId} introuvable`);
       if (vol.user_id !== null) throw new ConflictException('Cette fiche a déjà un compte.');
       const mail = email ?? vol.email;
@@ -368,15 +382,19 @@ export class UsersService {
   async update(id: number, dto: UpdateUserDto): Promise<User> {
     const user = await this.findOne(id);
 
-    if (Object.prototype.hasOwnProperty.call(dto, 'password') && dto.password) {
-      user.passwordHash = hashPassword(dto.password);
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(dto, 'isActive') &&
-      typeof dto.isActive === 'boolean'
-    ) {
-      user.isActive = dto.isActive;
+    const changeActive = typeof dto.isActive === 'boolean';
+    if (dto.password || changeActive) {
+      const id = user.neonAuthId;
+      if (!id) throw new ConflictException('Ce compte Alegria doit être rattaché à Better Auth.');
+      if (dto.isActive === false && changeActive) {
+        // Cut off business access immediately, even if Neon is temporarily unavailable.
+        await this.usersRepository.update({ id: user.id }, { isActive: false });
+      }
+      await this.withNeonAdmin(async (admin) => {
+        if (dto.password) await admin.changePassword(id, dto.password);
+        if (changeActive) await admin.setActive(id, dto.isActive === true);
+      });
+      if (changeActive) user.isActive = dto.isActive === true;
     }
 
     return this.usersRepository.save(user);

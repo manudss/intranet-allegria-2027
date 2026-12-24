@@ -1,5 +1,5 @@
 import { Body, Controller, Get, NotFoundException, Param, ParseIntPipe, Patch, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { VolunteerHostingService } from '../volunteer-hosting/volunteer-hosting.service';
 import { UpdateMyVolunteerDto } from './my-space.types';
@@ -18,7 +18,7 @@ const PROFILE_ROLES = [...READ_ROLES, 'ANIMATOR'];
 type UserRequest = { user: { id: number; email: string; roles: string[] } };
 
 @ApiTags('MySpace')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @Controller('me')
 export class MySpaceController {

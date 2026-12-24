@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, UseGuards, UsePipes, ValidationPipe } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
 import { AccessLevelRequired, AccessModule } from '../auth/access-module.decorator';
@@ -12,7 +12,7 @@ import { RouteDto, SaveTrajetDto } from './trajets.types';
  * POST / DELETE = Gérer. Contrôlé côté serveur par la garde.
  */
 @ApiTags('Trajets')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 @AccessModule('AGENDA')

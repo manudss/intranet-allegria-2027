@@ -1,6 +1,8 @@
+import { demoEmail, demoEmailDomain } from './demo-email';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { demoSeedPassword } from './neon-demo-identities';
 
 // Le seed alimente des environnements de demo : ses comptes doivent etre
 // connectables sans consulter le code, et les comptes benevoles doivent
@@ -13,10 +15,19 @@ describe('seed demo accounts', () => {
   });
 
   it('uses the shared demo password for every seeded account', () => {
-    const otherPasswords = [...seed.matchAll(/hashPassword\(([^)]*)\)/g)]
-      .map((m) => m[1])
-      .filter((arg) => arg !== 'DEMO_PASSWORD');
-    expect(otherPasswords).toEqual([]);
+    expect(seed).toContain('linkDemoIdentities(dataSource, demoPassword)');
+    expect(seed).not.toMatch(/console\.log\([^\n]*(DEMO_PASSWORD|demoPassword)/);
+    expect(seed).not.toContain('hashPassword(');
+  });
+
+  it('refuses the fixture password and missing secrets on hosted previews', () => {
+    const fixture = 'fictitious-local-credential';
+    const hosted = { NEON_AUTH_APP_ORIGIN: 'https://example.test' };
+    expect(() => demoSeedPassword(fixture, hosted)).toThrow(/private password/);
+    expect(() => demoSeedPassword(fixture, { ...hosted, NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD: fixture })).toThrow(/private password/);
+    const isolated = 'noLiveSecretInThisUnitTest2026';
+    expect(demoSeedPassword(fixture, { ...hosted, NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD: isolated })).toBe(isolated);
+    expect(demoSeedPassword(fixture, { NEON_AUTH_APP_ORIGIN: 'http://localhost:3000' })).toBe(fixture);
   });
 
   it('assigns the VOLUNTEERS role to volunteer accounts', () => {
@@ -34,17 +45,29 @@ describe('seed demo accounts', () => {
 
   it('lists usable demo accounts in the seed logs', () => {
     expect(seed).toContain('Comptes de demo utilisables');
-    expect(seed).toContain('animator.1@allegria.local');
+    expect(seed).toContain('animator.1@${demoEmailDomain()}');
   });
 
   it('seeds a delegation manager demo account scoped to one delegation', () => {
-    expect(seed).toContain("DELEGATION_MANAGER_EMAIL = 'responsable.delegation@allegria.local'");
+    expect(seed).toContain("DELEGATION_MANAGER_EMAIL = demoEmail('responsable.delegation')");
     expect(seed).toContain('scopeRows.push({ userId: delegationManagerUser.id');
   });
 
   it('seeds several more delegation managers, each scoped to their own delegation', () => {
     expect(seed).toContain('EXTRA_DELEGATION_MANAGERS');
-    expect(seed).toContain('responsable.delegation.annecy@allegria.local');
+    expect(seed).toContain("demoEmail('responsable.delegation.annecy')");
     expect(seed).toContain('scopeRows.push({ userId: extraManagerUsers[i].id');
+  });
+});
+
+
+describe('fictional account addresses by target', () => {
+  it('switches only a newly provisioned disposable HTTPS preview to the exact test subdomain', () => {
+    const env = { NEON_AUTH_SEED_TARGET: 'disposable-preview', NEON_AUTH_DEMO_EMAIL_DOMAIN: 'test.alegria2027.fr',
+      NEON_AUTH_APP_ORIGIN: 'https://al-pr93-api.onrender.com' };
+    expect(demoEmail('sante', env)).toBe('sante@test.alegria2027.fr');
+    expect(demoEmailDomain({ ...env, NEON_AUTH_APP_ORIGIN: 'https://alegria2027.fr' })).toBe('allegria.local');
+    expect(demoEmailDomain({ ...env, NEON_AUTH_SEED_TARGET: 'ci-fixture' })).toBe('allegria.local');
+    expect(demoEmailDomain({ ...env, NEON_AUTH_DEMO_EMAIL_DOMAIN: 'wrong.example.com' })).toBe('allegria.local');
   });
 });

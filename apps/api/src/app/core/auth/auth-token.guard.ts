@@ -1,28 +1,26 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
+import { neonConfig, neonCookie } from './neon-auth';
+
+export function assertAuthOrigin(request: Pick<Request, 'headers'>) {
+  if (request.headers.origin !== neonConfig().origin) throw new ForbiddenException('Origine non autorisée.');
+}
 
 @Injectable()
 export class AuthTokenGuard implements CanActivate {
   constructor(private readonly authService: AuthService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest();
-    const authorization = request.headers.authorization as string | undefined;
-
-    if (!authorization || !authorization.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Token manquant');
-    }
-
-    const token = authorization.slice('Bearer '.length).trim();
-
-    const authenticatedUser = await this.authService.resolveToken(token);
-
-    if (!authenticatedUser) {
-      throw new UnauthorizedException('Token invalide');
-    }
-
-    request.user = authenticatedUser;
-
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request & { user?: NonNullable<Awaited<ReturnType<AuthService['resolveSession']>>> }>();
+    if (request.user) return true;
+    if (!neonCookie(request.headers.cookie)) throw new UnauthorizedException('Session manquante');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) assertAuthOrigin(request);
+    const user = await this.authService.resolveSession(request.headers.cookie);
+    if (!user) throw new UnauthorizedException('Session invalide');
+    http.getResponse<Response>().setHeader('Cache-Control', 'private, no-store');
+    request.user = user;
     return true;
   }
 }

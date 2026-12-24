@@ -23,7 +23,7 @@ This folder contains the first functional backend domains for Alegria 2027.
 ## Swagger
 
 - Swagger UI is exposed at `/api/docs`
-- Login once via `/api/auth/login`, then use `Authorize` with `Bearer <token>`
+- Sign in on the same origin via `/api/auth/login`; the browser supplies the managed HttpOnly session cookie.
 
 ## Seed data
 

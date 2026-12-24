@@ -1,3 +1,4 @@
+import { demoLogin } from './neon-demo-session.mjs';
 // Smoke test d'authentification de l'API (utilise des donnees FICTIVES uniquement).
 // Usage : API_URL=http://localhost:3000 node scripts/check-api-auth.mjs
 // Variables optionnelles : CHECK_EMAIL / CHECK_PASSWORD (par defaut compte seed fictif).
@@ -16,8 +17,8 @@ const call = async (method, path, { token, body } = {}) => {
   const res = await fetch(`${base}${path}`, {
     method,
     headers: {
-      'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      'content-type': 'application/json', origin: new URL(base).origin,
+      ...(token ? { cookie: token } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -60,22 +61,17 @@ expect(
 // Token invalide.
 expect(
   'token invalide',
-  await call('GET', '/api/participants', { token: 'nope' }),
+  await call('GET', '/api/participants', { token: '__Secure-neon-auth.session_token=fixture-invalid' }),
   (s) => s === 401,
 );
 
 // Login puis acces autorise.
-const login = await fetch(`${base}/api/auth/login`, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email, password }),
-});
-expect('login', login.status, (s) => s === 200 || s === 201);
-const { accessToken } = await login.json();
+const { cookie: sessionCookie } = await demoLogin(base, email, password);
+expect('login Better Auth', !!sessionCookie, (present) => present);
 for (const path of ['/api/participants', '/api/groups', '/api/host-families', '/api/users']) {
   expect(
     `authentifie GET ${path}`,
-    await call('GET', path, { token: accessToken }),
+    await call('GET', path, { token: sessionCookie }),
     (s) => s === 200,
   );
 }
@@ -84,7 +80,7 @@ for (const path of ['/api/participants', '/api/groups', '/api/host-families', '/
 // (relations persistantes, contrairement aux doubles de la spec unitaire).
 {
   const res = await fetch(`${base}/api/gathering-transports/board`, {
-    headers: { authorization: `Bearer ${accessToken}` },
+    headers: { cookie: sessionCookie },
   });
   expect('authentifie GET /api/gathering-transports/board', res.status, (s) => s === 200);
   if (res.status === 200) {
@@ -96,6 +92,13 @@ for (const path of ['/api/participants', '/api/groups', '/api/host-families', '/
     );
   }
 }
+
+expect('origine externe interdite', await fetch(`${base}/api/auth/logout`, {
+  method: 'POST', headers: { cookie: sessionCookie, origin: 'https://outside.example.test' },
+}).then((r) => r.status), (s) => s === 403);
+expect('session toujours active après requête refusée', await call('GET', '/api/users/me', { token: sessionCookie }), (s) => s === 200);
+expect('logout', await call('POST', '/api/auth/logout', { token: sessionCookie, body: {} }), (s) => s === 204);
+expect('session révoquée', await call('GET', '/api/users/me', { token: sessionCookie }), (s) => s === 401);
 
 if (failures > 0) {
   console.error(`${failures} verification(s) en echec`);

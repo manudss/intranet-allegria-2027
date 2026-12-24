@@ -12,7 +12,7 @@ export const httpErrorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse): Observable<never> => {
-      if (error.status === 401 && !req.url.endsWith('/auth/login')) auth.logout();
+      if (error.status === 401 && !/(\/auth\/(login|logout)|\/users\/me)$/.test(req.url)) auth.sessionExpired();
       if (error.status === 403) {
         // Avant : retour silencieux a l'accueil. Maintenant : la raison est visible.
         notices.show({

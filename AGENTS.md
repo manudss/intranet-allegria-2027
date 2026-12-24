@@ -12,11 +12,11 @@
 - **API NestJS** : le point d’entrée est `apps/api/src/main.ts`; tout est servi sous le préfixe global `/api` sur le port `3000`.
 - `apps/api/src/app/app.module.ts` centralise la composition : `ConfigModule.forRoot({ isGlobal: true })`, `TypeOrmModule.forRootAsync(...)`, puis `CoreModule`.
 - **CoreModule** importe 12 modules de domaine : `AuthModule`, `GroupsModule`, `ParticipantsModule`, `TeamsModule`, `VolunteersModule`, `VolunteerTeamsModule`, `VolunteerMissionsModule`, `VolunteerShiftAssignmentsModule`, `VolunteerSkillsModule`, `HostFamiliesModule`, `AssignmentsModule`, `ParticipantHealthModule`. Toutes les entités résident dans `apps/api/src/app/core/` et sont ré-exportées via `index.ts`.
-- **Auth** : schéma UUID-token personnalisé (pas JWT). `AuthService` émet un token `randomUUID()` au login, stocké en mémoire dans une `Map<string, SessionUser>`. `AuthTokenGuard` valide à chaque requête. Redémarrer l'API invalide toutes les sessions.
+- **Auth** : Better Auth géré par Neon. Le serveur vérifie la session auprès de Neon ; Alegria conserve ses propres rôles et identifiants métier. Voir `docs/auth-neon-preview.md`.
 - **Web Angular** : bootstrap standalone via `bootstrapApplication(App, appConfig)` dans `apps/web/src/main.ts`.
 - **app.config.ts** configure : zoneless change detection, Taiga UI (`provideTaiga()`), routeur, HttpClient avec interceptors (authInterceptor, httpErrorInterceptor).
 - **app.routes.ts** (~12 routes) : toutes lazy-loaded, routes publiques (login) et routes protégées (authGuard) avec enfants imbriqués; certains enfants ont roleGuard (`equipes-operationnelles`, `missions-benevoles`).
-- **Core Angular** (`apps/web/src/app/core/`) : `AuthService` (signaux + localStorage token), `authGuard`, `roleGuard`, `authInterceptor` (Bearer header), `httpErrorInterceptor`.
+- **Core Angular** (`apps/web/src/app/core/`) : `AuthService` (signaux + session en cookie HttpOnly), `authGuard`, `roleGuard`, `httpErrorInterceptor`.
 - **Modèles et services** : tous les DTOs/interfaces dans `apps/web/src/app/models/models.ts` (1 fichier); tous les services HTTP dans `apps/web/src/app/services/api.services.ts`, étendant classe abstraite `CrudApi<T, P>` pour les ressources CRUD standard.
 - **Couche partagée frontend** (`apps/web/src/app/shared/`) : `SHARED_IMPORTS` (const importée dans les feature components), `DataTableComponent` (`app-data-table`, avec `DataTableColumn<T>[]` et optionnel `DataTableAction<T>[]`), `PageLayoutComponent` (shell de page standard), `ui-components.ts` (composants présentationnels additionnels).
 - **Code partagé** : exposez tout ce qui doit être consommé par plusieurs projets depuis `libs/shared/src/index.ts`, puis importez-le via l'alias `@mej-allegria/shared` défini dans `tsconfig.base.json`.
@@ -52,7 +52,7 @@
 - **Ajout de ressource frontend** : (1) ajoutez l'interface + payload type dans `models/models.ts`, (2) créez le service en étendant `CrudApi` dans `api.services.ts`, (3) ajoutez la route dans `app.routes.ts`, (4) créez la page feature sous `features/<domain>/`, (5) réutilisez `SHARED_IMPORTS` + `DataTableComponent` pour le rendu.
 - **Partage de code** : exportez depuis `libs/shared/src/index.ts`, puis importez via `@mej-allegria/shared`. Limitez à DTOs/types que **les deux côtés** (web + api) consomment réellement.
 - **Composants réutilisables** : préférez étendre `PageLayoutComponent` pour les pages standard (titre + slot actions), utiliser `DataTableComponent` pour les listes, ajouter les nouveaux composants à `SHARED_IMPORTS` s'ils sont fréquemment réutilisés.
-- **Seeding en dev** : `npm run seed:api` (profil medium), `npm run seed:api:small`, `npm run seed:api:large`. Les seeders vivent dans `apps/api/src/database/seeds/seed.ts`.
+- **Seeding des environnements fictifs autorisés** : `npm run seed:api` (profil medium), `npm run seed:api:small`, `npm run seed:api:large`. Les seeders vivent dans `apps/api/src/database/seeds/seed.ts`.
 - Quand vous ajoutez du code partagé, exportez-le depuis `libs/shared/src/index.ts` plutôt que d’importer des chemins internes de la lib.
 - Quand vous ajoutez du backend persistant, créez l’entité + migration ensemble et utilisez `npm run migration:generate` / `npm run migration:run`.
 - Quand vous ajoutez du frontend, partez du fait qu’il n’existe **pas encore** de client API, store global ou structure de feature modules : il faudra les introduire explicitement.

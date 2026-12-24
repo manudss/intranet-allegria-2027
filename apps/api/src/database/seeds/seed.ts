@@ -1,3 +1,4 @@
+import { demoEmail, demoEmailDomain } from './demo-email';
 import { DEFAULT_ACCESS_RULES } from '../../app/core/access-rights/access-defaults';
 import { PROPOSED_VOLUNTEER_TEAM_TYPES } from '../volunteer-team-types.data';
 import { buildFamilyDemo } from './family-demo-seed';
@@ -12,7 +13,7 @@ import { seedAccessTestkit } from './access-testkit';
 import { seedGatheringDemo } from './gathering-demo-seed';
 import { fakerFR as faker } from '@faker-js/faker';
 import type { DataSource } from 'typeorm';
-import { hashPassword } from '../../app/core/auth/password.util';
+import { assertDisposableDatabase, assertDisposableSeed, demoSeedPassword, linkDemoIdentities } from './neon-demo-identities';
 import { randomBytes } from 'crypto';
 import {
   AccessBadge,
@@ -152,7 +153,7 @@ const PROJECT_END = new Date('2027-11-03T23:30:00.000Z');
 /**
  * Mot de passe unique de tous les comptes crees par le seed (donnees 100 %
  * fictives, environnements de demo/preview uniquement). Documente dans
- * apps/api/src/database/seeds/README.md et affiche dans les logs de seed.
+ * apps/api/src/database/seeds/README.md. Le seed public exige une autre valeur privée.
  */
 const DEMO_PASSWORD = 'demo-only-not-a-secret';
 
@@ -309,14 +310,14 @@ const hostFamilyStatuses = [
   HostFamilyStatus.INACTIVE,
 ];
 
-const DELEGATION_MANAGER_EMAIL = 'responsable.delegation@allegria.local';
+const DELEGATION_MANAGER_EMAIL = demoEmail('responsable.delegation');
 const DELEGATION_MANAGER_GROUP_NAME = 'Délégation de Lyon';
 /** Autres responsables de delegation de demonstration (comptes fictifs, meme mot de passe de demo). */
 const EXTRA_DELEGATION_MANAGERS = [
-  { email: 'responsable.delegation.annecy@allegria.local', groupName: 'Délégation de Annecy' },
-  { email: 'responsable.delegation.grenoble@allegria.local', groupName: 'Délégation de Grenoble-Vienne' },
-  { email: 'responsable.delegation.marseille@allegria.local', groupName: 'Délégation de Marseille' },
-  { email: 'responsable.delegation.paris@allegria.local', groupName: 'Délégation de Paris' },
+  { email: demoEmail('responsable.delegation.annecy'), groupName: 'Délégation de Annecy' },
+  { email: demoEmail('responsable.delegation.grenoble'), groupName: 'Délégation de Grenoble-Vienne' },
+  { email: demoEmail('responsable.delegation.marseille'), groupName: 'Délégation de Marseille' },
+  { email: demoEmail('responsable.delegation.paris'), groupName: 'Délégation de Paris' },
 ];
 
 const ROLE_CODES = {
@@ -582,7 +583,7 @@ async function seedProgram(
   volunteerTeams: VolunteerTeam[],
   placeIndex: PlaceIndex,
 ): Promise<void> {
-  const coordinator = users.find((user) => user.email === 'coordination@allegria.local');
+  const coordinator = users.find((user) => user.email === demoEmail('coordination'));
   const teamCursor = { value: 0 };
   for (const day of PROGRAM_SEED_DAYS) {
     await insertProgramDemoDay(source.manager, day, {
@@ -734,9 +735,12 @@ async function run(): Promise<void> {
 
   faker.seed(20270725 + profile.participants);
 
+  assertDisposableSeed();
+  const demoPassword = demoSeedPassword(DEMO_PASSWORD);
   await dataSource.initialize();
 
   try {
+    await assertDisposableDatabase(dataSource);
     const queryRunner = dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -946,20 +950,15 @@ async function run(): Promise<void> {
     const teamCountsPerGroup = participantsPerGroup.map((count) => computeTeamCount(count));
     const volunteersPerGroup = allocateVolunteersPerGroup(teamCountsPerGroup, profile.volunteers);
 
-    // Un seul hash calcule et reutilise : tous les comptes de demo partagent
-    // DEMO_PASSWORD, et le seed reste rapide malgre le nombre de comptes.
-    const demoPasswordHash = hashPassword(DEMO_PASSWORD);
-
     const baseUsers: Array<Partial<User>> = [
-      { email: 'admin@allegria.local', passwordHash: demoPasswordHash, isActive: true },
-      { email: 'sante@allegria.local', passwordHash: demoPasswordHash, isActive: true },
-      { email: 'coordination@allegria.local', passwordHash: demoPasswordHash, isActive: true },
+      { email: demoEmail('admin'), isActive: true },
+      { email: demoEmail('sante'), isActive: true },
+      { email: demoEmail('coordination'), isActive: true },
     ];
 
     for (let i = 0; i < profile.volunteers; i += 1) {
       baseUsers.push({
-        email: `animator.${i + 1}@allegria.local`,
-        passwordHash: demoPasswordHash,
+        email: demoEmail(`animator.${i + 1}`),
         isActive: true,
       });
     }
@@ -967,8 +966,7 @@ async function run(): Promise<void> {
     const logisticCount = Math.max(8, Math.ceil(profile.groups * 1.5));
     for (let i = 0; i < logisticCount; i += 1) {
       baseUsers.push({
-        email: `logistic.${i + 1}@allegria.local`,
-        passwordHash: demoPasswordHash,
+        email: demoEmail(`logistic.${i + 1}`),
         isActive: true,
       });
     }
@@ -977,11 +975,10 @@ async function run(): Promise<void> {
     // il voit les participants de sa delegation (Lyon), jamais les equipes de rassemblement.
     baseUsers.push({
       email: DELEGATION_MANAGER_EMAIL,
-      passwordHash: demoPasswordHash,
       isActive: true,
     });
     for (const extra of EXTRA_DELEGATION_MANAGERS)
-      baseUsers.push({ email: extra.email, passwordHash: demoPasswordHash, isActive: true });
+      baseUsers.push({ email: extra.email, isActive: true });
 
     const users = await userRepository.save(
       baseUsers.map((user) => userRepository.create(user)),
@@ -2283,9 +2280,9 @@ async function run(): Promise<void> {
     // creneaux reels de l'agenda (avant, firstCommonSequence valait null).
     const gatheringDemo = await seedGatheringDemo(dataSource, {
       adminUser,
-      coordinator: users.find((user) => user.email === 'coordination@allegria.local') ?? null,
+      coordinator: users.find((user) => user.email === demoEmail('coordination')) ?? null,
       volunteerTeams: savedVolunteerTeams,
-      demoPasswordHash,
+      demoUsers: true,
     });
     console.log(
       `Groupes de rassemblement: ${gatheringDemo.repartitions} repartitions, ${gatheringDemo.groups} groupes, ${gatheringDemo.placements} equipes placees`,
@@ -2298,13 +2295,14 @@ async function run(): Promise<void> {
       adultParticipants: savedAdultParticipants,
     });
 
-    await seedAccessTestkit(dataSource, adminUser, demoPasswordHash);
+    await seedAccessTestkit(dataSource, adminUser);
 
     const documentLibrary = await insertDocumentLibraryDemo(dataSource);
 
     const rgpdEvents = await seedRgpdAudit(dataSource, users);
 
     console.log(`RGPD audit events: ${rgpdEvents}`);
+    await linkDemoIdentities(dataSource, demoPassword);
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);
     console.log(`Users: ${users.length}`);
@@ -2334,20 +2332,19 @@ async function run(): Promise<void> {
     console.log(
       `Unassigned participants (team): ${participants.length - teamParticipantsToCreate.length}`,
     );
-    console.log(`Mot de passe commun des comptes de demo: ${DEMO_PASSWORD}`);
-    console.log('Comptes de demo utilisables (tous avec ce mot de passe):');
-    console.log('- admin@allegria.local (ADMIN)');
-    console.log('- sante@allegria.local (sante)');
-    console.log('- groupes.sans-agenda@allegria.local, groupes.responsable@allegria.local (groupes de rassemblement sans droit agenda ; le second limite a ses groupes)');
-    console.log('- coordination@allegria.local (coordination)');
+    console.log('Comptes de demo utilisables :');
+    console.log(`- admin@${demoEmailDomain()} (ADMIN)`);
+    console.log(`- sante@${demoEmailDomain()} (sante)`);
+    console.log(`- groupes.sans-agenda@${demoEmailDomain()}, groupes.responsable@${demoEmailDomain()} (groupes de rassemblement sans droit agenda ; le second limite a ses groupes)`);
+    console.log(`- coordination@${demoEmailDomain()} (coordination)`);
     for (const extra of EXTRA_DELEGATION_MANAGERS)
       console.log(`- ${extra.email} (responsable de ${extra.groupName})`);
     console.log(
       `- ${DELEGATION_MANAGER_EMAIL} (responsable de ${DELEGATION_MANAGER_GROUP_NAME} : participants de sa delegation, pas les equipes de rassemblement)`,
-      '- animator.1@allegria.local, animator.2@allegria.local, ... (benevoles lies a leur fiche, acces Mon espace)',
+      `- animator.1@${demoEmailDomain()}, animator.2@${demoEmailDomain()}, ... (benevoles lies a leur fiche, acces Mon espace)`,
     );
     console.log(
-      '- logistic.1@allegria.local, logistic.2@allegria.local, ... (logistique, gestion badges; les premiers ont aussi le role scanner)',
+      `- logistic.1@${demoEmailDomain()}, logistic.2@${demoEmailDomain()}, ... (logistique, gestion badges; les premiers ont aussi le role scanner)`,
     );
   } finally {
     await dataSource.destroy();

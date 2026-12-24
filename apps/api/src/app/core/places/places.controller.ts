@@ -1,7 +1,7 @@
 import {
   Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, Req, UseGuards, UsePipes, ValidationPipe,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthTokenGuard } from '../auth/auth-token.guard';
 import { RoleGuard } from '../auth/role.guard';
 import { AccessLevelRequired, AccessModule, GatheringScope, GatheringScopeInfo, GatheringScopeAware } from '../auth/access-module.decorator';
@@ -16,7 +16,7 @@ type Req = { user: { id: number; roles: string[] } };
 
 /** Lieux et salles : module PLACES de la matrice (Voir / Modifier / Gérer), contrôlé côté serveur. */
 @ApiTags('Places')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
 @AccessModule('PLACES')
@@ -128,7 +128,7 @@ export class PlacesController {
  * Ouvertes à qui voit les lieux ou doit en choisir un depuis un module qui les utilise.
  */
 @ApiTags('Places')
-@ApiBearerAuth('bearer')
+@ApiCookieAuth('cookie')
 @UseGuards(AuthTokenGuard, RoleGuard)
 @Controller('place-options')
 export class PlaceOptionsController {

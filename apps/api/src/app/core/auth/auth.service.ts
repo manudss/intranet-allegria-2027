@@ -1,84 +1,85 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Role, User, UserRole } from '../entities';
-import { LoginDto } from './auth.types';
-import { verifyPassword } from './password.util';
-
-type SessionUser = {
-  id: number;
-  email: string;
-  roles: string[];
-};
+import { User, UserRole } from '../entities';
+import { NeonAuth, neonConfig, neonCookie, validMailValue, type NeonIdentity } from './neon-auth';
+import { MagicMailAttempt, newMagicAttempt, type MailSurface } from './magic-mail-attempt';
 
 @Injectable()
 export class AuthService {
-  private readonly sessions = new Map<string, SessionUser>();
-
+  private readonly logger = new Logger(AuthService.name);
   constructor(
-    @InjectRepository(User)
-    private readonly usersRepository: Repository<User>,
-    @InjectRepository(UserRole)
-    private readonly userRolesRepository: Repository<UserRole>,
-    @InjectRepository(Role)
-    private readonly rolesRepository: Repository<Role>,
+    @InjectRepository(User) private readonly users: Repository<User>,
+    @InjectRepository(UserRole) private readonly userRoles: Repository<UserRole>,
+    private readonly neon: NeonAuth,
+    private readonly magicAttempts: MagicMailAttempt,
   ) {}
 
-  async login(dto: LoginDto) {
-    const user = await this.usersRepository.findOneBy({ email: dto.email.toLowerCase().trim() });
-
-    if (!user || !user.isActive || !verifyPassword(dto.password, user.passwordHash)) {
-      throw new UnauthorizedException('Email ou mot de passe invalide');
+  async login(email: string, password: string) {
+    const session = await this.neon.signIn(email, password);
+    const user = await this.findApplicationUser(session.user);
+    if (!user) {
+      await this.neon.signOut(session.cookie);
+      throw new UnauthorizedException('Ce compte n’a pas accès à Alegria.');
     }
-
-    const roles = await this.findUserRoleCodes(user.id);
-    const token = randomUUID();
-
-    this.sessions.set(token, {
-      id: user.id,
-      email: user.email,
-      roles,
-    });
-
-    return {
-      accessToken: token,
-      tokenType: 'Bearer',
-      user: {
-        id: user.id,
-        email: user.email,
-        roles,
-      },
-    };
+    return { user, cookies: session.cookies };
   }
 
-  async resolveToken(token: string): Promise<SessionUser | null> {
-    const sessionUser = this.sessions.get(token);
-
-    if (!sessionUser) {
-      return null;
+  async requestAuthMail(email: string, surface: MailSurface, kind: 'reset' | 'magic'): Promise<string[]> {
+    // Keep the response shape the same for fictitious addresses whether linked or not.
+    const attempt = kind === 'magic' ? newMagicAttempt() : null;
+    const acknowledgement = attempt ? [attempt.cookie] : [];
+    if (!email.endsWith('@test.alegria2027.fr')) return acknowledgement;
+    const account = await this.users.findOneBy({ email, isActive: true });
+    if (!account?.neonAuthId) return acknowledgement;
+    const { origin } = neonConfig();
+    try {
+      if (kind === 'reset') {
+        await this.neon.requestPasswordReset(email, `${origin}/api/auth/password-reset/callback/${surface}`);
+      } else if (attempt) {
+        await this.magicAttempts.remember(attempt, account.neonAuthId, surface);
+        const callback = new URL(`/api/auth/magic-link/callback/${surface}`, origin);
+        callback.searchParams.set('attempt', attempt.id);
+        await this.neon.requestMagicLink(email, callback.href,
+          `${origin}${surface === 'mobile' ? '/m/login' : '/login'}?auth=magic-error`);
+      }
+    } catch {
+      this.logger.warn('Le fournisseur n’a pas confirmé une demande de courriel de connexion.');
     }
-
-    const current = await this.usersRepository.findOneBy({ id: sessionUser.id });
-    if (!current?.isActive) {
-      this.sessions.delete(token);
-      return null;
-    }
-    // Reload roles from DB to keep RBAC checks up to date even with long-lived sessions.
-    const freshRoles = await this.findUserRoleCodes(sessionUser.id);
-
-    return {
-      ...sessionUser,
-      roles: freshRoles,
-    };
+    return acknowledgement;
   }
 
-  private async findUserRoleCodes(userId: number): Promise<string[]> {
-    const userRoles = await this.userRolesRepository.find({
-      where: { userId },
-      relations: { role: true },
-    });
+  resetPassword(token: string, newPassword: string) {
+    return this.neon.resetPassword(token, newPassword);
+  }
 
-    return userRoles.map((row) => row.role.code);
+  async finishMagicLink(verifier: unknown, attempt: unknown, header: string | undefined, surface: MailSurface) {
+    if (!validMailValue(verifier) || !verifier.startsWith('ml-')) return null;
+    const subject = await this.magicAttempts.take(attempt, header, surface);
+    if (!subject) return null;
+    const session = await this.neon.exchangeMagicLink(verifier);
+    if (!session) return null;
+    const user = session.user.id === subject && await this.findApplicationUser(session.user);
+    if (!user) {
+      await this.neon.signOut(session.cookie);
+      return null;
+    }
+    return session.cookies;
+  }
+
+  async resolveSession(header: string | undefined) {
+    const identity = await this.neon.getSession(neonCookie(header));
+    return identity ? this.findApplicationUser(identity) : null;
+  }
+
+  logout(header: string | undefined) {
+    return this.neon.signOut(neonCookie(header));
+  }
+
+  private async findApplicationUser(identity: NeonIdentity) {
+    const user = await this.users.findOneBy({ neonAuthId: identity.id, isActive: true });
+    if (!user) return null;
+    const roles = await this.userRoles.find({ where: { userId: user.id }, relations: { role: true } });
+    return { id: user.id, email: user.email, roles: roles.map((row) => row.role.code) };
   }
 }

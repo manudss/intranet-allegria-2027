@@ -14,9 +14,9 @@ import {
   Query,
   Req,
   UseGuards,
+  ValidationPipe,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AuthTokenGuard } from './auth-token.guard';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CreateUserDto, UpdateUserDto } from './auth.types';
 import { UsersService } from './users.service';
 import { LEVEL_RANK } from '../access-rights/access-modules';
@@ -51,17 +51,12 @@ export class UsersController {
     if (!allowed) throw new ForbiddenException('Droits insuffisants pour rechercher des comptes');
   }
 
-  private withoutPasswordHash<T extends { passwordHash?: string }>(
-    user: T,
-  ): Omit<T, 'passwordHash'> {
-    const safeUser = { ...user };
-    delete safeUser.passwordHash;
-    return safeUser;
+  private withoutProviderIdentity<T extends { neonAuthId: string | null }>(user: T) {
+    const { neonAuthId: _identity, ...safe } = user;
+    return safe;
   }
 
-  @ApiBearerAuth('bearer')
   @ApiOperation({ summary: 'Retourner l utilisateur authentifie courant' })
-  @UseGuards(AuthTokenGuard)
   @Get('me')
   getMe(@Req() request: { user: { id: number; email: string; roles: string[] } }) {
     return request.user;
@@ -70,22 +65,22 @@ export class UsersController {
   @ApiOperation({ summary: 'Creer un utilisateur' })
   @AccessModule('ADMIN')
   @Post()
-  async create(@Body() dto: CreateUserDto) {
+  async create(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })) dto: CreateUserDto) {
     const user = await this.usersService.create(dto);
-    return this.withoutPasswordHash(user);
+    return this.withoutProviderIdentity(user);
   }
 
   @ApiOperation({ summary: 'Lister les utilisateurs' })
   @Get()
   async findAll() {
     const users = await this.usersService.findAll();
-    return users.map((user) => this.withoutPasswordHash(user));
+    return users.map((user) => this.withoutProviderIdentity(user));
   }
 
   @ApiOperation({
     summary: 'Rechercher des utilisateurs (selecteur de personne, resultats limites)',
   })
-  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('cookie')
   @Get('search')
   async search(
     @Req() request: { user?: { id: number; roles: string[] } },
@@ -113,7 +108,7 @@ export class UsersController {
   @ApiOperation({
     summary: 'Listes de filtres du selecteur de personne (meme autorite que la recherche)',
   })
-  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('cookie')
   @Get('search/filters')
   async searchFilters(@Req() request: { user?: { id: number; roles: string[] } }) {
     await this.assertSearchAuthority(request.user);
@@ -187,14 +182,14 @@ export class UsersController {
   @Get(':id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
     const user = await this.usersService.findOne(id);
-    return this.withoutPasswordHash(user);
+    return this.withoutProviderIdentity(user);
   }
 
   @ApiOperation({ summary: 'Mettre a jour un utilisateur' })
   @AccessModule('ADMIN')
   @Patch(':id')
-  async update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateUserDto) {
+  async update(@Param('id', ParseIntPipe) id: number, @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })) dto: UpdateUserDto) {
     const user = await this.usersService.update(id, dto);
-    return this.withoutPasswordHash(user);
+    return this.withoutProviderIdentity(user);
   }
 }

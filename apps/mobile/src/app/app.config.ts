@@ -17,7 +17,6 @@ import { TUI_LANGUAGE } from '@taiga-ui/i18n';
 import { provideServiceWorker } from '@angular/service-worker';
 import { provideTaiga, TUI_DARK_MODE } from '@taiga-ui/core';
 import { apiBaseUrlInterceptor } from './core/api-base-url.interceptor';
-import { authInterceptor } from './core/auth.interceptor';
 import { httpErrorInterceptor } from './core/http-error.interceptor';
 import { appRoutes } from './app.routes';
 
@@ -29,7 +28,7 @@ export const appConfig: ApplicationConfig = {
     provideZonelessChangeDetection(),
     provideRouter(appRoutes),
     provideHttpClient(
-      withInterceptors([apiBaseUrlInterceptor, authInterceptor, httpErrorInterceptor]),
+      withInterceptors([apiBaseUrlInterceptor, httpErrorInterceptor]),
     ),
     { provide: LOCALE_ID, useValue: 'fr' },
     { provide: TUI_LANGUAGE, useValue: signal(TUI_FRENCH_LANGUAGE) },

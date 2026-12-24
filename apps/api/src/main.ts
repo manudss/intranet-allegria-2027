@@ -2,6 +2,7 @@ import { configureFamilyPortal } from './app/config/family-portal-hosting';
 import { Logger, RequestMethod } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app/app.module';
@@ -11,11 +12,26 @@ import { configureExtraMounts, configureWebHosting, resolveExtraMounts, resolveW
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  if (process.env.NEON_AUTH_PREVIEW_LOCK === 'awaiting-configuration') {
+    logger.log('Preview reserved, awaiting isolated database and identity setup.');
+    return;
+  }
+  const expiresAt = process.env.NEON_AUTH_PILOT_EXPIRES_AT;
+  const expires = expiresAt ? Date.parse(expiresAt) : null;
+  if (expires !== null && (!Number.isFinite(expires) || expires <= Date.now())) {
+    logger.log('Disposable preview is expired.');
+    return;
+  }
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
 
   try {
     app.enableShutdownHooks();
     configureTrustProxy(app);
+    if (expires !== null) app.use((_req: Request, res: Response, next: NextFunction) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      if (Date.now() >= expires) { res.status(410).send('This disposable preview has expired.'); return; }
+      next();
+    });
 
     const configService = app.get(ConfigService);
     const globalPrefix = 'api';
@@ -36,15 +52,7 @@ async function bootstrap() {
         'API REST Intranet Alegria 2027 - participants, equipes, hebergement, sante et RBAC',
       )
       .setVersion('1.0.0')
-      .addBearerAuth(
-        {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'token',
-          description: 'Token retourne par POST /api/auth/login',
-        },
-        'bearer',
-      )
+      .addCookieAuth('__Secure-neon-auth.session_token', { type: 'apiKey', in: 'cookie' }, 'cookie')
       .build();
     const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
     SwaggerModule.setup(`${globalPrefix}/docs`, app, swaggerDocument, {

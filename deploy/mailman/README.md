@@ -138,3 +138,20 @@ Il ne prend aucun secret de GitHub et n'utilise ni Render, ni Neon, ni Mailpit d
 l'intranet de la preview Render standard peut afficher `/recette-annuaire`, une page de consultation
 avec données fictives et listes inactives, sans compte ni envoi. Cette page ne commande pas la
 synchronisation : le Core et le SMTP de capture de la CI ne sont pas joignables depuis Render.
+
+### Déclencher le scénario depuis une interface jetable
+
+L'image `deploy/mailman/lab/interactive/Dockerfile` contient un lanceur HTTP et le même banc
+Intranet → PostgreSQL fictif → Mailman Core → capture locale. L'interface lance un seul scénario,
+constate le résultat, ne demande aucune adresse et ne montre que les constats de validation. Les
+ports Core, LMTP, PostgreSQL et SMTP restent privés. L'image écoute seulement sur la boucle locale,
+et le job CI la démarre avec `--network none`, sans publier de port, sans volume et sans secret.
+Les dépendances sont installées à la construction, jamais durant le scénario. Le job vérifie que la
+page est disponible, qu'un appel extérieur est refusé et que la demande autorisée renvoie les trois
+preuves de réception locale, retrait et reconstruction. L'image n'est ni poussée ni déployée par CI.
+
+Cette interface séparée n'est pas le service Render standard de l'annuaire. Pour la rendre accessible
+sur une URL temporaire, il faudrait une voie web authentifiée et autorisée (exemple : accès local par
+un tunnel privé vers l'interface seule). Il ne faut ni ouvrir Core ou la capture, ni configurer un
+relais ouvert. Aucune infrastructure de ce type n'est provisionnée ici. Le job et sa page sont rejouables
+sur un hôte de test isolé, sans source de données ou configuration de production.

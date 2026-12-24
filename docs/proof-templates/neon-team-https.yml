@@ -1,0 +1,216 @@
+# INACTIVE REVIEW TEMPLATE. Do not copy into .github/workflows until both exact SHAs
+# are green and the protected job, free capacity and cleanup procedure are approved.
+name: Branch-only Neon team OAuth portal proof
+on:
+  push:
+    branches: [feat/neon-tools-sso]
+permissions:
+  actions: read
+  contents: read
+  packages: write
+concurrency:
+  group: neon-auth-https-disposable-first-render
+  cancel-in-progress: false
+jobs:
+  proof:
+    if: >-
+      github.repository == 'manudss/intranet-allegria-2027' &&
+      github.actor == 'manudss' &&
+      contains(github.event.head_commit.message, '[neon-team-https-pilot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    env:
+      NEON_TEAM_PROOF_APPLY: isolated-fiction-only
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+      RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
+      RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
+      SUITE_LAUNCHER_SHA: 188e35576fb5ca702105cbfd853ea0c0b2690414
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require the separate reviewed runtime, verified launcher and fresh opt-in
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_DEBUG:-}" != 1
+          test "${ACTIONS_STEP_DEBUG:-}" != true
+          git diff --quiet HEAD^ HEAD
+          runtime=$(git rev-parse HEAD^)
+          marker_age=$(( $(date +%s) - $(git show -s --format=%ct HEAD) ))
+          test "$marker_age" -ge 0 && test "$marker_age" -le 1800
+          for attempt in "$runtime:feat/neon-tools-sso" "$SUITE_LAUNCHER_SHA:feat/alegria-tools-rehearsal"; do
+            gh run list --workflow ci.yml --commit "${attempt%%:*}" --branch "${attempt#*:}" --event push --limit 10 --json conclusion --jq '[.[] | select(.conclusion == "success")] | length' | grep -Ex '[1-9][0-9]*'
+          done
+          test "$RENDER_OWNER_ID" = 'tea-dagn51gu01pc738kbmgg'
+          test "$RENDER_ENVIRONMENT_ID" = 'evm-dbhn6u8ae00c73e74u8g'
+          test "$NEON_PROJECT_ID" = 'noisy-wind-48690750'
+          printf '%s\n' "NEON_AUTH_PREVIEW_ENV_FILE=$RUNNER_TEMP/neon-team-runtime.env" "NEON_AUTH_PILOT_SEED_FILE=$RUNNER_TEMP/neon-team-seed.env" "NEON_TEAM_PROOF_SECRET_FILE=$RUNNER_TEMP/neon-team-clients.ndjson" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Install locked dependencies and verify fixture launcher without provider credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          git clone --branch feat/alegria-tools-rehearsal --no-checkout --filter=blob:none https://github.com/manudss/intranet-allegria-2027 "$RUNNER_TEMP/neon-team-launcher"
+          git -C "$RUNNER_TEMP/neon-team-launcher" checkout --detach "$SUITE_LAUNCHER_SHA"
+          test "$(git -C "$RUNNER_TEMP/neon-team-launcher" rev-parse HEAD)" = "$SUITE_LAUNCHER_SHA"
+          cd "$RUNNER_TEMP/neon-team-launcher/deploy/tools-rehearsal"
+          npm ci --prefix access --ignore-scripts --no-audit --no-fund
+          npm ci --prefix jitsi --ignore-scripts --no-audit --no-fund
+          SUITE_BROWSER_PREFLIGHT=1 npm test --prefix access
+      - name: Verify exact Neon plan and quota before creating any resource
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: node scripts/neon-auth-proof-branch.mjs preflight
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build one prebuilt image with no runtime credentials
+        id: image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.preview
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository }}:neon-team-https-pilot-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Reserve the locked Image Free service only
+        id: render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+        run: node scripts/render-neon-auth-preview.mjs reserve
+      - name: Wait for one verified fixture credential handoff; read only once
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+          PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
+        run: |
+          sleep 720
+          node scripts/render-neon-auth-preview.mjs credential
+      - name: Create one automatically expiring dedicated Neon child
+        id: neon
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: node scripts/neon-auth-proof-branch.mjs create
+      - name: Enable Auth only on the dedicated child database
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_BRANCH_ID: ${{ steps.neon.outputs.id }}
+          NEON_AUTH_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
+          NEON_AUTH_APP_ORIGIN: ${{ steps.render.outputs.url }}
+          NEON_AUTH_PROVISION_SCOPE: fictional-preview-only
+        run: node scripts/provision-neon-auth-preview.mjs
+      - name: Migrate and seed the fictional fixtures on the runner, not Render
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { randomBytes } from 'node:crypto';
+          const path = process.env.NEON_AUTH_PREVIEW_ENV_FILE;
+          appendFileSync(path, `FAMILY_HEALTH_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}\n`);
+          process.loadEnvFile(path);
+          process.loadEnvFile(process.env.NEON_AUTH_PILOT_SEED_FILE);
+          try {
+            execFileSync('npm', ['run', 'migration:run'], { stdio: 'ignore' });
+            execFileSync('npm', ['run', 'seed:api:small'], { stdio: 'ignore' });
+            execFileSync('node', ['--import', 'tsx', 'scripts/seed-neon-tools-entitlements.ts'], { stdio: 'ignore' });
+          } catch { console.error('Dedicated suite fixture migration or seed failed.'); process.exitCode = 1; }
+          NODE
+      - name: Verify all three private TLS callbacks before registering clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cert="$RUNNER_TEMP/neon-team-tls.crt"
+          key="$RUNNER_TEMP/neon-team-tls.key"
+          openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj '/CN=cloud.suite-rehearsal.invalid' \
+            -addext 'subjectAltName=DNS:cloud.suite-rehearsal.invalid,DNS:visio.suite-rehearsal.invalid,DNS:mailpit.suite-rehearsal.invalid' \
+            -keyout "$key" -out "$cert" > "$RUNNER_TEMP/neon-team-tls.log" 2>&1
+          cd "$RUNNER_TEMP/neon-team-launcher/deploy/tools-rehearsal"
+          node access/private-lab.mjs "$cert" "$key" &
+          lab=$!
+          trap 'kill "$lab" 2>/dev/null || true; wait "$lab" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl --silent --cacert "$cert" --resolve cloud.suite-rehearsal.invalid:19443:127.0.0.1 --output /dev/null \
+              --header 'Host: cloud.suite-rehearsal.invalid' 'https://cloud.suite-rehearsal.invalid:19443/auth/callback'; then break; fi
+            kill -0 "$lab"
+            sleep 1
+          done
+          node access/browser-preflight.mjs "$cert"
+      - name: Register only the three scoped clients on the exact dedicated Neon child
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_BRANCH_ID: ${{ steps.neon.outputs.id }}
+          NEON_TEAM_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
+          NEON_AUTH_APP_ORIGIN: ${{ steps.render.outputs.url }}
+        run: node scripts/configure-neon-tools-proof.mjs
+      - name: Split private launcher and Render settings on this runner
+        env:
+          NEON_BRANCH_ID: ${{ steps.neon.outputs.id }}
+          NEON_TEAM_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
+          NEON_AUTH_APP_ORIGIN: ${{ steps.render.outputs.url }}
+        run: node scripts/prepare-neon-tools-runtime.mjs
+      - name: Remove the seed from the service and deploy the exact image digest
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+          PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
+          NEON_BRANCH_ID: ${{ steps.neon.outputs.id }}
+          NEON_AUTH_PILOT_EXPIRES_AT: ${{ steps.neon.outputs.expires_at }}
+        run: NEON_AUTH_PREVIEW_ENV_FILE="$RUNNER_TEMP/neon-team-render.env" node scripts/render-neon-auth-preview.mjs deploy
+      - name: Test real consent and three proof portals in the same private runner
+        env:
+          NEON_TEAM_PROOF_RUN_ID: ${{ steps.neon.outputs.proof_id }}
+          SUITE_EXPECTED_INTRANET_ORIGIN: ${{ steps.render.outputs.url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 25); do
+            if curl --silent --fail --max-time 10 --output /dev/null "$SUITE_EXPECTED_INTRANET_ORIGIN/health"; then break; fi
+            sleep 10
+          done
+          cert="$RUNNER_TEMP/neon-team-tls.crt"
+          key="$RUNNER_TEMP/neon-team-tls.key"
+          launcher="$RUNNER_TEMP/neon-team-launcher/deploy/tools-rehearsal"
+          # The issuer comes from branch Auth attestation, not the client manifest.
+          export SUITE_EXPECTED_ISSUER
+          SUITE_EXPECTED_ISSUER=$(node --env-file="$NEON_AUTH_PREVIEW_ENV_FILE" -e 'process.stdout.write(new URL(process.env.NEON_AUTH_BASE_URL).href.replace(/\/$/, ""))')
+          node "$launcher/access/private-lab.mjs" --job-settings "$cert" "$key" "$RUNNER_TEMP/neon-team-tools.json" &
+          lab=$!
+          trap 'kill "$lab" 2>/dev/null || true; wait "$lab" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl --silent --cacert "$cert" --resolve cloud.suite-rehearsal.invalid:19443:127.0.0.1 --output /dev/null \
+              --header 'Host: cloud.suite-rehearsal.invalid' 'https://cloud.suite-rehearsal.invalid:19443/auth/callback'; then break; fi
+            kill -0 "$lab"
+            sleep 1
+          done
+          node "$launcher/access/browser-preflight.mjs" "$cert" "$SUITE_EXPECTED_INTRANET_ORIGIN/health"
+          node scripts/check-neon-tools-browser.mjs
+      - name: Erase local credentials, regardless of test result
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP"/neon-team-{clients.ndjson,seed.env,tools.json,runtime.env,render.env,tls.crt,tls.key,tls.log}
+      - name: Delete and verify only this workflow's disposable Render service
+        if: always() && steps.render.outcome != 'skipped' && steps.image.outcome == 'success'
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
+          PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
+        run: node scripts/render-neon-auth-preview.mjs cleanup
+      - name: Delete and verify only this workflow's disposable Neon child
+        if: always() && steps.neon.outcome != 'skipped'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PROOF_CREATED_BRANCH_ID: ${{ steps.neon.outputs.id }}
+        run: node scripts/neon-auth-proof-branch.mjs cleanup

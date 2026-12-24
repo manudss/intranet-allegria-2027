@@ -46,6 +46,8 @@ const entries = [
   }),
   entry(4, 3, 'TEAM', 'Accueil des cars', { dayOfPeople: ['Volontaire fictif'] }),
   entry(5, 99, 'SUB_COMMISSION', 'Hors périmètre'),
+  entry(6, 2, 'TEAM', 'Accueil direct', { dayOfPeople: ['Volontaire direct fictif'] }),
+  entry(7, 1, 'TEAM', 'Équipe mal rattachée'),
 ];
 
 describe('Annuaire des commissions', () => {
@@ -53,7 +55,12 @@ describe('Annuaire des commissions', () => {
     const tree = organizationTree(entries);
     expect(tree.root?.name).toBe('COPIL');
     expect(tree.children.get(3)?.map((x) => x.name)).toEqual(['Accueil des cars']);
+    expect(tree.children.get(2)?.map((x) => x.name)).toEqual([
+      'Équipe de transport',
+      'Accueil direct',
+    ]);
     expect(tree.valid.has(5)).toBe(false);
+    expect(tree.valid.has(7)).toBe(false);
     expect(searchKey('  ÉQUIPE  ')).toBe('equipe');
   });
 
@@ -80,6 +87,9 @@ describe('Annuaire des commissions', () => {
     );
     expect(host.querySelector('[aria-label="Jour J"]')?.textContent).toContain('Volontaire fictif');
     expect(host.querySelector('[aria-label="Jour J"]')?.textContent).toContain(
+      'Volontaire direct fictif',
+    );
+    expect(host.querySelector('[aria-label="Jour J"]')?.textContent).toContain(
       'Fiche fictive, sans équipe',
     );
     const listTitles = () =>
@@ -90,6 +100,12 @@ describe('Annuaire des commissions', () => {
       'Tous les bénévoles de la commission',
     ]);
     expect(host.querySelector('a[href^="mailto:"]')).toBeNull();
+    expect(host.querySelector('.org-subpanel')?.textContent).not.toContain('Accueil direct');
+    pick('Accueil direct');
+    expect(host.querySelector('h2')?.textContent?.trim()).toBe('Accueil direct');
+    expect(host.querySelector('[aria-label="Jour J"]')?.textContent).toContain(
+      'Rattachée à Logistique',
+    );
     pick('Équipe de transport');
     expect(listTitles()).toEqual([
       'Responsables de la sous-commission',

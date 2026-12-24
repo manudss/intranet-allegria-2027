@@ -2,7 +2,8 @@ import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User, UserRole } from '../entities';
-import { NeonAuth, neonConfig, neonCookie, type NeonIdentity } from './neon-auth';
+import { NeonAuth, neonConfig, neonCookie, validMailValue, type NeonIdentity } from './neon-auth';
+import { MagicMailAttempt, newMagicAttempt, type MailSurface } from './magic-mail-attempt';
 
 @Injectable()
 export class AuthService {
@@ -11,6 +12,7 @@ export class AuthService {
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(UserRole) private readonly userRoles: Repository<UserRole>,
     private readonly neon: NeonAuth,
+    private readonly magicAttempts: MagicMailAttempt,
   ) {}
 
   async login(email: string, password: string) {
@@ -23,36 +25,41 @@ export class AuthService {
     return { user, cookies: session.cookies };
   }
 
-  async requestAuthMail(email: string, surface: 'web' | 'mobile', kind: 'reset' | 'magic'): Promise<string[]> {
-    // Do not even ask the capture provider to deliver to non-fixture recipients,
-    // disabled users, unlinked accounts or non-application service identities.
-    if (!email.endsWith('@test.alegria2027.fr')) return [];
+  async requestAuthMail(email: string, surface: MailSurface, kind: 'reset' | 'magic'): Promise<string[]> {
+    // Keep the response shape the same for fictitious addresses whether linked or not.
+    const attempt = kind === 'magic' ? newMagicAttempt() : null;
+    const acknowledgement = attempt ? [attempt.cookie] : [];
+    if (!email.endsWith('@test.alegria2027.fr')) return acknowledgement;
     const account = await this.users.findOneBy({ email, isActive: true });
-    if (!account?.neonAuthId) return [];
+    if (!account?.neonAuthId) return acknowledgement;
     const { origin } = neonConfig();
     try {
       if (kind === 'reset') {
         await this.neon.requestPasswordReset(email, `${origin}/api/auth/password-reset/callback/${surface}`);
-        return [];
+      } else if (attempt) {
+        await this.magicAttempts.remember(attempt, account.neonAuthId, surface);
+        const callback = new URL(`/api/auth/magic-link/callback/${surface}`, origin);
+        callback.searchParams.set('attempt', attempt.id);
+        await this.neon.requestMagicLink(email, callback.href,
+          `${origin}${surface === 'mobile' ? '/m/login' : '/login'}?auth=magic-error`);
       }
-      return await this.neon.requestMagicLink(email, `${origin}/api/auth/magic-link/callback/${surface}`,
-        `${origin}${surface === 'mobile' ? '/m/login' : '/login'}?auth=magic-error`);
     } catch {
-      // Same acknowledgement for known/unknown addresses and upstream refusal.
-      // Do not put mailbox addresses, raw links or provider payloads in logs.
       this.logger.warn('Le fournisseur n’a pas confirmé une demande de courriel de connexion.');
-      return [];
     }
+    return acknowledgement;
   }
 
   resetPassword(token: string, newPassword: string) {
     return this.neon.resetPassword(token, newPassword);
   }
 
-  async finishMagicLink(verifier: string, header: string | undefined) {
-    const session = await this.neon.finishMagicLink(verifier, header);
+  async finishMagicLink(verifier: unknown, attempt: unknown, header: string | undefined, surface: MailSurface) {
+    if (!validMailValue(verifier) || !verifier.startsWith('ml-')) return null;
+    const subject = await this.magicAttempts.take(attempt, header, surface);
+    if (!subject) return null;
+    const session = await this.neon.exchangeMagicLink(verifier);
     if (!session) return null;
-    const user = await this.findApplicationUser(session.user);
+    const user = session.user.id === subject && await this.findApplicationUser(session.user);
     if (!user) {
       await this.neon.signOut(session.cookie);
       return null;

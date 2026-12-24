@@ -42,8 +42,8 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
   let app: INestApplication, pg: PGlite, url: string, service: FamilyRegistrationService;
   let configValues: Record<string, string>;
   const managed = {
-    send: vi.fn(async (_email: string) => ['__Secure-neon-auth.session_challenge=fixture; Path=/api/public/family-space/magic/callback; HttpOnly; Secure; SameSite=Lax']),
-    complete: vi.fn(async (verifier: string, _cookie?: string) => verifier === 'fixture-verifier'
+    send: vi.fn(async (_email: string) => ['__Host-alegria.family-magic-attempt=fixture; Path=/; HttpOnly; Secure; SameSite=Lax']),
+    complete: vi.fn(async (verifier: string, attempt: unknown, cookie?: string) => verifier === 'ml-fixture-verifier' && attempt === 'fixture-id' && cookie === '__Host-alegria.family-magic-attempt=fixture'
       ? familyBrowserCookie('__Secure-neon-auth.session_token=family-only') : Promise.reject(new Error('fixture rejection'))),
   };
   beforeEach(async () => {
@@ -197,7 +197,10 @@ describe('Family HTTP contract with disposable real SQL storage, no mail sent', 
     expect(request.text).toBe('');
     expect(managed.send).toHaveBeenCalledWith('family@test.alegria2027.fr');
     expect(String(request.headers['set-cookie'])).toContain('SameSite=Lax');
-    const response = await call('/magic/callback?neon_auth_session_verifier=fixture-verifier', 'GET');
+    const endpoint = '/magic/callback?neon_auth_session_verifier=ml-fixture-verifier&attempt=fixture-id';
+    const wrong = await call(endpoint, 'GET');
+    expect(wrong.headers['location']).toBe('/familles/espace-famille?connexion=lien-invalide');
+    const response = await call(endpoint, 'GET', { ...headers, Cookie: '__Host-alegria.family-magic-attempt=fixture' });
     expect(response.status).toBe(303);
     expect(response.headers['location']).toBe('/familles/espace-famille');
     expect(response.headers['referrer-policy']).toBe('no-referrer');

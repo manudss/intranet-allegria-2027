@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Role, User, UserRole } from '../entities';
 import { AccessRightsService } from '../access-rights/access-rights.service';
 import { AuthController } from './auth.controller';
+import { MagicMailAttempt } from './magic-mail-attempt';
 import { NeonAuth } from './neon-auth';
 import { AuthService } from './auth.service';
 import { AuthTokenGuard } from './auth-token.guard';
@@ -20,6 +21,7 @@ import { UsersService } from './users.service';
   controllers: [AuthController, UsersController, RolesController],
   providers: [
     NeonAuth,
+    MagicMailAttempt,
     AuthService,
     UsersService,
     RolesService,

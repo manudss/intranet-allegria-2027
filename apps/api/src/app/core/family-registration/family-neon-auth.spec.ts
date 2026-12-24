@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { FamilyRegistration1790600000000 } from '../../../database/migrations/1790600000000-FamilyRegistration';
 import { FamilyNeonIdentity1792120000000 } from '../../../database/migrations/1792120000000-FamilyNeonIdentity';
+import { FamilyMagicMailAttempt1792140000000 } from '../../../database/migrations/1792140000000-FamilyMagicMailAttempt';
 import { FamilyNeonAccess, familyBrowserCookie, familyNeonConfig, familyUpstreamCookie } from './family-neon-auth';
 
 const mail = 'famille-a@test.alegria2027.fr';
@@ -20,8 +21,8 @@ describe('Fictional family magic-link authorization', () => {
   let pg: PGlite;
   let access: FamilyNeonAccess;
   const neon = {
-    requestMagicLink: vi.fn(async (..._args: string[]) => []),
-    finishMagicLink: vi.fn(async (..._args: unknown[]) => ({ user: family, cookie: providerCookie })),
+    requestMagicLink: vi.fn(async (..._args: string[]) => undefined),
+    exchangeMagicLink: vi.fn(async (..._args: unknown[]) => ({ user: family, cookie: providerCookie })),
     getSession: vi.fn(async (cookie: string) => cookie === providerCookie ? family : null),
     signOut: vi.fn(async (..._args: string[]) => []),
   };
@@ -33,6 +34,7 @@ describe('Fictional family magic-link authorization', () => {
     const runner = { query: (sql: string) => pg.exec(sql) } as never;
     await new FamilyRegistration1790600000000().up(runner);
     await new FamilyNeonIdentity1792120000000().up(runner);
+    await new FamilyMagicMailAttempt1792140000000().up(runner);
     const query = async (sql: string, params: unknown[] = []) => (await pg.query(sql, params)).rows;
     const db = { query, transaction: (fn: (m: {query: typeof query}) => Promise<unknown>) => pg.transaction((tx) =>
       fn({query: async (sql, params = []) => (await tx.query(sql, params)).rows})) };
@@ -50,16 +52,41 @@ describe('Fictional family magic-link authorization', () => {
   it('does not send to a real inbox or create a dossier before the link is verified', async () => {
     await access.send('famille@example.org');
     expect(neon.requestMagicLink).not.toHaveBeenCalled();
-    await access.send(mail);
-    expect(neon.requestMagicLink).toHaveBeenCalledWith(mail, `${baseline.NEON_AUTH_APP_ORIGIN}/api/public/family-space/magic/callback`, `${baseline.NEON_AUTH_APP_ORIGIN}/familles/espace-famille?connexion=lien-invalide`);
+    const [setCookie] = await access.send(mail);
+    const callback = new URL(neon.requestMagicLink.mock.lastCall![1]);
+    const attempt = callback.searchParams.get('attempt');
+    expect(callback.origin + callback.pathname).toBe(`${baseline.NEON_AUTH_APP_ORIGIN}/api/public/family-space/magic/callback`);
+    expect(attempt).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(setCookie).toContain('Path=/; HttpOnly; Secure; SameSite=Lax');
+    const browserCookie = setCookie.split(';')[0];
     expect((await pg.query('SELECT id FROM registration_families')).rows).toEqual([]);
     await expect(access.firstVerifiedFamily({...family, emailVerified:false})).rejects.toThrow();
     await expect(access.owner(familyCookie)).rejects.toThrow();
-    expect(await access.complete('verifier-fixture')).toContain(`${familyCookie}; Path=/api/public/family-space; HttpOnly; Secure`);
+    await expect(access.complete('ml-verifier-fixture', attempt, '__Host-allegria.magic-attempt=' + browserCookie.split('=')[1])).rejects.toThrow();
+    await expect(access.complete('ml-verifier-fixture', attempt, browserCookie.replace(/=.+/, `=${'x'.repeat(43)}`))).rejects.toThrow();
+    expect(neon.exchangeMagicLink).not.toHaveBeenCalled();
+    expect(await access.complete('ml-verifier-fixture', attempt, browserCookie)).toContain(`${familyCookie}; Path=/api/public/family-space; HttpOnly; Secure`);
+    await expect(access.complete('ml-verifier-fixture', attempt, browserCookie)).rejects.toThrow();
+    expect(neon.exchangeMagicLink).toHaveBeenCalledTimes(1);
     const id = await access.owner(familyCookie);
     expect((await pg.query('SELECT email FROM registration_families WHERE id=$1', [id])).rows).toEqual([{email:mail}]);
     expect(await access.firstVerifiedFamily(family)).toBe(id);
     expect((await pg.query('SELECT digest FROM registration_sessions')).rows).toEqual([]);
+  });
+
+  it('rejects an expired attempt or a verified session for a different requested mailbox', async () => {
+    const issue = async () => {
+      const [cookie] = await access.send('other@test.alegria2027.fr');
+      return [new URL(neon.requestMagicLink.mock.lastCall![1]).searchParams.get('attempt'), cookie.split(';')[0]] as const;
+    };
+    const [expired, first] = await issue();
+    await pg.exec("UPDATE family_magic_mail_attempt SET expires_at=CURRENT_TIMESTAMP-interval '1 second'");
+    await expect(access.complete('ml-verifier-one', expired, first)).rejects.toThrow();
+    expect(neon.exchangeMagicLink).not.toHaveBeenCalled();
+    const [wrong, second] = await issue();
+    await expect(access.complete('ml-verifier-two', wrong, second)).rejects.toThrow();
+    expect(neon.signOut).toHaveBeenCalledWith(providerCookie);
+    expect((await pg.query('SELECT id FROM registration_families')).rows).toEqual([]);
   });
 
   it('keeps the existing fictitious dossier and rejects replacement of its provider subject or changed email', async () => {

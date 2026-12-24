@@ -1,12 +1,17 @@
 import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { EMPTY_CONTACT, type FamilySpace } from '@mej-allegria/shared';
-import { randomUUID } from 'node:crypto';
-import { NeonAuth, neonConfig, neonCookie, type NeonIdentity } from '../auth/neon-auth';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { NeonAuth, neonConfig, neonCookie, validMailValue, type NeonIdentity } from '../auth/neon-auth';
 
 export const familyApiPath = '/api/public/family-space';
 export const familyMagicCallback = `${familyApiPath}/magic/callback`;
 export const familyPage = '/familles/espace-famille';
+const familyProof = '__Host-alegria.family-magic-attempt';
+const proofAttrs = 'Path=/; HttpOnly; Secure; SameSite=Lax';
+export const clearFamilyMagicAttempt = `${familyProof}=; ${proofAttrs}; Max-Age=0`;
+const proofPattern = /^[A-Za-z0-9_-]{43}$/;
+const proofHash = (value: string) => createHash('sha256').update(value).digest('hex');
 const familySession = '__Secure-alegria.family_session';
 const upstreamSession = '__Secure-neon-auth.session_token';
 const syntheticEmail = /^[a-z0-9][a-z0-9._+-]{0,95}@test\.alegria2027\.fr$/;
@@ -47,7 +52,6 @@ export const clearFamilySession = `${familySession}=; Path=${familyApiPath}; Htt
 @Injectable()
 export class FamilyNeon extends NeonAuth {
   protected override configuration() { return familyNeonConfig(); }
-  protected override get challengePath() { return familyMagicCallback; }
 }
 
 @Injectable()
@@ -55,10 +59,21 @@ export class FamilyNeonAccess {
   constructor(private readonly db: DataSource, private readonly neon: FamilyNeon) {}
 
   async send(email: string) {
-    const { origin } = familyNeonConfig();
-    if (!familyMagicAllowed(email)) return [];
-    // Provider creates the identity only on verified first use of the link. No role or admin session involved.
-    return this.neon.requestMagicLink(email, `${origin}${familyMagicCallback}`, `${origin}${familyPage}?connexion=lien-invalide`);
+    const { origin, base } = familyNeonConfig();
+    const id = randomBytes(32).toString('base64url');
+    const proof = randomBytes(32).toString('base64url');
+    const cookie = `${familyProof}=${proof}; ${proofAttrs}; Max-Age=300`;
+    const mailbox = email.toLowerCase().trim();
+    if (familyMagicAllowed(mailbox)) {
+      await this.db.query(`WITH expired AS (DELETE FROM family_magic_mail_attempt WHERE expires_at <= CURRENT_TIMESTAMP)
+        INSERT INTO family_magic_mail_attempt (id_hash, browser_hash, issuer, email) VALUES ($1,$2,$3,$4)`,
+        [proofHash(id), proofHash(proof), base, mailbox]);
+      const callback = new URL(familyMagicCallback, origin);
+      callback.searchParams.set('attempt', id);
+      // The visible response is the same whether this delivery was accepted or not.
+      await this.neon.requestMagicLink(mailbox, callback.href, `${origin}${familyPage}?connexion=lien-invalide`).catch(() => undefined);
+    }
+    return [cookie];
   }
 
   async firstVerifiedFamily(identity: NeonIdentity) {
@@ -88,10 +103,21 @@ export class FamilyNeonAccess {
     });
   }
 
-  async complete(verifier: string, header?: string) {
-    const session = await this.neon.finishMagicLink(verifier, header);
+  async complete(verifier: string, attempt: unknown, header?: string) {
+    const { base } = familyNeonConfig();
+    const proofs = (header ?? '').split(';').map(v => v.trim())
+      .filter(v => v.startsWith(`${familyProof}=`)).map(v => v.slice(familyProof.length + 1));
+    if (!validMailValue(verifier) || !verifier.startsWith('ml-') || typeof attempt !== 'string' || !proofPattern.test(attempt) ||
+        proofs.length !== 1 || !proofPattern.test(proofs[0])) throw new UnauthorizedException();
+    const rows: { email: string }[] = await this.db.query(`WITH consumed AS (
+      DELETE FROM family_magic_mail_attempt WHERE id_hash=$1 AND browser_hash=$2 AND issuer=$3
+        AND expires_at > CURRENT_TIMESTAMP RETURNING email)
+      SELECT email FROM consumed`, [proofHash(attempt), proofHash(proofs[0]), base]);
+    if (rows.length !== 1) throw new UnauthorizedException();
+    const session = await this.neon.exchangeMagicLink(verifier);
     if (!session) throw new UnauthorizedException();
     try {
+      if (session.user.email.toLowerCase() !== rows[0].email) throw new UnauthorizedException();
       await this.firstVerifiedFamily(session.user);
       return familyBrowserCookie(session.cookie);
     } catch (err) {

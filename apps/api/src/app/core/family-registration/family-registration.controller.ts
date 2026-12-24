@@ -26,8 +26,8 @@ import {
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Public } from '../auth/public.decorator';
-import { clearMagicChallengesAt, validMailValue } from '../auth/neon-auth';
-import { FamilyNeonAccess, clearFamilySession, familyMagicCallback, familyMagicConfigured, familyNeonConfig, familyPage } from './family-neon-auth';
+import { validMailValue } from '../auth/neon-auth';
+import { FamilyNeonAccess, clearFamilySession, clearFamilyMagicAttempt, familyMagicConfigured, familyNeonConfig, familyPage } from './family-neon-auth';
 import {
   AccessLevelRequired,
   AccessModule,
@@ -108,8 +108,8 @@ export class FamilyRegistrationController {
     if (r.get('host') !== new URL(familyNeonConfig().origin).host) throw new ForbiddenException('Origine refusée');
     const verifier = r.query['neon_auth_session_verifier'];
     const cookie = !r.query['error'] && validMailValue(verifier)
-      ? await this.familyNeon.complete(verifier, r.headers.cookie).catch(() => null) : null;
-    res.setHeader('Set-Cookie', [...clearMagicChallengesAt(familyMagicCallback), ...(cookie ? [cookie] : [])]);
+      ? await this.familyNeon.complete(verifier, r.query['attempt'], r.headers.cookie).catch(() => null) : null;
+    res.setHeader('Set-Cookie', [clearFamilyMagicAttempt, ...(cookie ? [cookie] : [])]);
     res.redirect(303, cookie ? familyPage : `${familyPage}?connexion=lien-invalide`);
   }
   @Throttle({ default: { limit: 5, ttl: 600000 } })

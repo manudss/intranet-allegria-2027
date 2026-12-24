@@ -11,8 +11,9 @@ if [[ $# != 1 || ! $1 =~ ^[a-f0-9]{12}$ ]]; then
 fi
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 root="/run/alegria-suite-rehearsal-$1"
-revision=$(git -C "$source_dir" rev-parse --verify HEAD)
-git -C "$source_dir" archive --format=tar "$revision:deploy/tools-rehearsal" |
+repo_dir=$(git -C "$source_dir" rev-parse --show-toplevel)
+revision=$(git -C "$repo_dir" rev-parse --verify HEAD)
+git -C "$repo_dir" archive --format=tar "$revision:deploy/tools-rehearsal" |
   sudo -- bash -c '
     set -euo pipefail
     umask 077

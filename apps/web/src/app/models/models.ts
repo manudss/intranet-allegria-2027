@@ -146,9 +146,10 @@ export interface VolunteerTeam {
   updatedAt?: string;
   memberships?: VolunteerTeamMembership[];
 }
-export type VolunteerOrganizationList = {
-  label: string;
-} & ({ state: 'inactive' } | { state: 'active'; postingAddress: string; postingRule: string });
+export type VolunteerOrganizationList = (
+  { kind: 'responsables' | 'commissions' | 'benevoles' } | { kind: 'other'; label: string }
+) &
+  ({ state: 'inactive' } | { state: 'active'; postingAddress: string; postingRule: string });
 
 /** View-only, authorized directory projection. No personal contact details. */
 export interface VolunteerOrganizationEntry {

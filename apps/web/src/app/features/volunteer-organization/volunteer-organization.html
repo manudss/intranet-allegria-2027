@@ -229,7 +229,7 @@
         <h3>Écrire à {{ entry.name }}</h3>
         @for (list of entry.lists; track $index) {
         <div class="org-list-contact">
-          <h4>{{ list.label }}</h4>
+          <h4>{{ listTitle(list, entry) }}</h4>
           @if (addressForList(list); as groupAddress) {
           <p class="mail-address">{{ groupAddress }}</p>
           @if (list.state === 'active') {

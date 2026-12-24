@@ -29,15 +29,19 @@ const entries = [
   entry(1, null, 'COPIL', 'COPIL'),
   entry(2, 1, 'COMMISSION', 'Logistique', {
     lists: [
-      { label: 'Responsables', state: 'inactive' },
-      { label: 'Préparation de la branche', state: 'inactive' },
-      { label: 'Diffusion Jour J', state: 'inactive' },
+      { kind: 'responsables', state: 'inactive' },
+      { kind: 'commissions', state: 'inactive' },
+      { kind: 'benevoles', state: 'inactive' },
     ],
   }),
   entry(3, 2, 'SUB_COMMISSION', 'Équipe de transport', {
     description: 'Organise les déplacements.',
     preparation: [{ name: 'Référent fictif', alsoInParent: true }],
     dayOfPeople: ['Fiche fictive, sans équipe'],
+    lists: [
+      { kind: 'responsables', state: 'inactive' },
+      { kind: 'benevoles', state: 'inactive' },
+    ],
     dayOfUnassignedCount: 2,
   }),
   entry(4, 3, 'TEAM', 'Accueil des cars', { dayOfPeople: ['Volontaire fictif'] }),
@@ -78,9 +82,19 @@ describe('Annuaire des commissions', () => {
     expect(host.querySelector('[aria-label="Jour J"]')?.textContent).toContain(
       'Fiche fictive, sans équipe',
     );
-    expect(host.querySelectorAll('.org-list-contact')).toHaveLength(3);
+    const listTitles = () =>
+      [...host.querySelectorAll('.org-list-contact h4')].map((el) => el.textContent?.trim());
+    expect(listTitles()).toEqual([
+      'Responsables de la commission',
+      'Commissions et sous-commissions',
+      'Tous les bénévoles de la commission',
+    ]);
     expect(host.querySelector('a[href^="mailto:"]')).toBeNull();
     pick('Équipe de transport');
+    expect(listTitles()).toEqual([
+      'Responsables de la sous-commission',
+      'Tous les bénévoles de la sous-commission',
+    ]);
     const detail = host.querySelector('.org-detail');
     expect(detail?.textContent).toContain('Organise les déplacements.');
     expect(detail?.querySelector('[aria-label="Préparation"]')?.textContent).toContain(

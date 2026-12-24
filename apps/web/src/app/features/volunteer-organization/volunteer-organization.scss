@@ -162,3 +162,15 @@
     padding: 0.7rem;
   }
 }
+.detail-card h4 {
+  margin: 0.65rem 0 0.15rem;
+}
+.org-list-contact + .org-list-contact {
+  margin-block-start: 0.6rem;
+  border-block-start: 1px solid var(--tui-border-normal);
+}
+.people [tuiBadge] {
+  margin-inline-start: 0.25rem;
+  max-inline-size: 100%;
+  white-space: normal;
+}

@@ -149,13 +149,19 @@
       @if (entry.organizationKind !== 'TEAM') {
       <section class="panel detail-card" aria-label="Préparation">
         <h3>Préparation</h3>
-        @if (entry.preparationNames === null) {
+        @if (entry.preparation === null) {
         <p>La liste des responsables n’est pas visible dans votre périmètre.</p>
-        } @else if (entry.preparationNames.length) {
+        } @else if (entry.preparation.length) {
         <p>Responsables</p>
         <ul class="people">
-          @for (name of entry.preparationNames; track $index) {
-          <li>{{ name }}</li>
+          @for (person of entry.preparation; track $index) {
+          <li>
+            {{ person.name }} @if (person.alsoInParent && path().length > 1) {
+            <span tuiBadge appearance="neutral"
+              >Également membre de {{ path()[path().length - 2]?.name }}</span
+            >
+            }
+          </li>
           }
         </ul>
         } @else {
@@ -165,47 +171,90 @@
       }
       <section class="panel detail-card" aria-label="Jour J">
         <h3>Jour J</h3>
-        @if (entry.organizationKind === 'SUB_COMMISSION') { @if (dayOfTeams().length) {
-        <p>Équipes rattachées</p>
+        @if (entry.organizationKind === 'TEAM') {
+        <p>Rattachée à {{ path()[path().length - 2]?.name }}.</p>
+        <ng-container
+          [ngTemplateOutlet]="dayOfRoster"
+          [ngTemplateOutletContext]="{ $implicit: entry.dayOfPeople }"
+        />
+        } @else { @for (group of dayOfSections(); track group.section.id) { @if
+        (entry.organizationKind === 'COMMISSION') {
+        <h4>{{ group.section.name }}</h4>
+        } @if (group.teams.length) {
         <ul class="teams">
-          @for (team of dayOfTeams(); track team.id) {
+          @for (team of group.teams; track team.id) {
           <li>
             <button tuiButton type="button" size="m" appearance="flat" (click)="select(team)">
               {{ team.name }}
             </button>
+            <ng-container
+              [ngTemplateOutlet]="dayOfRoster"
+              [ngTemplateOutletContext]="{ $implicit: team.dayOfPeople }"
+            />
           </li>
           }
         </ul>
         } @else {
         <p>Aucune équipe Jour J affichée.</p>
-        } } @else if (entry.organizationKind === 'TEAM') {
-        <p>Rattachée à {{ path()[path().length - 2]?.name }}.</p>
-        } @else {
-        <p>Ouvrez une sous-commission pour voir ses équipes rattachées.</p>
-        } @if (entry.dayOfUnassignedCount !== null && entry.dayOfUnassignedCount > 0) {
+        } @if (group.section.dayOfUnassignedCount !== null && group.section.dayOfUnassignedCount >
+        0) {
         <p>
-          {{ entry.dayOfUnassignedCount }} {{ entry.dayOfUnassignedCount === 1 ? 'bénévole sans
-          équipe' : 'bénévoles sans équipe' }}.
+          {{ group.section.dayOfUnassignedCount }} {{ group.section.dayOfUnassignedCount === 1 ?
+          'bénévole sans équipe' : 'bénévoles sans équipe' }}.
         </p>
-        }
+        } @if (group.section.dayOfPeople?.length) {
+        <p>Rattachés sans équipe</p>
+        <ng-container
+          [ngTemplateOutlet]="dayOfRoster"
+          [ngTemplateOutletContext]="{ $implicit: group.section.dayOfPeople }"
+        />
+        } } @empty {
+        <p>Aucune équipe ni aucun bénévole Jour J affiché.</p>
+        } }
+        <ng-template #dayOfRoster let-people>
+          @if (people === null) {
+          <p>Liste nominative non affichée.</p>
+          } @else if (people.length) {
+          <ul class="people">
+            @for (person of people; track $index) {
+            <li>{{ person }}</li>
+            }
+          </ul>
+          } @else {
+          <p>Aucun bénévole rattaché.</p>
+          }
+        </ng-template>
       </section>
       <section class="panel detail-card" aria-label="Contact de groupe">
         <h3>Écrire à {{ entry.name }}</h3>
-        @if (address(); as groupAddress) {
-        <p class="mail-address">{{ groupAddress }}</p>
-        @if (entry.list.state === 'active') {
-        <p>{{ entry.list.postingRule }}</p>
-        }
-        <div class="org-leaves">
-          <a tuiButton size="s" [href]="'mailto:' + groupAddress">Écrire à la liste</a>
-          <button tuiButton size="s" appearance="secondary" type="button" (click)="copyAddress()">
-            Copier l’adresse
-          </button>
+        @for (list of entry.lists; track $index) {
+        <div class="org-list-contact">
+          <h4>{{ list.label }}</h4>
+          @if (addressForList(list); as groupAddress) {
+          <p class="mail-address">{{ groupAddress }}</p>
+          @if (list.state === 'active') {
+          <p>{{ list.postingRule }}</p>
+          }
+          <div class="org-leaves">
+            <a tuiButton size="s" [href]="'mailto:' + groupAddress">Écrire à la liste</a>
+            <button
+              tuiButton
+              size="s"
+              appearance="secondary"
+              type="button"
+              (click)="copyAddress(groupAddress)"
+            >
+              Copier l’adresse
+            </button>
+          </div>
+          } @else {
+          <p>Aucune adresse de groupe active affichée.</p>
+          }
         </div>
-        <p role="status">{{ copyFeedback() }}</p>
-        } @else {
-        <p>Aucune adresse de groupe active affichée.</p>
+        } @empty {
+        <p>Aucune liste de diffusion affichée.</p>
         }
+        <p role="status">{{ copyFeedback() }}</p>
       </section>
       <section class="panel detail-card" aria-label="Infos utiles">
         <h3>Infos utiles</h3>

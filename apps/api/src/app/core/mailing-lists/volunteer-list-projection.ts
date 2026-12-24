@@ -34,7 +34,13 @@ export interface VolunteerListRule {
   address: string;
   policy: ListPolicy;
   weeklyDigestEnabled: boolean;
-  audience: 'only-team' | 'team-and-descendants' | 'all-volunteers';
+  audience:
+    | 'only-team'
+    | 'team-and-descendants'
+    | 'preparation-instance'
+    | 'preparation-branch'
+    | 'operational-branch'
+    | 'all-volunteers';
   managerTeamId: number;
   includeManagersInAudience: boolean;
 }
@@ -44,23 +50,31 @@ export interface VolunteerListSnapshot {
   date: string;
   teams: readonly VolunteerOrganizationNode[];
   assignments: readonly VolunteerListAssignment[];
+  /** Day-of volunteers attached without an operational team, never preparation members. */
+  dayOfDirectAssignments?: readonly VolunteerListAssignment[];
   /** Full authoritative volunteer population; not inferred from team memberships. */
   volunteers: readonly VolunteerListAddress[];
   /** Only explicitly configured lists have a rule; a node's insertion configures none. */
   rules: readonly VolunteerListRule[];
-  preferences: readonly { teamId: number; volunteerId: number; delivery: DeliveryMode }[];
+  preferences: readonly { address: string; volunteerId: number; delivery: DeliveryMode }[];
 }
 
 type BlockReason =
   | 'inactive-team'
   | 'inactive-manager-team'
+  | 'day-of-source-unavailable'
   | 'no-managers'
   | 'manager-outside-audience'
   | 'unverified-address'
   | 'shared-address';
 
 export type ProjectionResult =
-  | { teamId: number; ready: false; reasons: { reason: BlockReason; count: number }[] }
+  | {
+      teamId: number;
+      address: string;
+      ready: false;
+      reasons: { reason: BlockReason; count: number }[];
+    }
   | { teamId: number; ready: true; spec: MailingListSpec };
 
 function validDate(value: string) {
@@ -89,7 +103,7 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
   if (!validDate(input.date)) throw new Error('Invalid snapshot date');
   const teams = index(input.teams, (team) => team.id);
   const volunteers = index(input.volunteers, (volunteer) => volunteer.volunteerId);
-  index(input.rules, (rule) => rule.teamId);
+  const configuredAddresses = new Set(input.rules.map((rule) => managedListAddress(rule.address)));
   const children = new Map<number, number[]>();
   const activeTeams = new Set<number>();
   const visited = new Set<number>();
@@ -135,35 +149,47 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
   }
   if (visited.size !== teams.size) throw new Error('Organization contains an unreachable cycle');
 
-  const members = new Map<number, Set<number>>();
-  for (const assignment of input.assignments) {
-    if (!teams.has(assignment.volunteerTeamId) || !volunteers.has(assignment.volunteerId)) {
-      throw new Error('Assignment points outside the complete snapshot');
+  function activeMembers(assignments: readonly VolunteerListAssignment[], directDayOf = false) {
+    const members = new Map<number, Set<number>>();
+    for (const assignment of assignments) {
+      if (!teams.has(assignment.volunteerTeamId) || !volunteers.has(assignment.volunteerId)) {
+        throw new Error('Assignment points outside the complete snapshot');
+      }
+      if (
+        directDayOf &&
+        teams.get(assignment.volunteerTeamId)?.organizationKind !== 'SUB_COMMISSION'
+      ) {
+        throw new Error('A direct day-of assignment must target a sub-commission');
+      }
+      const { startAt, endAt } = assignment;
+      if (
+        (startAt !== null && !validDate(startAt)) ||
+        (endAt !== null && !validDate(endAt)) ||
+        (startAt !== null && endAt !== null && startAt > endAt)
+      ) {
+        throw new Error('Invalid assignment dates');
+      }
+      if (
+        (startAt !== null && startAt > input.date) ||
+        (endAt !== null && endAt < input.date) ||
+        !activeTeams.has(assignment.volunteerTeamId)
+      )
+        continue;
+      const users = members.get(assignment.volunteerTeamId) ?? new Set<number>();
+      users.add(assignment.volunteerId);
+      members.set(assignment.volunteerTeamId, users);
     }
-    const { startAt, endAt } = assignment;
-    if (
-      (startAt !== null && !validDate(startAt)) ||
-      (endAt !== null && !validDate(endAt)) ||
-      (startAt !== null && endAt !== null && startAt > endAt)
-    ) {
-      throw new Error('Invalid assignment dates');
-    }
-    if (
-      (startAt !== null && startAt > input.date) ||
-      (endAt !== null && endAt < input.date) ||
-      !activeTeams.has(assignment.volunteerTeamId)
-    )
-      continue;
-    const users = members.get(assignment.volunteerTeamId) ?? new Set<number>();
-    users.add(assignment.volunteerId);
-    members.set(assignment.volunteerTeamId, users);
+    return members;
   }
+  const members = activeMembers(input.assignments);
+  const dayOfDirect = activeMembers(input.dayOfDirectAssignments ?? [], true);
 
   const preference = new Map<string, DeliveryMode>();
   for (const pref of input.preferences) {
-    const key = `${pref.teamId}:${pref.volunteerId}`;
+    const address = managedListAddress(pref.address);
+    const key = `${address}:${pref.volunteerId}`;
     if (
-      !teams.has(pref.teamId) ||
+      !configuredAddresses.has(address) ||
       !volunteers.has(pref.volunteerId) ||
       preference.has(key) ||
       !['regular', 'plaintext_digests'].includes(pref.delivery)
@@ -210,8 +236,22 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
       isCopil !== (rule.audience === 'all-volunteers') ||
       isCopil !== (rule.policy === 'copil-broadcast') ||
       (isCopil && rule.managerTeamId !== team.id) ||
-      (rule.audience === 'team-and-descendants' && rule.policy !== 'moderated-broadcast') ||
-      !['only-team', 'team-and-descendants', 'all-volunteers'].includes(rule.audience)
+      (['team-and-descendants', 'preparation-branch', 'operational-branch'].includes(
+        rule.audience,
+      ) &&
+        rule.policy !== 'moderated-broadcast') ||
+      (['preparation-instance', 'preparation-branch', 'operational-branch'].includes(
+        rule.audience,
+      ) &&
+        !['COMMISSION', 'SUB_COMMISSION'].includes(team.organizationKind ?? '')) ||
+      ![
+        'only-team',
+        'team-and-descendants',
+        'preparation-instance',
+        'preparation-branch',
+        'operational-branch',
+        'all-volunteers',
+      ].includes(rule.audience)
     ) {
       throw new Error('List rule does not match the organizational scope');
     }
@@ -220,6 +260,9 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
     const flag = (reason: BlockReason, count = 1) => {
       if (count) reasons.push({ reason, count });
     };
+    if (rule.audience === 'operational-branch' && input.dayOfDirectAssignments === undefined) {
+      flag('day-of-source-unavailable');
+    }
     if (!activeTeams.has(team.id)) flag('inactive-team');
     if (!activeTeams.has(managerNode.id)) flag('inactive-manager-team');
 
@@ -232,8 +275,21 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
       const remaining = [team.id];
       for (const id of remaining) {
         if (!activeTeams.has(id)) continue;
-        for (const member of members.get(id) ?? []) audience.add(member);
-        if (rule.audience === 'team-and-descendants') remaining.push(...(children.get(id) ?? []));
+        const kind = teams.get(id)?.organizationKind;
+        if (rule.audience === 'operational-branch') {
+          for (const member of members.get(id) ?? []) audience.add(member);
+          if (kind === 'SUB_COMMISSION')
+            for (const member of dayOfDirect.get(id) ?? []) audience.add(member);
+        } else if (rule.audience !== 'preparation-branch' || kind !== 'TEAM') {
+          for (const member of members.get(id) ?? []) audience.add(member);
+        }
+        if (
+          ['team-and-descendants', 'preparation-branch', 'operational-branch'].includes(
+            rule.audience,
+          )
+        ) {
+          remaining.push(...(children.get(id) ?? []));
+        }
       }
     }
     if (rule.includeManagersInAudience) for (const id of managers) audience.add(id);
@@ -249,15 +305,22 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
     }
     flag('unverified-address', audience.size - scoped.size);
     flag('shared-address', sharedAddresses.size);
-    if (reasons.length) return { teamId: team.id, ready: false, reasons };
+    if (reasons.length) return { teamId: team.id, address, ready: false, reasons };
     const spec: MailingListSpec = {
       address,
-      displayName: team.name,
+      displayName:
+        (
+          {
+            'preparation-instance': `${team.name} : responsables`,
+            'preparation-branch': `${team.name} : préparation`,
+            'operational-branch': `${team.name} : diffusion Jour J`,
+          } as Record<string, string>
+        )[rule.audience] ?? team.name,
       policy: rule.policy,
       weeklyDigestEnabled: rule.weeklyDigestEnabled,
       recipients: [...scoped].map(([id, email]) => ({
         email,
-        delivery: preference.get(`${team.id}:${id}`) ?? 'regular',
+        delivery: preference.get(`${address}:${id}`) ?? 'regular',
       })),
       managers: [...managers].map((id) => {
         const email = scoped.get(id);

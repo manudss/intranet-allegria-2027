@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import type { VolunteerOrganizationEntry } from '../../models/models';
 import { TuiButton, TuiInput, TuiLabel } from '@taiga-ui/core';
@@ -15,6 +16,7 @@ import {
   selector: 'app-volunteer-organization',
   standalone: true,
   imports: [
+    NgTemplateOutlet,
     PageLayoutComponent,
     LoadingSkeletonComponent,
     TuiButton,
@@ -64,11 +66,25 @@ export class VolunteerOrganizationComponent {
     const commission = this.commission();
     return commission ? (this.tree()?.children.get(commission.id) ?? []) : [];
   });
-  protected readonly dayOfTeams = computed(() => {
+  protected readonly dayOfSections = computed(() => {
     const selected = this.selected();
-    return selected?.organizationKind === 'SUB_COMMISSION'
-      ? (this.tree()?.children.get(selected.id) ?? [])
-      : [];
+    const tree = this.tree();
+    if (!selected || !tree) return [];
+    const subCommissions =
+      selected.organizationKind === 'SUB_COMMISSION'
+        ? [selected]
+        : selected.organizationKind === 'COMMISSION'
+          ? (tree.children.get(selected.id) ?? [])
+          : [];
+    return subCommissions
+      .map((section) => ({ section, teams: tree.children.get(section.id) ?? [] }))
+      .filter(
+        ({ section, teams }) =>
+          selected.organizationKind === 'SUB_COMMISSION' ||
+          teams.length > 0 ||
+          (section.dayOfUnassignedCount ?? 0) > 0 ||
+          (section.dayOfPeople?.length ?? 0) > 0,
+      );
   });
   protected readonly results = computed(() => {
     const query = searchKey(this.query());
@@ -78,10 +94,7 @@ export class VolunteerOrganizationComponent {
         )
       : [];
   });
-  protected readonly address = computed(() => {
-    const selected = this.selected();
-    return selected ? visibleListAddress(selected) : null;
-  });
+  protected readonly addressForList = visibleListAddress;
   protected readonly labels = {
     COPIL: 'Pilotage',
     COMMISSION: 'Commission',
@@ -100,9 +113,7 @@ export class VolunteerOrganizationComponent {
     this.mobileBranchesOpen.update((value) => !value);
   }
 
-  protected async copyAddress() {
-    const address = this.address();
-    if (!address) return;
+  protected async copyAddress(address: string) {
     try {
       await navigator.clipboard.writeText(address);
       this.copyFeedback.set('Adresse copiée.');

@@ -25,7 +25,10 @@ const SOURCE_SQL = `SELECT
 /** Read one PostgreSQL snapshot without reading volunteer emails or the free-text role. */
 export async function readVolunteerListOrganization(
   query: (statement: string) => Promise<OrganizationRows[]>,
-  options: Pick<VolunteerListSnapshot, 'date' | 'rules' | 'preferences'> & {
+  options: Pick<
+    VolunteerListSnapshot,
+    'date' | 'rules' | 'preferences' | 'dayOfDirectAssignments'
+  > & {
     /** Trusted enrollment proof for this same environment, already scoped to eligible volunteers. */
     verifiedByVolunteerId: ReadonlyMap<number, string>;
   },
@@ -46,6 +49,7 @@ export async function readVolunteerListOrganization(
     date: options.date,
     rules: options.rules,
     preferences: options.preferences,
+    dayOfDirectAssignments: options.dayOfDirectAssignments,
     teams: payload.teams,
     assignments: payload.assignments.map((a) => ({
       volunteerId: a.volunteerId,

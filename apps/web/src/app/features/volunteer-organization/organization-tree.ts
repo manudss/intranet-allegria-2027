@@ -1,4 +1,4 @@
-import type { VolunteerOrganizationEntry } from '../../models/models';
+import type { VolunteerOrganizationEntry, VolunteerOrganizationList } from '../../models/models';
 
 const rank: Record<VolunteerOrganizationEntry['organizationKind'], number> = {
   COPIL: 0,
@@ -60,9 +60,9 @@ export function searchKey(value: string) {
     .trim();
 }
 
-export function visibleListAddress(entry: VolunteerOrganizationEntry) {
-  if (entry.list.state !== 'active') return null;
-  const addr = entry.list.postingAddress;
+export function visibleListAddress(list: VolunteerOrganizationList) {
+  if (list.state !== 'active') return null;
+  const addr = list.postingAddress;
   // An explicitly activated group alias, never a person or an arbitrary URL.
   return /^alegria-[a-z0-9]+(?:-[a-z0-9]+)*@[a-z\d-]+(?:\.[a-z\d-]+)+$/i.test(addr) ? addr : null;
 }

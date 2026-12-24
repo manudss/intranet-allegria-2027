@@ -3,6 +3,7 @@ import { MailmanCore } from './mailman-core';
 import { type MailingListSpec, mailmanSettings, planRoster } from './mailing-list-plan';
 
 const config = {
+  mode: 'lab' as const,
   endpoint: 'http://127.0.0.1:9999/3.1/',
   username: 'fixture',
   password: 'fixture',

@@ -14,7 +14,7 @@ export function assertDisposableSeed(env = process.env) {
   const hostedPilot = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run)
     && new RegExp(`^https://al-na-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin);
   const tools = mode === toolsSeedTarget;
-  const suitePilot = env.GITHUB_ACTIONS === 'true' && env.GITHUB_REF === 'refs/heads/feat/neon-tools-sso' &&
+  const suitePilot = env.GITHUB_ACTIONS === 'true' && env.GITHUB_REF === 'refs/heads/feat/alegria-tools-proof-runner' &&
     env.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' && /^[1-9][0-9]{0,23}$/.test(run) &&
     new RegExp(`^https://al-ts-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin);
   const regular = mode === 'disposable-preview' && (localProof || hostedPilot || /^https:\/\/al-pr[1-9][0-9]*-api(?:-[a-z0-9]+)?\.onrender\.com$/.test(origin));

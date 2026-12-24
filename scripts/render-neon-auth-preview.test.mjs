@@ -72,22 +72,59 @@ test('removes the hosted seed password before deploying, with a deadline, and cl
   assert.deepEqual(wrong.writes, []);
 });
 
-test('suite uses a separate service and does not accept the mail pilot as a suite target', async () => {
-  const suite = { ...env, GITHUB_REF: 'refs/heads/feat/neon-tools-sso', NEON_TEAM_PROOF_APPLY: 'isolated-fiction-only' };
+const secondWorkspace = 'tea-dbppb5d9fdbs73f1fqf0';
+const marker = { id: 'srv-dbppdod9fdbs73f1o5d0', name: 'iam-demo-apps', ownerId: secondWorkspace };
+const suiteEnv = () => {
+  const copy = { ...env, GITHUB_REF: 'refs/heads/feat/alegria-tools-proof-runner', NEON_TEAM_PROOF_APPLY: 'isolated-fiction-only',
+    RENDER_OWNER_ID: secondWorkspace };
+  delete copy.RENDER_ENVIRONMENT_ID;
+  return copy;
+};
+function suiteMock({ services = [marker], spec } = {}) {
   const calls = [];
   const fetcher = async (request, { method, body }) => {
     calls.push([method, request.pathname]);
-    if (request.pathname === '/v1/owners') return Response.json([{ owner: { id: owner } }]);
+    if (request.pathname === '/v1/owners') return Response.json([{ owner: { id: secondWorkspace } }]);
+    if (request.pathname === '/v1/services' && method === 'GET') return Response.json(services.map((service) => ({ service })));
     if (method === 'GET') return Response.json([]);
-    const spec = JSON.parse(body);
-    assert.equal(spec.name, 'al-ts-14200002-api');
-    assert.equal(spec.serviceDetails.plan, 'free');
-    assert.equal(spec.serviceDetails.preDeployCommand, undefined);
-    return Response.json({ service: { ...spec, id: 'srv-suite', serviceDetails: { ...spec.serviceDetails, url: 'https://al-ts-14200002-api.onrender.com' } } });
+    const created = JSON.parse(body);
+    if (spec) spec(created);
+    return Response.json({ service: { ...created, id: 'srv-suite', serviceDetails: { ...created.serviceDetails, url: 'https://al-ts-14200002-api.onrender.com' } } });
   };
-  assert.equal((await renderPreview('reserve', suite, { fetcher })).id, 'srv-suite');
+  return { calls, fetcher };
+}
+
+test('suite reserves a service in the second workspace without an environment', async () => {
+  const { calls, fetcher } = suiteMock({ spec: (created) => {
+    assert.equal(created.name, 'al-ts-14200002-api');
+    assert.equal(created.ownerId, secondWorkspace);
+    assert.equal(created.environmentId, undefined);
+    assert.equal(created.serviceDetails.plan, 'free');
+    assert.equal(created.serviceDetails.preDeployCommand, undefined);
+  } });
+  assert.equal((await renderPreview('reserve', suiteEnv(), { fetcher })).id, 'srv-suite');
   assert.equal(calls.filter(([method]) => method === 'POST').length, 1);
-  calls.length = 0;
-  await assert.rejects(renderPreview('reserve', { ...suite, GITHUB_REF: env.GITHUB_REF }, { fetcher }), /suite target/);
-  assert.equal(calls.length, 0);
+});
+
+test('suite refuses the first workspace, an environment, a foreign branch and a full workspace', async () => {
+  const { calls, fetcher } = suiteMock();
+  await assert.rejects(renderPreview('reserve', { ...suiteEnv(), RENDER_OWNER_ID: owner }, { fetcher }), /verified Alegria Render workspace/);
+  await assert.rejects(renderPreview('reserve', { ...suiteEnv(), RENDER_ENVIRONMENT_ID: environment }, { fetcher }), /verified Alegria Render workspace/);
+  await assert.rejects(renderPreview('reserve', { ...suiteEnv(), GITHUB_REF: env.GITHUB_REF }, { fetcher }), /suite target/);
+  assert.equal(calls.filter(([method]) => method === 'POST').length, 0);
+  const noMarker = suiteMock({ services: [] });
+  await assert.rejects(renderPreview('reserve', suiteEnv(), { fetcher: noMarker.fetcher }), /workspace marker/);
+  const full = suiteMock({ services: [marker, ...Array.from({ length: 25 }, (_, i) => ({ id: `srv-other${i}`, name: `other${i}`, ownerId: secondWorkspace }))] });
+  await assert.rejects(renderPreview('reserve', suiteEnv(), { fetcher: full.fetcher }), /ceiling/);
+  assert.equal(noMarker.calls.filter(([method]) => method === 'POST').length, 0);
+  assert.equal(full.calls.filter(([method]) => method === 'POST').length, 0);
+});
+
+test('suite generates its own fictional seed credential without reading Render', async () => {
+  const api = suiteMock();
+  const { password } = await renderPreview('seed', suiteEnv(), { fetcher: api.fetcher });
+  assert.match(password, /^[a-f0-9]{48}$/);
+  assert.deepEqual(api.calls, []);
+  await assert.rejects(renderPreview('seed', { ...env }, { fetcher: api.fetcher }), /suite proof/);
+  assert.deepEqual(api.calls, []);
 });

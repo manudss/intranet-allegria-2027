@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { randomBytes } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { planToolsProof } from './plan-neon-tools-proof.mjs';
+import { SUITE_PROOF_REF, SUITE_RENDER_WORKSPACE, SUITE_RENDER_MARKER_SERVICE, SUITE_RENDER_SERVICE_CEILING } from './suite-proof-target.mjs';
 
 const repository = 'manudss/intranet-allegria-2027';
 const imagePattern = /^ghcr\.io\/manudss\/intranet-allegria-2027@sha256:[a-f0-9]{64}$/;
@@ -12,17 +14,27 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   const pr = e.PR_NUMBER ?? '';
   const run = e.GITHUB_RUN_ID ?? '';
   const attempt = e.GITHUB_RUN_ATTEMPT ?? '';
-  const suite = e.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' && e.GITHUB_REF === 'refs/heads/feat/neon-tools-sso';
+  const suite = e.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' && e.GITHUB_REF === SUITE_PROOF_REF;
   if (e.NEON_TEAM_PROOF_APPLY && !suite) throw new Error('Refusing unauthorised suite target.');
-  const pilot = e.GITHUB_ACTIONS === 'true' && (suite || (e.GITHUB_REF === 'refs/heads/feat/neon-managed-auth' && e.NEON_AUTH_HOSTED_PILOT === 'true')) && !pr &&
+  const hostedPilot = e.GITHUB_REF === 'refs/heads/feat/neon-managed-auth' && e.NEON_AUTH_HOSTED_PILOT === 'true';
+  const pilot = e.GITHUB_ACTIONS === 'true' && (suite || hostedPilot) && !pr &&
     /^[1-9][0-9]{0,18}$/.test(run) && /^[1-9][0-9]{0,4}$/.test(attempt) &&
-    e.RENDER_OWNER_ID === 'tea-dagn51gu01pc738kbmgg' &&
-    e.RENDER_ENVIRONMENT_ID === 'evm-dbhn6u8ae00c73e74u8g';
-  if ((suite && !pilot) || !(pilot ? ['reserve', 'credential', 'deploy', 'cleanup'] : ['reserve', 'credential', 'deploy']).includes(mode) || e.GITHUB_REPOSITORY !== repository ||
+    // The tools proof lives in the second workspace, which has no environment; the mail pilot keeps the first.
+    (suite
+      ? e.RENDER_OWNER_ID === SUITE_RENDER_WORKSPACE && !e.RENDER_ENVIRONMENT_ID
+      : e.RENDER_OWNER_ID === 'tea-dagn51gu01pc738kbmgg' && e.RENDER_ENVIRONMENT_ID === 'evm-dbhn6u8ae00c73e74u8g');
+  // The suite generates its own fictional seed credential on the runner: this mode reads no Render state.
+  const seedOnly = mode === 'seed';
+  if ((suite && !pilot) || !(pilot ? ['reserve', 'seed', 'credential', 'deploy', 'cleanup'] : ['reserve', 'credential', 'deploy']).includes(mode) || e.GITHUB_REPOSITORY !== repository ||
     (!pilot && (!/^[1-9][0-9]{0,5}$/.test(pr) || e.RENDER_NEON_AUTH_FREE_PILOT !== 'approved')) ||
-    !/^tea-[a-z0-9]+$/.test(e.RENDER_OWNER_ID ?? '') || !/^(env|evm)-[a-z0-9]+$/.test(e.RENDER_ENVIRONMENT_ID ?? '') ||
-    !e.RENDER_API_KEY || !imagePattern.test(e.PREVIEW_IMAGE ?? '')) {
+    !/^tea-[a-z0-9]+$/.test(e.RENDER_OWNER_ID ?? '') ||
+    (suite ? Boolean(e.RENDER_ENVIRONMENT_ID) : !/^(env|evm)-[a-z0-9]+$/.test(e.RENDER_ENVIRONMENT_ID ?? '')) ||
+    (!seedOnly && (!e.RENDER_API_KEY || !imagePattern.test(e.PREVIEW_IMAGE ?? '')))) {
     throw new Error('A verified Alegria Render workspace, development environment and explicit free pilot gate are required.');
+  }
+  if (seedOnly) {
+    if (!suite) throw new Error('Refusing a generated seed credential outside the suite proof.');
+    return { password: randomBytes(24).toString('hex') };
   }
   const name = pilot ? `al-${suite ? 'ts' : 'na'}-${run}${attempt.padStart(5, '0')}-api` : `al-pr${pr}-api`;
   const origin = new RegExp(`^https://${name}(?:-[a-z0-9]+)?\\.onrender\\.com$`);
@@ -38,9 +50,17 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   };
   const owners = await api('GET', '/owners');
   if (!owners.some((item) => (item.owner ?? item).id === e.RENDER_OWNER_ID)) throw new Error('Render owner was not verified.');
+  if (suite) {
+    const workspace = (await api('GET', `/services?${new URLSearchParams({ ownerId: SUITE_RENDER_WORKSPACE, limit: '100' })}`))
+      .map((item) => item.service ?? item);
+    if (!workspace.some((service) => service.id === SUITE_RENDER_MARKER_SERVICE && service.name === 'iam-demo-apps')) {
+      throw new Error('The second Render workspace marker was not verified.');
+    }
+    if (workspace.length >= SUITE_RENDER_SERVICE_CEILING) throw new Error('The second Render workspace service ceiling is reached. No paid fallback.');
+  }
   const verify = (service) => {
     if (!/^srv-[a-z0-9]+$/.test(service.id) || service.name !== name || service.ownerId !== e.RENDER_OWNER_ID ||
-      service.environmentId !== e.RENDER_ENVIRONMENT_ID || service.type !== 'web_service' ||
+      (suite ? Boolean(service.environmentId) : service.environmentId !== e.RENDER_ENVIRONMENT_ID) || service.type !== 'web_service' ||
       service.serviceDetails?.runtime !== 'image' || service.serviceDetails?.plan !== 'free' ||
       !origin.test(service.serviceDetails?.url ?? '')) throw new Error('Not the verified free image service for this PR.');
     return service;
@@ -61,7 +81,8 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   if (mode === 'reserve') {
     if ((await listed()).length) throw new Error('PR service already exists. Refusing to adopt it.');
     const response = await api('POST', '/services', {
-      type: 'web_service', name, ownerId: e.RENDER_OWNER_ID, environmentId: e.RENDER_ENVIRONMENT_ID,
+      type: 'web_service', name, ownerId: e.RENDER_OWNER_ID,
+      ...(suite ? {} : { environmentId: e.RENDER_ENVIRONMENT_ID }),
       autoDeployTrigger: 'off', image: { ownerId: e.RENDER_OWNER_ID, imagePath: e.PREVIEW_IMAGE },
       // Initial start is deliberately stopped; it gets no DB URL or auth credentials yet.
       envVars: [{ key: 'NEON_AUTH_PREVIEW_LOCK', value: 'awaiting-configuration' }],
@@ -135,10 +156,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const info = await renderPreview(mode, e, { values });
   if (mode === 'cleanup') {
     console.log(info ? `Deleted and verified absence of the exact disposable Render service ${info.id}.` : 'No disposable Render service for this run exists.');
-  } else if (mode === 'credential') {
+  } else if (mode === 'credential' || mode === 'seed') {
     if (!e.NEON_AUTH_PILOT_SEED_FILE?.startsWith('/')) throw new Error('A private seed credential file path is required.');
     writeFileSync(e.NEON_AUTH_PILOT_SEED_FILE, `NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD=${info.password}\n`, { flag: 'wx', mode: 0o600 });
-    console.log('Received the private seed credential without printing it.');
+    console.log(mode === 'seed' ? 'Generated the private fictional seed credential without printing it.' : 'Received the private seed credential without printing it.');
   } else {
     if (!e.GITHUB_OUTPUT) throw new Error('Expected GitHub workflow output path.');
     appendFileSync(e.GITHUB_OUTPUT, `service_id=${info.id}\nurl=${info.url}\n`);

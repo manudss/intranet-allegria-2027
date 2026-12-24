@@ -66,7 +66,7 @@ test('cleans up only an exact, positively verified child and verifies its absenc
 });
 
 test('a suite preflight is read-only and refuses another branch or project', async () => {
-  const suite = { ...env, GITHUB_REF: 'refs/heads/feat/neon-tools-sso', NEON_TEAM_PROOF_APPLY: 'isolated-fiction-only', NEON_PROJECT_ID: 'noisy-wind-48690750' };
+  const suite = { ...env, GITHUB_REF: 'refs/heads/feat/alegria-tools-proof-runner', NEON_TEAM_PROOF_APPLY: 'isolated-fiction-only', NEON_PROJECT_ID: 'noisy-wind-48690750' };
   const root = '/api/v2/projects/noisy-wind-48690750';
   const requested = [];
   const fetcher = async (url, opts) => {

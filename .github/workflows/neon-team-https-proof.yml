@@ -1,58 +1,84 @@
-# INACTIVE REVIEW TEMPLATE. Do not copy into .github/workflows until both exact SHAs
-# are green and the protected job, free capacity and cleanup procedure are approved.
-name: Branch-only Neon team OAuth portal proof
+# Dispatch only. Nothing here runs on push: the tools proof starts only from an explicit
+# workflow_dispatch by the repository owner, on the exact branch named by the scripts guard,
+# with the reviewed runtime SHA and the pinned launcher SHA both green in CI.
+#
+# Target: the SECOND Render workspace only (tea-dbppb5d9fdbs73f1fqf0, no environment, free
+# image service). The first workspace is refused by scripts/suite-proof-target.mjs and by the
+# Render script guard. No paid fallback, no build on Render.
+#
+# Missing before the first real run, and deliberately not created here:
+#   - repository secret RENDER_ALEGRIA_TOOLS_PROOF_API_KEY: a Render API key of the second
+#     workspace, created for this proof only. The existing Lyam preview key is out of scope.
+name: Alegria tools SSO portal proof (dispatch only)
 on:
-  push:
-    branches: [feat/neon-tools-sso]
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type isolated-fiction-only to confirm a disposable fictional proof
+        required: true
+        type: string
+      runtime_sha:
+        description: Exact reviewed runtime commit (the branch head CI ran on)
+        required: true
+        type: string
+      launcher_sha:
+        description: Pinned rehearsal launcher commit
+        required: true
+        default: 1b858dcc8060c60ec45399d9923a11350a5d2549
+        type: string
 permissions:
   actions: read
   contents: read
   packages: write
 concurrency:
-  group: neon-auth-https-disposable-first-render
+  group: neon-auth-https-disposable-proof
   cancel-in-progress: false
 jobs:
   proof:
     if: >-
       github.repository == 'manudss/intranet-allegria-2027' &&
       github.actor == 'manudss' &&
-      contains(github.event.head_commit.message, '[neon-team-https-pilot]')
+      github.actor_id == '1046806' &&
+      github.ref == 'refs/heads/feat/alegria-tools-proof-runner'
     runs-on: ubuntu-latest
     timeout-minutes: 130
     env:
       NEON_TEAM_PROOF_APPLY: isolated-fiction-only
-      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
-      RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
-      RENDER_ENVIRONMENT_ID: ${{ vars.RENDER_ENVIRONMENT_ID }}
-      SUITE_LAUNCHER_SHA: 1b858dcc8060c60ec45399d9923a11350a5d2549
+      NEON_PROJECT_ID: noisy-wind-48690750
+      RENDER_OWNER_ID: tea-dbppb5d9fdbs73f1fqf0
+      SUITE_LAUNCHER_SHA: ${{ inputs.launcher_sha }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - name: Require the separate reviewed runtime, verified launcher and fresh opt-in
+      - name: Require the exact reviewed runtime, the pinned launcher and no overlapping proof
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: manudss/intranet-allegria-2027
+          PROOF_CONFIRM: ${{ inputs.confirm }}
+          PROOF_RUNTIME_SHA: ${{ inputs.runtime_sha }}
         shell: bash
         run: |
           set -euo pipefail
           test "${RUNNER_DEBUG:-}" != 1
           test "${ACTIONS_STEP_DEBUG:-}" != true
-          git diff --quiet HEAD^ HEAD
-          runtime=$(git rev-parse HEAD^)
-          marker_age=$(( $(date +%s) - $(git show -s --format=%ct HEAD) ))
-          test "$marker_age" -ge 0 && test "$marker_age" -le 1800
-          for attempt in "$runtime:feat/neon-tools-sso" "$SUITE_LAUNCHER_SHA:feat/alegria-tools-rehearsal"; do
+          test "$PROOF_CONFIRM" = 'isolated-fiction-only'
+          [[ "$PROOF_RUNTIME_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$PROOF_RUNTIME_SHA" = "$GITHUB_SHA"
+          test "$SUITE_LAUNCHER_SHA" = 1b858dcc8060c60ec45399d9923a11350a5d2549
+          for attempt in "$GITHUB_SHA:feat/alegria-tools-proof-runner" "$SUITE_LAUNCHER_SHA:feat/alegria-tools-rehearsal"; do
             gh run list --workflow ci.yml --commit "${attempt%%:*}" --branch "${attempt#*:}" --event push --limit 10 --json conclusion --jq '[.[] | select(.conclusion == "success")] | length' | grep -Ex '[1-9][0-9]*'
           done
-          test "$RENDER_OWNER_ID" = 'tea-dagn51gu01pc738kbmgg'
-          test "$RENDER_ENVIRONMENT_ID" = 'evm-dbhn6u8ae00c73e74u8g'
-          test "$NEON_PROJECT_ID" = 'noisy-wind-48690750'
+          for workflow in neon-auth-https-pilot.yml alegria-preview2.yml; do
+            busy=$(gh run list --workflow "$workflow" --limit 20 --json status --jq '[.[] | select(.status == "in_progress" or .status == "queued")] | length')
+            test "$busy" = 0
+          done
+          test -z "${RENDER_ENVIRONMENT_ID:-}"
           printf '%s\n' "NEON_AUTH_PREVIEW_ENV_FILE=$RUNNER_TEMP/neon-team-runtime.env" "NEON_AUTH_PILOT_SEED_FILE=$RUNNER_TEMP/neon-team-seed.env" "NEON_TEAM_PROOF_SECRET_FILE=$RUNNER_TEMP/neon-team-clients.ndjson" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-      - name: Install locked dependencies and verify fixture launcher without provider credentials
+      - name: Install locked dependencies and verify the pinned launcher without provider credentials
         shell: bash
         run: |
           set -euo pipefail
@@ -64,7 +90,7 @@ jobs:
           npm ci --prefix access --ignore-scripts --no-audit --no-fund
           npm ci --prefix jitsi --ignore-scripts --no-audit --no-fund
           SUITE_BROWSER_PREFLIGHT=1 npm test --prefix access
-      - name: Verify exact Neon plan and quota before creating any resource
+      - name: Verify the exact Neon plan and quota before creating any resource
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/neon-auth-proof-branch.mjs preflight
@@ -83,20 +109,16 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ghcr.io/${{ github.repository }}:neon-team-https-pilot-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Reserve the locked Image Free service only
+      - name: Reserve the locked free image service in the second workspace only
         id: render
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_API_KEY: ${{ secrets.RENDER_ALEGRIA_TOOLS_PROOF_API_KEY }}
           PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
         run: node scripts/render-neon-auth-preview.mjs reserve
-      - name: Wait for one verified fixture credential handoff; read only once
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
-          PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
-        run: |
-          sleep 720
-          node scripts/render-neon-auth-preview.mjs credential
+      - name: Generate the fictional seed credential on this runner only
+        # No human handoff and no credential in a dashboard: the password exists only in the
+        # owner-only runner file, is used for the fictional identities, and is erased after the test.
+        run: node scripts/render-neon-auth-preview.mjs seed
       - name: Create one automatically expiring dedicated Neon child
         id: neon
         env:
@@ -164,7 +186,7 @@ jobs:
         run: node scripts/prepare-neon-tools-runtime.mjs
       - name: Remove the seed from the service and deploy the exact image digest
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_API_KEY: ${{ secrets.RENDER_ALEGRIA_TOOLS_PROOF_API_KEY }}
           PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
           PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
           NEON_BRANCH_ID: ${{ steps.neon.outputs.id }}
@@ -184,7 +206,7 @@ jobs:
           cert="$RUNNER_TEMP/neon-team-tls.crt"
           key="$RUNNER_TEMP/neon-team-tls.key"
           launcher="$RUNNER_TEMP/neon-team-launcher/deploy/tools-rehearsal"
-          # The issuer comes from branch Auth attestation, not the client manifest.
+          # The issuer comes from the branch Auth attestation, not the client manifest.
           export SUITE_EXPECTED_ISSUER
           SUITE_EXPECTED_ISSUER=$(node --env-file="$NEON_AUTH_PREVIEW_ENV_FILE" -e 'process.stdout.write(new URL(process.env.NEON_AUTH_BASE_URL).href.replace(/\/$/, ""))')
           node "$launcher/access/private-lab.mjs" --job-settings "$cert" "$key" "$RUNNER_TEMP/neon-team-tools.json" &
@@ -204,7 +226,7 @@ jobs:
       - name: Delete and verify only this workflow's disposable Render service
         if: always() && steps.render.outcome != 'skipped' && steps.image.outcome == 'success'
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_API_KEY: ${{ secrets.RENDER_ALEGRIA_TOOLS_PROOF_API_KEY }}
           PREVIEW_IMAGE: ghcr.io/${{ github.repository }}@${{ steps.image.outputs.digest }}
           PREVIEW_RENDER_SERVICE_ID: ${{ steps.render.outputs.service_id }}
         run: node scripts/render-neon-auth-preview.mjs cleanup

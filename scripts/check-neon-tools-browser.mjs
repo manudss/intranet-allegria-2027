@@ -6,6 +6,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SUITE_PROOF_REF } from './suite-proof-target.mjs';
 
 const launcherSHA = '1b858dcc8060c60ec45399d9923a11350a5d2549';
 const repo = fileURLToPath(new URL('../', import.meta.url));
@@ -33,7 +34,7 @@ async function main() {
   const seed = join(root, 'neon-team-seed.env');
   const runtime = join(root, 'neon-team-runtime.env');
   const origin = e.SUITE_EXPECTED_INTRANET_ORIGIN;
-  check(e.GITHUB_ACTIONS === 'true' && e.GITHUB_REF === 'refs/heads/feat/neon-tools-sso' &&
+  check(e.GITHUB_ACTIONS === 'true' && e.GITHUB_REF === SUITE_PROOF_REF &&
       e.GITHUB_REPOSITORY === 'manudss/intranet-allegria-2027' && e.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' &&
       root === e.RUNNER_TEMP && root !== '/' && /^[1-9][0-9]{0,23}$/.test(run ?? '') &&
       new RegExp(`^https://al-ts-${run}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(origin ?? '') && !e.NEON_API_KEY && !e.RENDER_API_KEY &&

@@ -5,6 +5,7 @@ import { constants } from 'node:fs';
 import { open, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { planToolsProof } from './plan-neon-tools-proof.mjs';
+import { SUITE_PROOF_REF } from './suite-proof-target.mjs';
 
 // Exactly the fields the pinned suite launcher reads from its job settings file.
 export const launcherManifestFields = Object.freeze(['issuer', 'intranet_origin', 'id', 'client_secret', 'callback', 'resource', 'entitlement_token']);
@@ -13,7 +14,7 @@ export async function prepareToolsRuntime(env) {
   const root = env.RUNNER_TEMP;
   const file = leaf => `${root}/${leaf}`;
   if (!root?.startsWith('/') || root === '/' || env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REPOSITORY !== 'manudss/intranet-allegria-2027' ||
-      env.GITHUB_REF !== 'refs/heads/feat/neon-tools-sso' || env.NEON_TEAM_PROOF_APPLY !== 'isolated-fiction-only' ||
+      env.GITHUB_REF !== SUITE_PROOF_REF || env.NEON_TEAM_PROOF_APPLY !== 'isolated-fiction-only' ||
       env.NEON_TEAM_PROOF_SECRET_FILE !== file('neon-team-clients.ndjson') || env.NEON_AUTH_PREVIEW_ENV_FILE !== file('neon-team-runtime.env')) {
     throw new Error('Refusing suite credentials outside the same isolated workflow runner.');
   }

@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { SUITE_PROOF_REF } from './suite-proof-target.mjs';
 
 const REPO = 'manudss/intranet-allegria-2027';
 const apiOrigin = 'https://console.neon.tech';
@@ -16,7 +17,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   const proof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run) && !pr;
   const hosted = proof && env.NEON_AUTH_HOSTED_PILOT === 'true' && env.GITHUB_REF === 'refs/heads/feat/neon-managed-auth';
   const suite = proof && env.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' &&
-    env.GITHUB_REF === 'refs/heads/feat/neon-tools-sso' && env.NEON_PROJECT_ID === 'noisy-wind-48690750';
+    env.GITHUB_REF === SUITE_PROOF_REF && env.NEON_PROJECT_ID === 'noisy-wind-48690750';
   if (env.NEON_TEAM_PROOF_APPLY && !suite) throw new Error('Refusing unauthorised suite target.');
   const localProof = proof && !hosted && !suite;
   const expectedName = proof ? `preview/neon-${suite ? 'tools' : 'auth'}-proof-${run}` : `preview/pr-${pr}`;

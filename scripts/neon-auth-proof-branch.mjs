@@ -2,6 +2,7 @@
 // Creates or disposes of exactly one short-lived child for a GitHub Actions proof.
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { SUITE_PROOF_REF } from './suite-proof-target.mjs';
 
 const templateId = 'br-winter-river-b2h8ysln';
 const idPattern = /^br-[a-z0-9-]{1,59}$/;
@@ -11,7 +12,7 @@ export async function proofBranch(mode, e, { fetcher = fetch, onCreate = () => {
   const run = e.GITHUB_RUN_ID ?? '';
   const attempt = e.GITHUB_RUN_ATTEMPT ?? '';
   const suite = e.NEON_TEAM_PROOF_APPLY === 'isolated-fiction-only' &&
-    e.GITHUB_REF === 'refs/heads/feat/neon-tools-sso' && projectId === 'noisy-wind-48690750';
+    e.GITHUB_REF === SUITE_PROOF_REF && projectId === 'noisy-wind-48690750';
   if (e.GITHUB_ACTIONS !== 'true' || e.GITHUB_REPOSITORY !== 'manudss/intranet-allegria-2027' ||
       (!suite && (e.GITHUB_REF !== 'refs/heads/feat/neon-managed-auth' || e.NEON_TEAM_PROOF_APPLY)) ||
       !/^[1-9][0-9]{0,18}$/.test(run) || !/^[1-9][0-9]{0,4}$/.test(attempt) ||

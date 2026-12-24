@@ -13,7 +13,7 @@ async function setup(t, { mismatch = false, mode = 0o600 } = {}) {
   const issuer = 'https://ep-tools.neonauth.region.aws.neon.tech/allegria_tools_auth_preview/auth';
   const env = {
     RUNNER_TEMP: root, GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'manudss/intranet-allegria-2027',
-    GITHUB_REF: 'refs/heads/feat/neon-tools-sso', NEON_TEAM_PROOF_APPLY: 'isolated-fiction-only',
+    GITHUB_REF: 'refs/heads/feat/alegria-tools-proof-runner', NEON_TEAM_PROOF_APPLY: 'isolated-fiction-only',
     NEON_TEAM_PROOF_RUN_ID: '42', NEON_BRANCH_ID: branch, NEON_AUTH_APP_ORIGIN: origin,
     NEON_TEAM_PROOF_SECRET_FILE: `${root}/neon-team-clients.ndjson`, NEON_AUTH_PREVIEW_ENV_FILE: `${root}/neon-team-runtime.env`,
   };

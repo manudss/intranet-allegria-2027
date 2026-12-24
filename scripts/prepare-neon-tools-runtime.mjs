@@ -6,6 +6,9 @@ import { open, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { planToolsProof } from './plan-neon-tools-proof.mjs';
 
+// Exactly the fields the pinned suite launcher reads from its job settings file.
+export const launcherManifestFields = Object.freeze(['issuer', 'intranet_origin', 'id', 'client_secret', 'callback', 'resource', 'entitlement_token']);
+
 export async function prepareToolsRuntime(env) {
   const root = env.RUNNER_TEMP;
   const file = leaf => `${root}/${leaf}`;
@@ -40,7 +43,14 @@ export async function prepareToolsRuntime(env) {
         app.some(({ id }) => id === row.id)) throw new Error('Suite registrations do not match the checked callback plan.');
     const token = randomBytes(32).toString('base64url');
     app.push({ tool: c.tool, id: row.id, callback: row.callback, resource: row.resource });
-    bridges[c.tool] = { ...row, issuer: meta.issuer, intranet_origin: meta.origin, entitlement_token: token };
+    // The tool name is already the manifest key, so the launcher entry carries only its seven fields.
+    bridges[c.tool] = { issuer: meta.issuer, intranet_origin: meta.origin, id: row.id, client_secret: row.client_secret,
+      callback: row.callback, resource: row.resource, entitlement_token: token };
+  }
+  for (const [tool, bridge] of Object.entries(bridges)) {
+    if (Object.keys(bridge).length !== launcherManifestFields.length || !launcherManifestFields.every(key => Object.hasOwn(bridge, key))) {
+      throw new Error(`Launcher manifest for ${tool} does not match the pinned launcher contract.`);
+    }
   }
   const suffix = [`ALEGRIA_TEAM_OAUTH_CLIENTS=${JSON.stringify(app)}`, ...plan.clients.map(c =>
     `ALEGRIA_${c.tool.toUpperCase()}_ACCESS_TOKEN=${bridges[c.tool].entitlement_token}`)].join('\n');

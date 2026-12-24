@@ -128,3 +128,13 @@ Ce script n'installe ni n'active les aliases dev/préprod réels. La première p
 `.example`, avec des adresses fictives et la capture SMTP locale. Pour utiliser les domaines de recette
 réservés, il reste à valider un service de recette distinct, son point d'entrée privé, une voie sortante
 restreinte et la décision de déploiement. Aucun accès de production n'est nécessaire.
+
+### Recette de la PR empilée sur l'organigramme (#95)
+
+Le job **Mailman install and restart (loopback fixtures)** du candidat empilé rejoue aussi les mutations
+intranet sur PostgreSQL éphémère et le vrai Core 3.3.10. Il prépare une copie temporaire des contrôleurs,
+du service, de la migration, de l'adaptateur et du worker du commit testé, avec gardes et données factices.
+Il ne prend aucun secret de GitHub et n'utilise ni Render, ni Neon, ni Mailpit distant. Séparément,
+l'intranet de la preview Render standard peut afficher `/recette-annuaire`, une page de consultation
+avec données fictives et listes inactives, sans compte ni envoi. Cette page ne commande pas la
+synchronisation : le Core et le SMTP de capture de la CI ne sont pas joignables depuis Render.

@@ -71,6 +71,14 @@ jobs:
       - name: Prove fresh install and persistent-state restart
         run: python deploy/mailman/lab/verify-service.py
 
+      - name: Set up Node.js for the intranet mutation rehearsal
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: Exercise intranet mutations, durable repair and Core on loopback
+        run: bash deploy/mailman/lab/intranet/verify.sh
+
   api-auth-smoke:
     name: API auth smoke test (fictitious data)
     runs-on: ubuntu-latest

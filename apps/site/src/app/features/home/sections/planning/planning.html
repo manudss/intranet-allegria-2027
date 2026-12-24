@@ -1,0 +1,55 @@
+<section id="programme" class="planning" aria-labelledby="planning-title">
+  <div class="planning__inner">
+    <div class="planning__head" appReveal>
+      <div>
+        <h2 id="planning-title" class="j-display rv">
+          Le planning <span class="planning__accent">des quatre jours</span>
+        </h2>
+        <p class="j-lead rv" style="--rv-delay: 0.15s">
+          Des temps tous ensemble et des temps propres à chaque tranche d’âge : la Parole, le jeu
+          dans la ville, la rencontre de témoins, la balade au Crêt des 6 soleils, les veillées…
+          jusqu’à l’écriture des « J’aime » et l’envoi.
+        </p>
+      </div>
+      <ul class="planning__legend rv" style="--rv-delay: 0.3s" aria-label="Légende du planning">
+        @for (audience of audiences; track audience.id) {
+        <li>
+          <span class="tag" [attr.data-audience]="audience.id">{{ audience.label }}</span>
+          {{ audience.description }}
+        </li>
+        }
+      </ul>
+    </div>
+
+    <div class="planning__pages" appReveal [revealThreshold]="0.05">
+      @for (day of days; track day.id; let i = $index) {
+      <article
+        class="page"
+        [style.--tilt]="tilts[i]"
+        [style.--rv-delay]="i * 0.15 + 's'"
+        [attr.aria-labelledby]="'planning-' + day.id"
+      >
+        <span class="page__rings" aria-hidden="true"></span>
+        <p class="page__day" [class.page__day--amber]="i % 2 === 1">{{ day.dayLabel }}</p>
+        <h3 [id]="'planning-' + day.id">{{ day.title }}</h3>
+        <p class="page__themes">{{ day.themes }}</p>
+        @for (slot of day.slots; track slot.when) {
+        <div class="page__slot">
+          <p class="page__when">{{ slot.when }}</p>
+          <ul>
+            @for (item of slot.items; track $index) {
+            <li>
+              <span class="tag" [attr.data-audience]="item.audience">
+                <span class="visually-hidden">Public : </span>{{ item.audience }}
+              </span>
+              <span>{{ item.label }}</span>
+            </li>
+            }
+          </ul>
+        </div>
+        }
+      </article>
+      }
+    </div>
+  </div>
+</section>

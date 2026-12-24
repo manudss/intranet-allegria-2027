@@ -12,9 +12,18 @@
 }
 
 .site-footer__brand {
-  font-weight: 800;
-  font-size: var(--font-size-lg);
   margin-bottom: var(--space-sm);
+
+  img {
+    width: 11.5rem;
+    height: auto;
+  }
+}
+
+.site-footer__theme {
+  font-family: 'Fraunces Variable', Georgia, serif;
+  font-style: italic;
+  font-size: var(--font-size-lg);
 }
 
 .site-footer__heading {

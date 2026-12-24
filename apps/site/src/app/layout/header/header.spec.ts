@@ -48,4 +48,11 @@ describe('Header', () => {
     const button = fixture.nativeElement.querySelector('.site-header__register button') as HTMLButtonElement;
     expect(button.textContent).toContain('S’inscrire');
   });
+
+  it('affiche le logo Alegria dans un lien d’accueil nommé', async () => {
+    const fixture = await createFixture();
+    const brand = fixture.nativeElement.querySelector('.site-header__brand') as HTMLAnchorElement;
+    expect(brand.querySelector('img')?.getAttribute('src')).toBe('assets/logo-alegria.svg');
+    expect(brand.textContent?.trim()).toBe('Alegria 2027, accueil');
+  });
 });

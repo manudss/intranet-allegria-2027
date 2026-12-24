@@ -1,0 +1,179 @@
+/*
+ * Habillage « Heureux ceux qui choisissent la joie » de la page d'accueil.
+ * Couleurs du logo Alegria : framboise #E3314D et ambre #EDA300.
+ */
+
+.joie {
+  --j-raspberry: #e3314d;
+  --j-raspberry-deep: #b8203a;
+  --j-amber: #eda300;
+  --j-ink: #1f1420;
+  --j-cream: #fff4e2;
+  --j-paper: #fff4e2;
+  --j-text: #1f1420;
+  --j-card: #ffffff;
+  --j-accent-text: #b8203a;
+  --j-pink: #f9c9d0;
+  --j-font-display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+  --j-font-script: 'Caveat', 'Segoe Print', 'Comic Sans MS', cursive;
+
+  overflow: clip;
+  /* La page se termine sur le compte à rebours, collé au pied de page. */
+  margin-bottom: calc(-1 * var(--space-2xl));
+  background: var(--j-paper);
+  color: var(--j-text);
+}
+
+:root[data-theme='dark'] .joie {
+  --j-paper: #1f1420;
+  --j-text: #fff4e2;
+  --j-card: #2f2326;
+  --j-accent-text: #ff9aab;
+}
+
+.joie a {
+  color: inherit;
+}
+
+/* Typographie partagée */
+.j-display {
+  font-family: var(--j-font-display);
+  font-variation-settings: 'SOFT' 100;
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  font-size: clamp(2.3rem, 6vw, 4.6rem);
+  margin: 0;
+}
+
+.j-display em,
+.j-accent {
+  font-style: normal;
+  color: var(--j-raspberry);
+}
+
+.j-script {
+  display: inline-block;
+  margin: 0;
+  font-family: var(--j-font-script);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  color: var(--j-accent-text);
+  transform: rotate(-1.5deg);
+}
+
+.j-lead {
+  font-size: clamp(1.05rem, 1.6vw, 1.2rem);
+  line-height: 1.6;
+}
+
+.j-section {
+  max-width: 1300px;
+  margin-inline: auto;
+  padding: clamp(4rem, 9vw, 7rem) clamp(1.25rem, 3vw, 2.25rem);
+}
+
+.j-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: none;
+  border-radius: 999px;
+  padding: 1rem 1.8rem;
+  font: inherit;
+  font-weight: 800;
+  font-size: 1.1rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.25s ease;
+
+  &:hover {
+    transform: scale(1.05);
+  }
+
+  &--ink {
+    background: var(--j-ink);
+    color: var(--j-cream) !important;
+  }
+
+  &--raspberry {
+    background: var(--j-raspberry-deep);
+    color: #fff !important;
+  }
+
+  &--amber {
+    background: var(--j-amber);
+    color: var(--j-ink) !important;
+  }
+
+  &--cream {
+    background: var(--j-cream);
+    color: var(--j-ink) !important;
+  }
+}
+
+/*
+ * Animations déclenchées au défilement (voir la directive `appReveal`).
+ * `.rv` : apparition en montant ; le délai se règle avec `--rv-delay`.
+ */
+.reveal-pending:not(.is-visible) .rv,
+.reveal-pending.rv:not(.is-visible) {
+  opacity: 0;
+}
+
+.is-visible .rv,
+.rv.is-visible {
+  animation: j-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) var(--rv-delay, 0s) backwards;
+}
+
+@keyframes j-rise {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes j-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes j-draw {
+  from {
+    stroke-dashoffset: var(--j-dash, 1600);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes j-pop {
+  0% {
+    transform: scale(0.2) rotate(-14deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12) rotate(3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-2deg);
+  }
+}
+
+@keyframes j-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -1,0 +1,26 @@
+<section class="j-section cloud" aria-labelledby="cloud-title">
+  <div appReveal>
+    <p class="j-script rv">ce qu’Alegria veut dire pour nous</p>
+    <h2 id="cloud-title" class="j-display rv" style="--rv-delay: 0.1s">Les mots d’Alegria</h2>
+    <p class="j-lead cloud__intro rv" style="--rv-delay: 0.2s">
+      Le nuage de mots issu de la préparation du rassemblement. Au centre, l’espérance, la joie et
+      le choix : tout ce que nous voulons vivre ensemble à Saint-Étienne.
+    </p>
+  </div>
+  <ul class="cloud__words" aria-label="Nuage de mots" appReveal [revealThreshold]="0.1">
+    @for (w of words; track w.word) {
+    <li
+      [class.strong]="w.strong"
+      [style.--s]="w.size"
+      [style.--c]="w.color"
+      [style.--c-dark]="w.darkColor"
+      [style.--r]="w.tilt"
+      [style.--t]="w.duration"
+      [style.--d]="w.delay"
+      [style.--in]="w.revealDelay"
+    >
+      <span>{{ w.word }}</span>
+    </li>
+    }
+  </ul>
+</section>

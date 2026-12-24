@@ -1,0 +1,25 @@
+<section id="participer" class="j-section roles" aria-labelledby="roles-title">
+  <div appReveal>
+    <h2 id="roles-title" class="j-display rv">Et toi, tu viens <em>comment ?</em></h2>
+    <p class="j-lead roles__intro rv" style="--rv-delay: 0.15s">
+      Il y a plusieurs façons de vivre Alegria. Choisis celle qui te correspond : chaque rond mène
+      au bon formulaire ou à la bonne information.
+    </p>
+  </div>
+  <ul class="roles__grid" appReveal [revealThreshold]="0.05">
+    @for (role of roles; track role.id; let i = $index) {
+    <li [style.--rv-delay]="i * 0.12 + 's'">
+      <a
+        class="blob"
+        [attr.data-tone]="role.tone"
+        [style.border-radius]="role.shape"
+        [routerLink]="role.ctaLink"
+      >
+        <span class="blob__title">{{ role.title }}</span>
+        <span class="blob__text">{{ role.description }}</span>
+        <span class="blob__cta">{{ role.ctaLabel }} <span aria-hidden="true">→</span></span>
+      </a>
+    </li>
+    }
+  </ul>
+</section>

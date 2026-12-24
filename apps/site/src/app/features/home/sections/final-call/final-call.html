@@ -1,0 +1,45 @@
+<section id="faq" class="j-section faq" aria-labelledby="faq-title">
+  <div appReveal>
+    <h2 id="faq-title" class="j-display rv">Vos questions</h2>
+  </div>
+  <div class="faq__list" appReveal [revealThreshold]="0.05">
+    @for (item of faq; track item.id) {
+    <details class="rv" [style.--rv-delay]="$index * 0.08 + 's'">
+      <summary>
+        <span>{{ item.question }}</span>
+        <span class="faq__plus" aria-hidden="true">+</span>
+      </summary>
+      <p>{{ item.answer }}</p>
+    </details>
+    }
+  </div>
+  <p class="faq__more">
+    <a class="j-pill-btn j-pill-btn--cream faq__all" routerLink="/faq">Toutes les questions</a>
+  </p>
+</section>
+
+<section class="countdown" aria-labelledby="countdown-title" appReveal>
+  <svg class="countdown__sun" aria-hidden="true" viewBox="-100 -100 200 200">
+    <g>
+      @for (ray of rays; track ray) {
+      <path d="M-3 -14 L3 -14 L1.2 -98 L-1.2 -98Z" [attr.transform]="'rotate(' + ray + ')'" />
+      }
+    </g>
+  </svg>
+  <div class="countdown__inner">
+    @if (daysLeft > 0) {
+    <h2 id="countdown-title">
+      <span class="countdown__kicker rv">Plus que</span>
+      <span class="countdown__days rv" style="--rv-delay: 0.15s">{{ daysLeft }} jours</span>
+    </h2>
+    } @else {
+    <h2 id="countdown-title">
+      <span class="countdown__days rv">C’est le moment !</span>
+    </h2>
+    }
+    <p class="countdown__tag rv" style="--rv-delay: 0.3s">pour choisir la joie avec nous.</p>
+    <a class="j-pill-btn j-pill-btn--cream countdown__cta" routerLink="/inscription/jeunes"
+      >Je m’inscris</a
+    >
+  </div>
+</section>

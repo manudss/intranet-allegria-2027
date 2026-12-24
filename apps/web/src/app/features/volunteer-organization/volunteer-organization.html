@@ -179,7 +179,7 @@
         } @else {
         <p>Aucune équipe Jour J affichée.</p>
         } } @else if (entry.organizationKind === 'TEAM') {
-        <p>Rattachée à {{ path().at(-2)?.name }}.</p>
+        <p>Rattachée à {{ path()[path().length - 2]?.name }}.</p>
         } @else {
         <p>Ouvrez une sous-commission pour voir ses équipes rattachées.</p>
         } @if (entry.dayOfUnassignedCount !== null && entry.dayOfUnassignedCount > 0) {

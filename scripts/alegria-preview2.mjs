@@ -44,17 +44,25 @@ export function candidate(value, pr, expected) {
   return value.head.sha;
 }
 
+class HttpFailure extends Error {
+  constructor(kind, method, status) {
+    super(`${kind} ${method}: HTTP ${status}.`);
+    this.status = status;
+  }
+}
+
 function http(host, key, fetcher, kind) {
   if (!key) throw new Error(`${kind} credential is not configured.`);
   return async (method, path, body, absent = false) => {
     if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid API path.');
     const response = await fetcher(`${host}${path}`, {
       method, redirect: 'error', signal: AbortSignal.timeout(20_000),
-      headers: { authorization: `Bearer ${key}`, accept: 'application/json', 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json',
+        ...(kind === 'GitHub' ? { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' } : { accept: 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (absent && response.status === 404) return null;
-    if (!response.ok) throw new Error(`${kind} ${method} ${path.split('?')[0]}: HTTP ${response.status}.`);
+    if (!response.ok) throw new HttpFailure(kind, method, response.status);
     return response.status === 204 ? {} : response.json();
   };
 }
@@ -204,6 +212,35 @@ export async function smoke(t, profile, { fetcher = fetch, pause = wait, attempt
   }
 }
 
+export async function publish(t, pr, e, { fetcher = fetch, writeSummary, warn = console.warn, now = Date.now } = {}) {
+  const profile = e.PREVIEW2_PROFILE;
+  const remaining = Date.parse(e.PREVIEW2_EXPIRES) - now();
+  if (!['standard', 'annuaire'].includes(profile) || (pr === '97' && profile !== 'annuaire') ||
+      !SHA.test(e.PREVIEW2_SHA ?? '') || !serviceID.test(e.PREVIEW2_CREATED_SERVICE ?? '') ||
+      !branchID.test(e.PREVIEW2_CREATED_BRANCH ?? '') || !Number.isFinite(remaining) || remaining <= 0 || remaining > TTL + 60_000) {
+    throw new Error('Exact preview identity and live expiry are required before publication.');
+  }
+  const github = http('https://api.github.com', e.GH_TOKEN, fetcher, 'GitHub');
+  candidate(await github('GET', `/repos/${REPO}/pulls/${pr}`), pr, e.PREVIEW2_SHA);
+  const ends = new Date(e.PREVIEW2_EXPIRES).toISOString();
+  const body = `### Preview Alegria, deuxième compte Render\n\nCommit \`${e.PREVIEW2_SHA}\` · données fictives · jusqu’au ${ends} (UTC).\n\n[Intranet](${t.origin}/) · [Jour J](${t.origin}/m/) · [Site](${t.origin}/site/)${profile === 'annuaire' ? ` · [Annuaire](${t.origin}/recette-annuaire)` : ''}\n\nAucun envoi de courriel ni banc Mailman. La recette est retirée si la PR change ou ferme.`;
+  // A missing summary is fatal. The optional PR notification must never discard a healthy lease.
+  writeSummary(`${body}\n\nRender: ${e.PREVIEW2_CREATED_SERVICE} · Neon: ${e.PREVIEW2_CREATED_BRANCH}\n`);
+  try {
+    const comment = await github('POST', `/repos/${REPO}/issues/${pr}/comments`, { body });
+    if (!Number.isSafeInteger(comment?.id) || comment.id <= 0) {
+      warn('PR comment response did not confirm a comment ID. See the Actions summary.');
+      return 'summary-only';
+    }
+    return 'comment-and-summary';
+  } catch (error) {
+    // Don't output API response bodies, URLs, token details, or system exception text.
+    const diagnostic = error instanceof HttpFailure ? `HTTP ${error.status}` : 'response unavailable';
+    warn(`PR comment delivery not confirmed (${diagnostic}). See the verified Actions summary; cleanup still follows the normal expiration.`);
+    return 'summary-only';
+  }
+}
+
 function out(values, e) {
   appendFileSync(e.GITHUB_OUTPUT, Object.entries(values).map(([k, value]) => `${k}=${value}\n`).join(''));
 }
@@ -249,12 +286,7 @@ async function cli(e) {
     if (!permit(e.PREVIEW2_PROFILE)) throw new Error('Unexpected preview profile.');
     await smoke(t, profile);
   } else if (mode === 'publish') {
-    await verify(e.PREVIEW2_SHA);
-    const ends = new Date(e.PREVIEW2_EXPIRES).toISOString();
-    if (!permit(profile) || !SHA.test(e.PREVIEW2_SHA ?? '') || !serviceID.test(e.PREVIEW2_CREATED_SERVICE ?? '') || !branchID.test(e.PREVIEW2_CREATED_BRANCH ?? '')) throw new Error('Exact run identity is not verified.');
-    const body = `### Preview Alegria, deuxième compte Render\n\nCommit \`${e.PREVIEW2_SHA}\` · données fictives · jusqu’au ${ends} (UTC).\n\n[Intranet](${t.origin}/) · [Jour J](${t.origin}/m/) · [Site](${t.origin}/site/)${profile === 'annuaire' ? ` · [Annuaire](${t.origin}/recette-annuaire)` : ''}\n\nAucun envoi de courriel ni banc Mailman. La recette est retirée si la PR change ou ferme.`;
-    await github()('POST', `/repos/${REPO}/issues/${pr}/comments`, { body });
-    appendFileSync(e.GITHUB_STEP_SUMMARY, `${body}\n\nRender: ${e.PREVIEW2_CREATED_SERVICE} · Neon: ${e.PREVIEW2_CREATED_BRANCH}\n`);
+    await publish(t, pr, e, { writeSummary: (markdown) => appendFileSync(e.GITHUB_STEP_SUMMARY, markdown) });
   } else if (mode === 'lease') {
     const deadline = Date.parse(e.PREVIEW2_EXPIRES);
     if (!Number.isFinite(deadline) || deadline > Date.now() + TTL + 60_000) throw new Error('Unexpected expiry.');

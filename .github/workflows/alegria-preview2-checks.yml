@@ -2,7 +2,7 @@ name: Alegria /preview2 checks (no cloud keys)
 
 on:
   push:
-    branches: [feat/alegria-preview2]
+    branches: [feat/alegria-preview2, fix/alegria-preview2-publication]
   pull_request:
     paths:
       - '.github/workflows/alegria-preview2*.yml'

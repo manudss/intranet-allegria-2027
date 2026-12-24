@@ -49,11 +49,11 @@ test('private job file starts the three fixture clients on a single loopback TLS
   const dir = define(t);
   const filename=join(dir,'job.json');
   const [cert,key]=[process.env.SUITE_FIXTURE_CERT,process.env.SUITE_FIXTURE_KEY];
-  let issuer;
   let discoveries=0;
   const fixture=createServer({cert:readFileSync(cert),key:readFileSync(key)},(req,res)=> {
     if(req.url!=='/team/.well-known/openid-configuration') return res.writeHead(404).end();
     discoveries++;
+    const issuer = `https://127.0.0.1:${fixture.address().port}/team`;
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ issuer, authorization_endpoint:`${issuer}/authorize`,
       token_endpoint:`${issuer}/token`, userinfo_endpoint:`${issuer}/userinfo`, jwks_uri:`${issuer}/jwks`, scopes_supported:['openid'],
       code_challenge_methods_supported:['S256'], token_endpoint_auth_methods_supported:['client_secret_basic'],
@@ -62,7 +62,7 @@ test('private job file starts the three fixture clients on a single loopback TLS
   await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));
   t.after(()=>new Promise(resolve=>fixture.close(resolve)));
   const intranetOrigin=`https://127.0.0.1:${fixture.address().port}`;
-  issuer=`${intranetOrigin}/team`;
+  const issuer = `${intranetOrigin}/team`;
   writeFileSync(filename,JSON.stringify(configFor(issuer,intranetOrigin)),{mode:0o600});
   const child=spawn(process.execPath,[fileURLToPath(new URL('../private-lab.mjs',import.meta.url)),'--job-settings',cert,key,filename],{
     env:{...process.env,SUITE_EXPECTED_ISSUER:issuer,SUITE_EXPECTED_INTRANET_ORIGIN:intranetOrigin},stdio:['ignore','pipe','pipe'],

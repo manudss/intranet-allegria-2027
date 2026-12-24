@@ -51,8 +51,9 @@ async function check(name, room, token) {
     const url = new URL('/'+room,origin);
     if (token) url.searchParams.set('jwt',token);
     url.hash = 'config.prejoinConfig.enabled=false&config.startWithAudioMuted=true&config.startWithVideoMuted=true';
-    await page.goto(url.href,{timeout:12000, waitUntil:'domcontentloaded'}).catch(() => {});
-    try { await page.getByRole('button',{name:/join meeting|rejoindre la réunion/i}).first().click({timeout:4500}); } catch {}
+    await page.goto(url.href,{timeout:12000, waitUntil:'domcontentloaded'}).catch(() => null);
+    // Pinned Jitsi can join directly when prejoin is disabled; the button is optional.
+    await page.getByRole('button',{name:/join meeting|rejoindre la réunion/i}).first().click({timeout:4500}).catch(() => null);
     const joined = await page.waitForFunction(() => {
       const a=globalThis.APP;
       const conf=a?.store?.getState()?.['features/base/conference']?.conference;

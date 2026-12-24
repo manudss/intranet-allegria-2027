@@ -170,6 +170,15 @@ jobs:
           PREVIEW2_CREATED_BRANCH: ${{ steps.neon.outputs.id }}
           PREVIEW2_EXPIRES: ${{ steps.neon.outputs.expires }}
         run: node scripts/alegria-preview2.mjs publish
+      - name: Make the verified links downloadable before the lease ends
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: alegria-preview2-verified-links
+          path: ${{ runner.temp }}/alegria-preview2-verified-links.md
+          if-no-files-found: error
+          retention-days: 1
       - name: Keep the service until the PR changes, closes or the verified TTL expires
         env:
           GH_TOKEN: ${{ github.token }}

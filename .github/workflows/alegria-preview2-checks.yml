@@ -2,7 +2,7 @@ name: Alegria /preview2 checks (no cloud keys)
 
 on:
   push:
-    branches: [feat/alegria-preview2, fix/alegria-preview2-publication]
+    branches: [feat/alegria-preview2, fix/alegria-preview2-publication, fix/alegria-preview2-live-link]
   pull_request:
     paths:
       - '.github/workflows/alegria-preview2*.yml'
@@ -41,6 +41,81 @@ jobs:
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= \
             .github/workflows/ci.yml .github/workflows/neon-db.yml .github/workflows/oracle-demo-deploy.yml \
             .github/workflows/pr-previews.yml .github/workflows/prod-image.yml
+
+  artifact-while-running:
+    # Branch pushes alone exercise the authenticated artifact API; PR checks need no extra grant.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Generate the real fallback file with a mock GitHub comment denial
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { writeFileSync } from 'node:fs';
+          import { publish, REPO, target } from './scripts/alegria-preview2.mjs';
+          const sha = 'a'.repeat(40);
+          const repo = { full_name: REPO, owner: { id: 1046806 } };
+          const t = target('97', '1', '1');
+          const now = Date.parse('2026-12-24T17:00:00Z');
+          const sentinel = 'fixture-github-token-not-a-secret';
+          const actual = await publish(t, '97', { GH_TOKEN: sentinel, PREVIEW2_SHA: sha,
+            PREVIEW2_PROFILE: 'annuaire', PREVIEW2_EXPIRES: '2026-12-24T18:00:00Z',
+            PREVIEW2_CREATED_SERVICE: 'srv-aaaaaaaaaaaaaaaaaaaa', PREVIEW2_CREATED_BRANCH: 'br-fixture-scope',
+          }, { now: () => now, writeSummary: () => {}, warn: () => {},
+            writeLiveLinks: (body) => writeFileSync(process.env.RUNNER_TEMP + '/alegria-preview2-verified-links.md', body),
+            fetcher: async (url, { method }) => {
+              assert.equal(new URL(url).host, 'api.github.com');
+              return method === 'GET'
+                ? Response.json({ number: 97, state: 'open', head: { repo, sha }, base: { repo } })
+                : new Response(null, { status: 403 });
+            },
+          });
+          assert.equal(actual, 'without-comment');
+          NODE
+      - name: Upload only the fictional link receipt
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: alegria-preview2-verified-links
+          path: ${{ runner.temp }}/alegria-preview2-verified-links.md
+          if-no-files-found: error
+          retention-days: 1
+      - name: Download the receipt from GitHub while this same job is still running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          check_running() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .status | grep -Fx in_progress
+          }
+          check_running
+          archive="$RUNNER_TEMP/al97-link-receipt.zip"
+          for _ in {1..5}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"; then break; fi
+            sleep 3
+          done
+          [[ "$(unzip -Z1 "$archive")" == 'alegria-preview2-verified-links.md' ]]
+          unzip -p "$archive" alegria-preview2-verified-links.md > "$RUNNER_TEMP/al97-round-trip.md"
+          cmp "$RUNNER_TEMP/al97-round-trip.md" "$RUNNER_TEMP/alegria-preview2-verified-links.md"
+          grep -F 'https://al-pr97-full-1-1.onrender.com/recette-annuaire' "$RUNNER_TEMP/al97-round-trip.md"
+          grep -F '2026-12-24T18:00:00.000Z' "$RUNNER_TEMP/al97-round-trip.md"
+          if grep -Eq 'fixture-github-token|srv-|br-fixture' "$RUNNER_TEMP/al97-round-trip.md"; then
+            echo 'Unexpected infrastructure receipt in the viewer artifact' >&2
+            exit 1
+          fi
+          check_running
 
   image-smoke:
     runs-on: ubuntu-latest

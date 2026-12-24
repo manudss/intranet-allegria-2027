@@ -7,12 +7,12 @@ import { User, UserRole } from '../entities';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { NeonAuth } from './neon-auth';
+import { MagicMailAttempt, newMagicAttempt, type MailSurface } from './magic-mail-attempt';
 
 const origin = 'https://al-pr93-api.onrender.com';
 const upstream = 'https://ep-test.neonauth.eu-west-1.aws.neon.tech/allegria_auth_preview/auth';
 const email = 'admin@test.alegria2027.fr';
 const sessionCookie = '__Secure-neon-auth.session_token=manager-session';
-const challenge = '__Secure-neon-auth.session_challenge=manager-challenge';
 const identity = { id: 'managed-user', email };
 const account = { id: 1, email, neonAuthId: identity.id, isActive: true };
 const mail = { email, surface: 'mobile' };
@@ -29,11 +29,22 @@ describe('preview auth emails, HTTP against a fictitious manager', () => {
     vi.stubEnv('PREVIEW_DEPLOYMENT', 'true');
     vi.stubEnv('NEON_AUTH_EMAIL_LINKS_MODE', 'capture');
     provider.mockReset();
+    const pending = new Map<string, { secret: string; subject: string; surface: MailSurface }>();
+    const attempts = {
+      remember: async (a: ReturnType<typeof newMagicAttempt>, subject: string, surface: MailSurface) => { pending.set(a.id, { subject, surface, secret: a.secret }); },
+      take: async (id: string, cookie: string, surface: MailSurface) => {
+        const entry = pending.get(id);
+        if (!entry || entry.surface !== surface || !cookie?.split(';').map(x => x.trim()).includes(`__Host-allegria.magic-attempt=${entry.secret}`)) return null;
+        pending.delete(id);
+        return entry.subject;
+      },
+    };
+
     vi.stubGlobal('fetch', provider);
     const mod = await Test.createTestingModule({
       imports: [ThrottlerModule.forRoot([{ name: 'auth-mail', ttl: 600000, limit: 8 }])],
       controllers: [AuthController],
-      providers: [AuthService, NeonAuth,
+      providers: [AuthService, NeonAuth, { provide: MagicMailAttempt, useValue: attempts },
         { provide: getRepositoryToken(User), useValue: { findOneBy: async (criteria: { email?: string; neonAuthId?: string; isActive: boolean }) =>
           criteria.isActive && (criteria.email === email || criteria.neonAuthId === identity.id) ? account : null } },
         { provide: getRepositoryToken(UserRole), useValue: { find: async () => [{ role: { code: 'ADMIN' } }] } },
@@ -99,26 +110,60 @@ describe('preview auth emails, HTTP against a fictitious manager', () => {
     expect(provider).toHaveBeenCalledTimes(2);
   });
 
-  it('exchanges a manager magic proof only with its browser challenge, then returns the ordinary host-only session', async () => {
-    provider.mockResolvedValueOnce(reply({ status: true }, { 'set-cookie': `${challenge}; Domain=neon.tech; HttpOnly; Secure` }))
+  it('exchanges Neon’s magic proof only after consuming the Alegria browser proof', async () => {
+    provider.mockResolvedValueOnce(reply({ status: true }))
       .mockResolvedValueOnce(reply({}, { 'set-cookie': `${sessionCookie}; Domain=neon.tech; Path=/api/auth; Secure` }))
       .mockResolvedValueOnce(reply({ user: identity, session: { userId: identity.id } }));
+    const unknown = await call('/api/auth/magic-link/request', { data: { ...mail, email: 'unknown@test.alegria2027.fr' } });
+    expect(unknown.status).toBe(202);
+    expect(unknown.headers.getSetCookie()[0]).toMatch(/^__Host-allegria\.magic-attempt=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=300$/);
     const started = await call('/api/auth/magic-link/request', { data: mail });
     expect(started.status).toBe(202);
-    expect(started.headers.getSetCookie()[0]).toBe(`${challenge}; Path=/api/auth/magic-link/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=300`);
-    const route = '/api/auth/magic-link/callback/mobile?neon_auth_session_verifier=manager-verifier';
+    const startCookie = started.headers.getSetCookie()[0];
+    expect(startCookie).toMatch(/^__Host-allegria\.magic-attempt=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=300$/);
+    const cookie = startCookie.split(';')[0];
+    const { callbackURL } = JSON.parse(String(provider.mock.calls[0][1]?.body));
+    const callback = new URL(callbackURL);
+    expect(callback.origin).toBe(origin);
+    expect(callback.pathname).toBe('/api/auth/magic-link/callback/mobile');
+    expect(callback.searchParams.get('attempt')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(cookie).not.toContain(callback.searchParams.get('attempt'));
+    callback.searchParams.set('neon_auth_session_verifier', 'ml-manager-verifier');
+    const route = `${callback.pathname}${callback.search}`;
     const missing = await call(route, { cookie: 'other=ignored' });
     expect(missing.status).toBe(303);
     expect(missing.headers.get('location')).toBe('/m/login?auth=magic-error');
+    const wrongSurface = await call(route.replace('/mobile?', '/web?'), { cookie });
+    expect(wrongSurface.headers.get('location')).toBe('/login?auth=magic-error');
     expect(provider).toHaveBeenCalledTimes(1);
-    const finished = await call(route, { cookie: `${challenge}; other=ignored` });
+    const finished = await call(route, { cookie: `${cookie}; other=ignored` });
     expect(finished.status).toBe(303);
     expect(finished.headers.get('location')).toBe('/m/');
     expect(finished.headers.getSetCookie()).toContain(`${sessionCookie}; Path=/; HttpOnly; Secure; SameSite=Strict`);
-    expect(await finished.text()).not.toContain('manager-verifier');
-    expect(provider).toHaveBeenNthCalledWith(2, `${upstream}/get-session?neon_auth_session_verifier=manager-verifier&disableCookieCache=true`,
-      expect.objectContaining({ headers: expect.objectContaining({ cookie: challenge, 'x-neon-auth-middleware': 'true' }) }));
+    expect(await finished.text()).not.toContain('ml-manager-verifier');
+    expect(provider).toHaveBeenNthCalledWith(2, `${upstream}/get-session?neon_auth_session_verifier=ml-manager-verifier&disableCookieCache=true`,
+      expect.objectContaining({ headers: expect.objectContaining({ 'x-neon-auth-middleware': 'true' }) }));
+    expect(provider.mock.calls[1][1]?.headers).not.toHaveProperty('cookie');
     expect(provider).toHaveBeenNthCalledWith(3, `${upstream}/get-session?disableCookieCache=true`,
       expect.objectContaining({ headers: expect.objectContaining({ cookie: sessionCookie }) }));
+    expect((await call(route, { cookie })).headers.get('location')).toBe('/m/login?auth=magic-error');
+    expect(provider).toHaveBeenCalledTimes(3);
   });
+  it('does not install a valid manager session for a different subject than the original request', async () => {
+    const other = { ...identity, id: 'different-manager-subject' };
+    provider.mockResolvedValueOnce(reply({ status: true }))
+      .mockResolvedValueOnce(reply({}, { 'set-cookie': `${sessionCookie}; Secure` }))
+      .mockResolvedValueOnce(reply({ user: other, session: { userId: other.id } }))
+      .mockResolvedValueOnce(reply({ success: true }));
+    const initiation = await call('/api/auth/magic-link/request', { data: mail });
+    const cookie = initiation.headers.getSetCookie()[0].split(';')[0];
+    const callback = new URL(JSON.parse(String(provider.mock.calls[0][1]?.body)).callbackURL);
+    callback.searchParams.set('neon_auth_session_verifier', 'ml-fixture-other-account');
+    const response = await call(`${callback.pathname}${callback.search}`, { cookie });
+    expect(response.headers.get('location')).toBe('/m/login?auth=magic-error');
+    expect(response.headers.getSetCookie()).not.toEqual(expect.arrayContaining([expect.stringContaining(sessionCookie)]));
+    expect(provider).toHaveBeenNthCalledWith(4, `${upstream}/sign-out`,
+      expect.objectContaining({ headers: expect.objectContaining({ cookie: sessionCookie }) }));
+  });
+
 });

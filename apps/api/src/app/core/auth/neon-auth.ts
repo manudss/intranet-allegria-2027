@@ -7,8 +7,6 @@ import {
 
 const SESSION = '__Secure-neon-auth.session_token';
 const COOKIE_NAME = /^__Secure-neon-auth\.(session_token|session_data|dont_remember)$/;
-const CHALLENGE = '__Secure-neon-auth.session_challenge';
-const LEGACY_CHALLENGE = '__Secure-neon-auth.session_challange';
 const MAIL_VALUE = /^[A-Za-z0-9._~+%:/=-]{1,2048}$/;
 const PREVIEW_MAIL_ORIGIN = /^https:\/\/al-(?:na-[1-9][0-9]{0,23}|pr[1-9][0-9]{0,5}(?:-neon)?)-api(?:-[a-z0-9]+)?\.onrender\.com$/;
 
@@ -21,27 +19,6 @@ export function authMailEnabled(env: NodeJS.ProcessEnv = process.env) {
   return env.PREVIEW_DEPLOYMENT === 'true' && env.NEON_AUTH_EMAIL_LINKS_MODE === 'capture' &&
     PREVIEW_MAIL_ORIGIN.test(env.NEON_AUTH_APP_ORIGIN ?? '');
 }
-
-function namedCookie(header: string | undefined, name: string) {
-  const values = (header ?? '').split(';').map((piece) => piece.trim()).filter((piece) => piece.startsWith(`${name}=`));
-  return values.length === 1 && validMailValue(values[0].slice(name.length + 1)) ? values[0] : '';
-}
-
-function challengeCookie(header: string | undefined) {
-  const cookies = [CHALLENGE, LEGACY_CHALLENGE].map((name) => namedCookie(header, name)).filter(Boolean);
-  return cookies.length === 1 ? cookies[0] : '';
-}
-
-function challengeCookies(headers: Headers) {
-  const candidates = headers.getSetCookie().map((raw) => raw.split(';', 1)[0].trim())
-    .filter((cookie) => [CHALLENGE, LEGACY_CHALLENGE].some((name) => namedCookie(cookie, name) === cookie));
-  // Cross-site top-level navigation from the email must carry the transient challenge,
-  // not the normal session. The manager owns the challenge value.
-  return candidates.length === 1 ? [`${candidates[0]}; Path=/api/auth/magic-link/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=300`] : [];
-}
-
-export const clearMagicChallenges = [CHALLENGE, LEGACY_CHALLENGE]
-  .map((name) => `${name}=; Path=/api/auth/magic-link/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
 
 export function neonCookie(header: string | undefined): string {
   // Neither application cookies nor the provider's cached session_data are sent upstream.
@@ -135,21 +112,25 @@ export class NeonAuth {
   async requestMagicLink(email: string, callbackURL: string, errorCallbackURL: string) {
     const response = await this.request('sign-in/magic-link', { body: { email, callbackURL, errorCallbackURL }, proxy: true });
     if (!response.ok) throw new ServiceUnavailableException('Envoi du lien indisponible.');
-    return challengeCookies(response.headers);
   }
 
-  async finishMagicLink(verifier: string, header: string | undefined) {
-    const challenge = challengeCookie(header);
-    if (!challenge || !validMailValue(verifier)) return null;
+  async exchangeMagicLink(verifier: string) {
+    // The provider's email-link verifier is distinct from the social OAuth challenge.
+    // Callers must consume the server-side Alegria browser proof before this exchange.
+    if (!validMailValue(verifier) || !verifier.startsWith('ml-')) return null;
     const query = new URLSearchParams({ neon_auth_session_verifier: verifier, disableCookieCache: 'true' });
-    const response = await this.request(`get-session?${query}`, { cookie: challenge, proxy: true });
+    const response = await this.request(`get-session?${query}`, { proxy: true });
     if ([400, 401, 403].includes(response.status)) return null;
     if (!response.ok) throw new ServiceUnavailableException('Connexion par lien indisponible.');
     const cookies = browserCookies(response.headers);
     const cookie = neonCookie(cookies.find((part) => part.startsWith(`${SESSION}=`))?.split(';')[0]);
     if (!cookie) return null;
-    const user = await this.getSession(cookie);
-    return user ? { user, cookies, cookie } : null;
+    const user = await this.getSession(cookie).catch(() => null);
+    if (!user) {
+      await this.signOut(cookie).catch(() => undefined);
+      return null;
+    }
+    return { user, cookies, cookie };
   }
 
   async getSession(cookie: string): Promise<NeonIdentity | null> {

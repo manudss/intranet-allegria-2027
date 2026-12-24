@@ -61,8 +61,8 @@ async function requestEmail(kind, surface) {
   const response = await api(kind === 'magic' ? '/api/auth/magic-link/request' : '/api/auth/password-reset/request', { data: { email, surface } });
   assert.equal(response.status, 202, 'Managed email request admission');
   const match = kind === 'magic' ? response.headers.getSetCookie().map((s) => s.split(';', 1)[0]).find((v) =>
-    v.startsWith('__Secure-neon-auth.session_challenge=') || v.startsWith('__Secure-neon-auth.session_challange=')) : null;
-  if (kind === 'magic' && !match) throw new Error('Managed sign-in did not issue the browser challenge.');
+    v.startsWith('__Host-allegria.magic-attempt=')) : null;
+  if (kind === 'magic' && !match) throw new Error('Alegria did not issue the independent browser proof.');
   const processed = new Set(before);
   for (let i = 0; i < 30; i++) {
     for (const { ID } of await list()) {
@@ -85,6 +85,10 @@ async function openProviderLink(link, kind, surface, cookie) {
   try { next = new URL(response.headers.get('location') ?? '', upstream); } catch { throw new Error('The email redirect could not be parsed.'); }
   const path = `/api/auth/${kind === 'magic' ? 'magic-link' : 'password-reset'}/callback/${surface}`;
   if (next.origin !== API_URL || next.pathname !== path || next.username || next.password || next.hash) throw new Error('The email did not return to the exact disposable preview callback.');
+  if (kind === 'magic' && (!/^[A-Za-z0-9_-]{43}$/.test(next.searchParams.get('attempt') ?? '') ||
+      !next.searchParams.get('neon_auth_session_verifier')?.startsWith('ml-'))) {
+    throw new Error('The managed callback omitted its expected verifier or independent attempt identifier.');
+  }
   return api(`${next.pathname}${next.search}`, { cookie });
 }
 const readCookie = (response, name) => response.headers.getSetCookie().map((s) => s.split(';', 1)[0]).find((s) => s.startsWith(`${name}=`));

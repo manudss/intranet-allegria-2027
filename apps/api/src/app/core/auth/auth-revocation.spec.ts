@@ -14,6 +14,7 @@ it('checks the authenticated Neon subject and fresh Alegria roles for each prote
       where.neonAuthId === 'branch-user' && active === where.isActive ? user : null } as never,
     { find: async () => roles.map((code) => ({ role: { code } })) } as never,
     { getSession } as never,
+    {} as never,
   );
   const cookie = '__Secure-neon-auth.session_token=fixture';
   expect((await service.resolveSession(cookie))?.roles).toEqual(['HEALTH']);

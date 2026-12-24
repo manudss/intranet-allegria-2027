@@ -6,7 +6,8 @@ import { AuthService } from './auth.service';
 import { AuthMailRequestDto, LoginDto, PasswordResetDto } from './auth.types';
 import { Public } from './public.decorator';
 import { assertAuthOrigin } from './auth-token.guard';
-import { authMailEnabled, clearMagicChallenges, validMailValue } from './neon-auth';
+import { authMailEnabled, validMailValue } from './neon-auth';
+import { clearMagicAttempt, type MailSurface } from './magic-mail-attempt';
 
 const dtoValidation = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, validationError: { target: false, value: false } });
 const resetCookieName = '__Secure-allegria.reset';
@@ -124,9 +125,9 @@ export class AuthController {
     enabled();
     const page = loginPage(surface);
     const verifier = req.query['neon_auth_session_verifier'];
-    const cookies = !req.query['error'] && validMailValue(verifier)
-      ? await this.authService.finishMagicLink(verifier, req.headers.cookie).catch(() => null) : null;
-    res.setHeader('Set-Cookie', [...clearMagicChallenges, ...(cookies ?? [])]);
+    const cookies = !req.query['error']
+      ? await this.authService.finishMagicLink(verifier, req.query['attempt'], req.headers.cookie, surface as MailSurface).catch(() => null) : null;
+    if (cookies?.length) res.setHeader('Set-Cookie', [clearMagicAttempt, ...cookies]);
     res.redirect(303, cookies?.length ? (surface === 'mobile' ? '/m/' : '/accueil') : `${page}?auth=magic-error`);
   }
 }

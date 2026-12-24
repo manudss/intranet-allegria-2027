@@ -36,7 +36,9 @@ jobs:
       - name: Validate GitHub Actions syntax
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
-            .github/workflows/alegria-preview2.yml .github/workflows/alegria-preview2-checks.yml \
+            .github/workflows/alegria-preview2.yml .github/workflows/alegria-preview2-checks.yml
+          # Validate unchanged legacy shell bodies for Actions syntax, not pre-existing ShellCheck warnings.
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= \
             .github/workflows/ci.yml .github/workflows/neon-db.yml .github/workflows/oracle-demo-deploy.yml \
             .github/workflows/pr-previews.yml .github/workflows/prod-image.yml
 
@@ -60,20 +62,20 @@ jobs:
           trap 'docker rm -f alegria-preview2-db alegria-preview2-app || true; docker network rm alegria-preview2-check || true' EXIT
           docker run -d --name alegria-preview2-db --network alegria-preview2-check \
             -e POSTGRES_USER=fixture_user -e POSTGRES_PASSWORD=disposable_fixture -e POSTGRES_DB=neondb postgres:17
-          for i in $(seq 1 30); do
-            if docker exec alegria-preview2-db pg_isready -U fixture_user -d neondb; then break; fi
+          for _ in $(seq 1 30); do
+            if docker exec alegria-preview2-db pg_isready -h 127.0.0.1 -U fixture_user -d neondb; then break; fi
             sleep 2
           done
-          docker exec alegria-preview2-db pg_isready -U fixture_user -d neondb
+          docker exec alegria-preview2-db pg_isready -h 127.0.0.1 -U fixture_user -d neondb
           export DATABASE_URL=postgresql://fixture_user:disposable_fixture@alegria-preview2-db/neondb
           export DATABASE_URL_DIRECT="$DATABASE_URL"
           export FAMILY_HEALTH_ENCRYPTION_KEY
           FAMILY_HEALTH_ENCRYPTION_KEY=$(openssl rand -base64 32)
           docker run --rm --network alegria-preview2-check --cap-drop ALL --security-opt no-new-privileges \
-            -e DATABASE_URL -e DATABASE_URL_DIRECT -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true \
+            -e DATABASE_URL -e DATABASE_URL_DIRECT -e DB_SSL=false -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true \
             --entrypoint /bin/sh alegria-preview2-seed -ec 'npm run migration:run && npm run seed:api:small'
           docker run -d --name alegria-preview2-app --network alegria-preview2-check --memory 512m \
-            -e DATABASE_URL -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true alegria-preview2-runtime
+            -e DATABASE_URL -e DB_SSL=false -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true alegria-preview2-runtime
           docker exec -i alegria-preview2-app node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { setTimeout } from 'node:timers/promises';

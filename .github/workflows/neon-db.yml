@@ -3,6 +3,19 @@ name: Neon Database (disposable preview template)
 on:
   push:
     branches: [main]
+    # Relay-only maintenance must not trigger existing deployments (see docs/alegria-preview2.md).
+    paths-ignore:
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/neon-db.yml'
+      - '.github/workflows/oracle-demo-deploy.yml'
+      - '.github/workflows/pr-previews.yml'
+      - '.github/workflows/prod-image.yml'
+      - '.github/workflows/alegria-preview2.yml'
+      - '.github/workflows/alegria-preview2-checks.yml'
+      - 'scripts/alegria-preview2.mjs'
+      - 'scripts/alegria-preview2.test.mjs'
+      - 'scripts/render-pr-previews.test.mjs'
+      - 'docs/alegria-preview2.md'
   workflow_dispatch:
 
 permissions:

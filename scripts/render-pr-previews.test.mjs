@@ -278,7 +278,7 @@ test('cleanup deletes the existing services, mobile included, and comments', asy
   assert.match(comments[0].body.body, /supprimes/);
 });
 
-test('/preview is the only comment command (account 1); /preview2 is retired', () => {
+test('/preview is the only comment command of this first-account workflow', () => {
   const wf = readFileSync(new URL('../.github/workflows/pr-previews.yml', import.meta.url), 'utf8');
   const one = wf.split('  refresh-comment:')[1].split('runs-on:')[0];
   assert.ok(one.includes("body == '/preview'") && one.includes("'/preview{0}', ' '"));

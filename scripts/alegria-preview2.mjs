@@ -1,0 +1,271 @@
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+export const REPO = 'manudss/intranet-allegria-2027';
+const OWNER_USER = 1046806;
+export const WORKSPACE = 'tea-dbppb5d9fdbs73f1fqf0';
+const PROJECT = 'noisy-wind-48690750';
+const TEMPLATE = 'br-winter-river-b2h8ysln';
+const TTL = 120 * 60_000;
+const SHA = /^[0-9a-f]{40}$/;
+const number = /^[1-9][0-9]{0,18}$/;
+const serviceID = /^srv-[a-z0-9]{10,40}$/;
+const branchID = /^br-[a-z0-9-]{1,59}$/;
+const image = new RegExp(`^ghcr\\.io/${REPO}@sha256:[0-9a-f]{64}$`);
+const scoped = (repo) => repo?.full_name === REPO && repo?.owner?.id === OWNER_USER;
+const wait = (n) => sleep(n);
+
+export function request(event, e) {
+  if (e.GITHUB_ACTIONS !== 'true' || e.GITHUB_REPOSITORY !== REPO || e.GITHUB_REF !== 'refs/heads/main' ||
+      e.GITHUB_EVENT_NAME !== 'issue_comment' || e.GITHUB_RUN_ATTEMPT !== '1' || e.GITHUB_ACTOR_ID !== String(OWNER_USER) ||
+      !scoped(event.repository) || event.repository.default_branch !== 'main' || event.action !== 'created' ||
+      !event.issue?.pull_request || event.issue.state !== 'open' || !number.test(String(event.issue.number)) ||
+      event.comment?.body?.trim() !== '/preview2' || event.comment?.author_association !== 'OWNER' ||
+      event.comment?.user?.id !== OWNER_USER || event.sender?.id !== OWNER_USER) {
+    throw new Error('Only the repository owner can request an exact /preview2 in a PR comment on the trusted default branch.');
+  }
+  return String(event.issue.number);
+}
+
+export function target(pr, run, attempt) {
+  if (![pr, run, attempt].every((x) => typeof x === 'string' && number.test(x)) || attempt !== '1') throw new Error('Invalid preview run identity.');
+  const name = `al-pr${pr}-full-${run}-${attempt}`;
+  if (name.length > 57) throw new Error('The preview service name exceeds its safe length.');
+  return { name, origin: `https://${name}.onrender.com`, branch: `preview/${name}` };
+}
+
+export function candidate(value, pr, expected) {
+  if (String(value?.number) !== pr || value.state !== 'open' || !scoped(value.head?.repo) || !scoped(value.base?.repo) ||
+      !SHA.test(value.head?.sha ?? '') || (expected && value.head.sha !== expected)) {
+    throw new Error('The internal PR is closed, unavailable, or changed SHA. Request again on the current PR.');
+  }
+  return value.head.sha;
+}
+
+function http(host, key, fetcher, kind) {
+  if (!key) throw new Error(`${kind} credential is not configured.`);
+  return async (method, path, body, absent = false) => {
+    if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid API path.');
+    const response = await fetcher(`${host}${path}`, {
+      method, redirect: 'error', signal: AbortSignal.timeout(20_000),
+      headers: { authorization: `Bearer ${key}`, accept: 'application/json', 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (absent && response.status === 404) return null;
+    if (!response.ok) throw new Error(`${kind} ${method} ${path.split('?')[0]}: HTTP ${response.status}.`);
+    return response.status === 204 ? {} : response.json();
+  };
+}
+
+export function verifyDbUri(uri, endpoint, pooled, newPassword) {
+  const parsed = new URL(uri);
+  const label = `${endpoint}${pooled ? '-pooler' : ''}`;
+  if (!/^ep-[a-z0-9-]+$/.test(endpoint) || parsed.protocol !== 'postgresql:' || parsed.pathname !== '/neondb' ||
+      parsed.username !== 'neondb_owner' || decodeURIComponent(parsed.password) !== newPassword ||
+      !/^(?:[a-z0-9-]+\.)+neon\.tech$/.test(parsed.hostname) || parsed.hostname.split('.')[0] !== label ||
+      (parsed.port && parsed.port !== '5432') || parsed.hash) throw new Error('Database URI does not match the rotated branch-local credential and expected endpoint.');
+  parsed.search = '?sslmode=verify-full';
+  return parsed.href;
+}
+
+export async function neon(mode, t, e, { fetcher = fetch, now = Date.now, pause = wait, remember = () => {} } = {}) {
+  if (e.NEON_PROJECT_ID !== PROJECT || !['create', 'cleanup'].includes(mode)) throw new Error('Expected the verified Alegria Neon project.');
+  const api = http('https://console.neon.tech/api/v2', e.NEON_API_KEY, fetcher, 'Neon');
+  const p = `/projects/${PROJECT}`;
+  const list = async () => (await api('GET', `${p}/branches?search=${encodeURIComponent(t.branch)}`)).branches.filter((x) => x.name === t.branch);
+  const valid = (x) => branchID.test(x?.id ?? '') && x.project_id === PROJECT && x.parent_id === TEMPLATE && x.name === t.branch && x.default === false && x.protected === false;
+  if (mode === 'cleanup') {
+    const id = e.PREVIEW2_CREATED_BRANCH;
+    if (!branchID.test(id ?? '')) throw new Error('Cleanup requires this run’s verified Neon create receipt.');
+    const read = await api('GET', `${p}/branches/${id}`, undefined, true);
+    if (!read) return;
+    if (!valid(read.branch) || read.branch.id !== id) throw new Error('Refusing to delete a branch outside this run.');
+    await api('DELETE', `${p}/branches/${id}`);
+    if ((await list()).some((branch) => branch.id === id)) throw new Error('Neon child is still listed after DELETE.');
+    return;
+  }
+  if ((await list()).length) throw new Error('Refusing to adopt an existing Neon branch.');
+  const [{ project }, { branch: source }, { count }] = await Promise.all([
+    api('GET', p), api('GET', `${p}/branches/${TEMPLATE}`), api('GET', `${p}/branches/count`),
+  ]);
+  if (project.id !== PROJECT || source.id !== TEMPLATE || source.name !== 'preview/template' || source.project_id !== PROJECT ||
+      source.default !== false || source.protected !== false || source.expires_at) throw new Error('Fictional Neon template not independently verified.');
+  let plan = project.owner?.subscription_type;
+  if (project.org_id) {
+    const matches = (await api('GET', '/users/me/organizations')).organizations.filter((o) => o.id === project.org_id);
+    plan = matches.length === 1 ? matches[0].plan : null;
+  }
+  if (!['free', 'free_v2', 'free_v3'].includes(plan) || !Number.isInteger(count) || count >= 10 ||
+      !Number.isFinite(project.compute_time_seconds) || project.compute_time_seconds > 95 * 3600 ||
+      !Number.isFinite(project.data_transfer_bytes) || project.data_transfer_bytes > 4_500_000_000) throw new Error('Neon Free allowance not verified.');
+  const expiry = now() + TTL;
+  const { branch, operations } = await api('POST', `${p}/branches`, {
+    branch: { parent_id: TEMPLATE, name: t.branch, expires_at: new Date(expiry).toISOString(), protected: false },
+    endpoints: [{ type: 'read_write', autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25 }],
+  });
+  if (!valid(branch)) throw new Error('Neon branch create response does not identify the exact child.');
+  remember(branch.id);
+  if (!Number.isFinite(Date.parse(branch.expires_at)) || Math.abs(Date.parse(branch.expires_at) - expiry) > 60_000) throw new Error('Automatic Neon expiry is not verified.');
+  for (const op of operations ?? []) {
+    if (!/^[a-f0-9-]{36}$/.test(op.id)) throw new Error('Invalid Neon operation identity.');
+    let state = op.status;
+    for (let i = 0; state !== 'finished' && i < 40; i++) {
+      if (!['scheduling', 'running'].includes(state)) throw new Error('Neon child creation did not complete.');
+      await pause(1500);
+      state = (await api('GET', `${p}/operations/${op.id}`)).operation.status;
+    }
+    if (state !== 'finished') throw new Error('Timed out preparing the fictional Neon child.');
+  }
+  const children = (await api('GET', `${p}/branches/${branch.id}/endpoints`)).endpoints;
+  const usable = children.filter((x) => x.branch_id === branch.id && x.type === 'read_write' && /^ep-[a-z0-9-]+$/.test(x.id));
+  if (usable.length !== 1) throw new Error('Could not identify one write endpoint for the child.');
+  const ep = usable[0];
+  // Never reveal or use the inherited secret. Request a reset on this exact child only.
+  const { role } = await api('POST', `${p}/branches/${branch.id}/roles/neondb_owner/reset_password`);
+  if (typeof role?.password !== 'string' || role.password.length < 12 || /[\r\n]/.test(role.password)) throw new Error('Child role password reset not verified.');
+  const connection = async (pooled) => {
+    const query = new URLSearchParams({ branch_id: branch.id, endpoint_id: ep.id, database_name: 'neondb', role_name: 'neondb_owner', pooled: String(pooled) });
+    return verifyDbUri((await api('GET', `${p}/connection_uri?${query}`)).uri, ep.id, pooled, role.password);
+  };
+  return { expires: branch.expires_at, values: {
+    DATABASE_URL: await connection(true), DATABASE_URL_DIRECT: await connection(false), DB_SSL: 'true',
+    FAMILY_HEALTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    PREVIEW_DEPLOYMENT: 'true', ALEGRIA_FULL_ORGANIZATION_PREVIEW: 'true', CORS_ORIGIN: t.origin,
+  } };
+}
+
+export async function render(mode, t, e, { fetcher = fetch, values = {}, remember = () => {} } = {}) {
+  if (!['preflight', 'create', 'cleanup'].includes(mode)) throw new Error('Invalid Render operation.');
+  const api = http('https://api.render.com/v1', e.RENDER_API_KEY, fetcher, 'Render second workspace');
+  const owners = await api('GET', '/owners?limit=100');
+  if (!owners.some((x) => (x.owner ?? x).id === WORKSPACE)) throw new Error('Render key cannot see the verified second workspace.');
+  if (mode !== 'cleanup') {
+    const markerRead = await api('GET', '/services/srv-dbppdod9fdbs73f1o5d0');
+    const marker = markerRead.service ?? markerRead;
+    if (marker.id !== 'srv-dbppdod9fdbs73f1o5d0' || marker.ownerId !== WORKSPACE || marker.name !== 'iam-demo-apps') throw new Error('Render second workspace marker does not match.');
+  }
+  const valid = (s) => serviceID.test(s?.id ?? '') && s.name === t.name && s.ownerId === WORKSPACE && !s.environmentId &&
+    s.type === 'web_service' && s.serviceDetails?.plan === 'free' && s.serviceDetails?.runtime === 'image';
+  if (mode === 'cleanup') {
+    const id = e.PREVIEW2_CREATED_SERVICE;
+    if (!serviceID.test(id ?? '')) throw new Error('Cleanup requires this run’s verified Render create receipt.');
+    const path = `/services/${id}`;
+    const current = await api('GET', path, undefined, true);
+    if (!current) return;
+    const s = current.service ?? current;
+    if (!valid(s) || s.id !== id) throw new Error('Refusing to delete a service outside the exact second-workspace run.');
+    await api('DELETE', path);
+    if (await api('GET', path, undefined, true)) throw new Error('The Render service is still present after DELETE.');
+    return;
+  }
+  const services = (await api('GET', `/services?${new URLSearchParams({ ownerId: WORKSPACE, limit: '100' })}`)).map((x) => x.service ?? x);
+  if (services.length >= 25 || services.some((s) => s.name === t.name)) throw new Error('Service ceiling or a name collision; no existing service will be adopted.');
+  if (mode === 'preflight') return;
+  if (!image.test(e.PREVIEW2_RUNTIME_IMAGE ?? '')) throw new Error('Expected the runtime image pinned by its GHCR digest.');
+  const keys = ['DATABASE_URL', 'DB_SSL', 'FAMILY_HEALTH_ENCRYPTION_KEY', 'PREVIEW_DEPLOYMENT', 'CORS_ORIGIN'];
+  if (e.PREVIEW2_PROFILE === 'annuaire') keys.push('ALEGRIA_FULL_ORGANIZATION_PREVIEW');
+  if (keys.some((k) => typeof values[k] !== 'string' || !values[k]) || values.CORS_ORIGIN !== t.origin || values.PREVIEW_DEPLOYMENT !== 'true') throw new Error('Missing isolated runtime settings.');
+  const created = await api('POST', '/services', {
+    type: 'web_service', name: t.name, ownerId: WORKSPACE, autoDeployTrigger: 'off',
+    image: { ownerId: WORKSPACE, imagePath: e.PREVIEW2_RUNTIME_IMAGE },
+    envVars: keys.map((key) => ({ key, value: values[key] })),
+    serviceDetails: { runtime: 'image', region: 'frankfurt', plan: 'free', healthCheckPath: '/health', envSpecificDetails: {} },
+  });
+  const s = created.service ?? created;
+  if (!valid(s)) throw new Error('Unexpected Render create response; no service will be adopted.');
+  remember(s.id);
+  if (s.serviceDetails.url !== t.origin) throw new Error('Render did not allocate the exact build origin. The run must clean up without publishing.');
+  // The first deploy may already be in progress after create. Do not make multiple paid changes.
+  return s.id;
+}
+
+export async function smoke(t, profile, { fetcher = fetch, pause = wait, attempts = 36 } = {}) {
+  const get = (path) => fetcher(`${t.origin}${path}`, { redirect: 'error', signal: AbortSignal.timeout(12_000) });
+  let ready = false;
+  for (let i = 0; i < attempts; i++) {
+    try { if ((await get('/health')).ok) { ready = true; break; } } catch { /* preview still coming up */ }
+    await pause(15_000);
+  }
+  if (!ready) throw new Error('The expected HTTPS preview did not become healthy.');
+  for (const path of ['/', '/m/', '/site/', ...(profile === 'annuaire' ? ['/recette-annuaire'] : [])]) {
+    const result = await get(path);
+    if (!result.ok || !result.headers.get('content-type')?.includes('text/html') || !/<html/i.test((await result.text()).slice(0, 2000))) throw new Error(`Expected an HTML view at ${path}.`);
+  }
+  if (profile === 'annuaire') {
+    const config = await get('/app-config.json');
+    const data = config.ok && await config.json();
+    if (!data || data.apiBaseUrl !== '' || data.organizationPreviewOrigin !== t.origin) throw new Error('Annuaire config did not match the exact build origin.');
+    if (![401, 403].includes((await get('/api/volunteer-teams')).status)) throw new Error('Annuaire private API did not reject anonymous access.');
+  }
+  for (const path of ['/api/rehearsal', '/api/rehearsal/run']) {
+    if ((await get(path)).status !== 404) throw new Error('Mailman bench routes must not be present.');
+  }
+}
+
+function out(values, e) {
+  appendFileSync(e.GITHUB_OUTPUT, Object.entries(values).map(([k, value]) => `${k}=${value}\n`).join(''));
+}
+
+async function cli(e) {
+  const event = JSON.parse(readFileSync(e.GITHUB_EVENT_PATH, 'utf8'));
+  const pr = request(event, e);
+  const t = target(pr, e.GITHUB_RUN_ID, e.GITHUB_RUN_ATTEMPT);
+  const mode = process.argv[2];
+  const profile = e.PREVIEW2_PROFILE;
+  const permit = (x) => /^(standard|annuaire)$/.test(x ?? '') && (pr !== '97' || x === 'annuaire');
+  const github = () => http('https://api.github.com', e.GH_TOKEN, fetch, 'GitHub');
+  const path = `/repos/${REPO}/pulls/${pr}`;
+  const verify = async (expected) => candidate(await github()('GET', path), pr, expected);
+  const secrets = `${e.RUNNER_TEMP}/alegria-preview2-runtime.env`;
+  if (mode === 'authorize') {
+    const sha = await verify();
+    // The managed Better Auth profile needs a dedicated Neon Auth config and private seed handoff.
+    // Never try to seed that profile with standard preview credentials.
+    if (pr === '96' || await github()('GET', `/repos/${REPO}/contents/scripts/provision-neon-auth-preview.mjs?ref=${sha}`, undefined, true)) {
+      throw new Error('This PR requires the managed Better Auth rehearsal, which this command does not configure.');
+    }
+    const full = await github()('GET', `/repos/${REPO}/contents/apps/api/src/app/config/full-organization-preview.ts?ref=${sha}`, undefined, true);
+    const mode = full ? 'annuaire' : 'standard';
+    if (!permit(mode)) throw new Error('The requested Annuaire profile is not present at the exact PR SHA.');
+    out({ sha, name: t.name, origin: t.origin, profile: mode }, e);
+  } else if (mode === 'recheck') {
+    if (!SHA.test(e.PREVIEW2_SHA ?? '') || !permit(e.PREVIEW2_PROFILE)) throw new Error('Missing exact authorized candidate.');
+    await verify(e.PREVIEW2_SHA);
+  } else if (mode === 'neon-create') {
+    const result = await neon('create', t, e, { remember: (id) => out({ id }, e) });
+    const runtime = Object.entries(result.values).map(([k, value]) => `${k}=${value}\n`).join('');
+    writeFileSync(secrets, runtime, { flag: 'wx', mode: 0o600 });
+    out({ expires: result.expires }, e);
+  } else if (mode === 'neon-cleanup') await neon('cleanup', t, e);
+  else if (mode === 'render-preflight') await render('preflight', t, e);
+  else if (mode === 'render-create') {
+    if (!permit(e.PREVIEW2_PROFILE)) throw new Error('Unexpected preview profile.');
+    const values = Object.fromEntries(readFileSync(secrets, 'utf8').trimEnd().split('\n').map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+    await render('create', t, e, { values, remember: (id) => out({ id }, e) });
+  } else if (mode === 'render-cleanup') await render('cleanup', t, e);
+  else if (mode === 'smoke') {
+    if (!permit(e.PREVIEW2_PROFILE)) throw new Error('Unexpected preview profile.');
+    await smoke(t, profile);
+  } else if (mode === 'publish') {
+    await verify(e.PREVIEW2_SHA);
+    const ends = new Date(e.PREVIEW2_EXPIRES).toISOString();
+    if (!permit(profile) || !SHA.test(e.PREVIEW2_SHA ?? '') || !serviceID.test(e.PREVIEW2_CREATED_SERVICE ?? '') || !branchID.test(e.PREVIEW2_CREATED_BRANCH ?? '')) throw new Error('Exact run identity is not verified.');
+    const body = `### Preview Alegria, deuxième compte Render\n\nCommit \`${e.PREVIEW2_SHA}\` · données fictives · jusqu’au ${ends} (UTC).\n\n[Intranet](${t.origin}/) · [Jour J](${t.origin}/m/) · [Site](${t.origin}/site/)${profile === 'annuaire' ? ` · [Annuaire](${t.origin}/recette-annuaire)` : ''}\n\nAucun envoi de courriel ni banc Mailman. La recette est retirée si la PR change ou ferme.`;
+    await github()('POST', `/repos/${REPO}/issues/${pr}/comments`, { body });
+    appendFileSync(e.GITHUB_STEP_SUMMARY, `${body}\n\nRender: ${e.PREVIEW2_CREATED_SERVICE} · Neon: ${e.PREVIEW2_CREATED_BRANCH}\n`);
+  } else if (mode === 'lease') {
+    const deadline = Date.parse(e.PREVIEW2_EXPIRES);
+    if (!Number.isFinite(deadline) || deadline > Date.now() + TTL + 60_000) throw new Error('Unexpected expiry.');
+    while (Date.now() < deadline) {
+      await wait(Math.min(5 * 60_000, deadline - Date.now()));
+      try { await verify(e.PREVIEW2_SHA); } catch { break; }
+    }
+  } else throw new Error('Unknown preview2 step.');
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // Avoid error cause dumps (a failed URL parser could otherwise print a credential).
+  await cli(process.env).catch(() => { console.error(`Preview2 step ${process.argv[2]} failed; no fallback will run. Check request, access and exact run receipts.`); process.exitCode = 1; });
+}

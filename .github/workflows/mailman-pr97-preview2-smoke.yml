@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  CANDIDATE: fb1acd5b0cf7189a44e6985a0d02ac9cc163ae28
+  CANDIDATE: c60a716b44c868f466a9ca412c7dfe66b8cd0f6e
 jobs:
   isolated:
     if: github.event.head_commit.message != '[deploy-mailman-pr97-preview2]'
@@ -36,3 +36,4 @@ jobs:
           for test in access-test verify-http; do
             docker exec mailman-verify /opt/rehearsal-python/bin/python "deploy/mailman/lab/interactive/$test.py"
           done
+          docker exec mailman-verify cat /sys/fs/cgroup/memory.events | awk '$1 == "oom_kill" { found=1; if ($2 != 0) exit 1 } END { if (!found) exit 1 }'

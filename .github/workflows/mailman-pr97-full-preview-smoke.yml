@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  CANDIDATE: fb1acd5b0cf7189a44e6985a0d02ac9cc163ae28
+  CANDIDATE: c60a716b44c868f466a9ca412c7dfe66b8cd0f6e
 jobs:
   full-preview:
     if: github.event.head_commit.message != '[deploy-mailman-pr97-preview2]'

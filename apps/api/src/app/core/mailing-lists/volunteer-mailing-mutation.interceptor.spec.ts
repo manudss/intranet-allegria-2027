@@ -10,12 +10,18 @@ import {
 
 class FixtureController {
   @NotifyVolunteerMailingMutation('team-structure')
-  createTeam() {}
+  createTeam() {
+    return { id: 50 };
+  }
 
   @NotifyVolunteerMailingMutation('membership')
-  removeMembership() {}
+  removeMembership() {
+    return { deleted: true };
+  }
 
-  read() {}
+  read() {
+    return [];
+  }
 }
 const context = (handler: keyof FixtureController) =>
   ({ getHandler: () => FixtureController.prototype[handler] }) as ExecutionContext;

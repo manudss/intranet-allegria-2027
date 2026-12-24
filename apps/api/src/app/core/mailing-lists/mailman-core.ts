@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { mailingListDomain } from './mailing-list-domain';
 import {
   type MailingListSpec,
   type MailmanMembership,
@@ -47,7 +48,10 @@ export class MailmanCore {
     }
     this.root = root;
     this.auth = `Basic ${Buffer.from(`${options.username}:${options.password}`).toString('base64')}`;
-    this.domain = managedListAddress(`alegria-check@${options.listDomain}`).split('@')[1];
+    this.domain = mailingListDomain(
+      options.listDomain.toLowerCase().endsWith('.example') ? 'lab' : 'production',
+      options.listDomain,
+    );
   }
 
   private async call(

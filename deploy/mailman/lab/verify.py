@@ -81,7 +81,7 @@ def verify(temp):
     subprocess.run([
         'node', str(tsc), '--ignoreConfig', '--target', 'es2022', '--module', 'Node16',
         '--moduleResolution', 'Node16', '--noCheck', '--outDir', str(temp / 'js'),
-        str(CODE / 'mailman-core.ts'), str(CODE / 'mailing-list-plan.ts'),
+        str(CODE / 'mailman-core.ts'), str(CODE / 'mailing-list-plan.ts'), str(CODE / 'volunteer-mailing-lab-seed.ts'), str(CODE / 'volunteer-list-source.ts'),
     ], check=True)
     web, inbound, sink_port = ports()
     app = temp / 'mailman.cfg'
@@ -159,6 +159,10 @@ smtp_port: {sink_port}
         assert get(roster_path)['total_size'] == 3
         driver('remove')
         assert get(roster_path)['total_size'] == 2
+        before_seed = len(sink.messages)
+        driver('seed')
+        time.sleep(1)
+        assert len(sink.messages) == before_seed, 'seeding subscribers generated mail'
     finally:
         subprocess.run(cmd + ['stop'], check=False)
         wait_for(lambda: not (temp / 'state/master.pid').exists(), 'Mailman did not stop')
@@ -169,4 +173,4 @@ smtp_port: {sink_port}
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='alegria-mailman-') as path:
         verify(Path(path))
-    print('OK: reconcile sans mail, direct / modéré / externe, digest à la demande du job, retrait contrôlé.')
+    print('OK: capture SMTP locale, liste vérifiée et cinq autres listes fictives créées dans le banc.')

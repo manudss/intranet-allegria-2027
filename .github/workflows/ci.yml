@@ -129,9 +129,14 @@ jobs:
       - name: Run one UI-triggered scenario in an isolated container
         run: |
           set -euo pipefail
-          docker run -d --name alegria-mailman-fixture --network none --cap-drop ALL             --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,size=512m,mode=1777             alegria-mailman-fixture
+          docker run -d --name alegria-mailman-fixture --network none --cap-drop ALL \
+            --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,size=512m,mode=1777 \
+            -e ALEGRIA_REHEARSAL_CI_DIAGNOSTICS=1 alegria-mailman-fixture
           trap 'docker logs alegria-mailman-fixture; docker rm -f alegria-mailman-fixture' EXIT
-          docker exec alegria-mailman-fixture /opt/rehearsal-python/bin/python             deploy/mailman/lab/interactive/verify-http.py
+          docker exec alegria-mailman-fixture /opt/rehearsal-python/bin/python \
+            deploy/mailman/lab/interactive/access-test.py
+          docker exec alegria-mailman-fixture /opt/rehearsal-python/bin/python \
+            deploy/mailman/lab/interactive/verify-http.py
 
   api-auth-smoke:
     name: API auth contract smoke test (fixture provider, fictitious data)

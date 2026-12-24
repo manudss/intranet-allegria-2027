@@ -1,0 +1,92 @@
+name: Alegria /preview2 checks (no cloud keys)
+
+on:
+  push:
+    branches: [feat/alegria-preview2]
+  pull_request:
+    paths:
+      - '.github/workflows/alegria-preview2*.yml'
+      - 'scripts/alegria-preview2*'
+      - 'docs/alegria-preview2.md'
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check scope, access, target, TTL, cleanup and prior first-account tests
+        env:
+          RELAY_CHECK_CHANGED_FILES: 'true'
+        run: node --test scripts/alegria-preview2.test.mjs scripts/render-pr-previews.test.mjs
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Validate GitHub Actions syntax
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
+            .github/workflows/alegria-preview2.yml .github/workflows/alegria-preview2-checks.yml
+          # Validate unchanged legacy shell bodies for Actions syntax, not pre-existing ShellCheck warnings.
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= \
+            .github/workflows/ci.yml .github/workflows/neon-db.yml .github/workflows/oracle-demo-deploy.yml \
+            .github/workflows/pr-previews.yml .github/workflows/prod-image.yml
+
+  image-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Build exact standard runtime and seed image without cloud access
+        run: |
+          docker build --target build -f Dockerfile.preview -t alegria-preview2-seed .
+          docker build --target runtime -f Dockerfile.preview -t alegria-preview2-runtime .
+      - name: Exercise the image on a local fictional database, without cloud credentials or outbound container network
+        run: |
+          set -euo pipefail
+          docker pull postgres:17
+          docker network create --internal alegria-preview2-check
+          trap 'docker rm -f alegria-preview2-db alegria-preview2-app || true; docker network rm alegria-preview2-check || true' EXIT
+          docker run -d --name alegria-preview2-db --network alegria-preview2-check \
+            -e POSTGRES_USER=fixture_user -e POSTGRES_PASSWORD=disposable_fixture -e POSTGRES_DB=neondb postgres:17
+          for _ in $(seq 1 30); do
+            if docker exec alegria-preview2-db pg_isready -h 127.0.0.1 -U fixture_user -d neondb; then break; fi
+            sleep 2
+          done
+          docker exec alegria-preview2-db pg_isready -h 127.0.0.1 -U fixture_user -d neondb
+          export DATABASE_URL=postgresql://fixture_user:disposable_fixture@alegria-preview2-db/neondb
+          export DATABASE_URL_DIRECT="$DATABASE_URL"
+          export FAMILY_HEALTH_ENCRYPTION_KEY
+          FAMILY_HEALTH_ENCRYPTION_KEY=$(openssl rand -base64 32)
+          docker run --rm --network alegria-preview2-check --cap-drop ALL --security-opt no-new-privileges \
+            -e DATABASE_URL -e DATABASE_URL_DIRECT -e DB_SSL=false -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true \
+            --entrypoint /bin/sh alegria-preview2-seed -ec 'npm run migration:run && npm run seed:api:small'
+          docker run -d --name alegria-preview2-app --network alegria-preview2-check --memory 512m \
+            -e DATABASE_URL -e DB_SSL=false -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true alegria-preview2-runtime
+          docker exec -i alegria-preview2-app node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { setTimeout } from 'node:timers/promises';
+          const get = (path) => fetch(`http://127.0.0.1:3000${path}`, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+          let ready = false;
+          for (let i = 0; i < 45; i++) {
+            try { if ((await get('/health')).ok) { ready = true; break; } } catch { /* Starting */ }
+            await setTimeout(2000);
+          }
+          assert.ok(ready, 'renderable runtime did not start');
+          for (const path of ['/', '/m/', '/site/']) assert.match(await (await get(path)).text(), /<html/i);
+          assert.equal((await get('/api/rehearsal')).status, 404);
+          assert.equal((await get('/api/rehearsal/run')).status, 404);
+          NODE

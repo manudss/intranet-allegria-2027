@@ -1,0 +1,224 @@
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { REPO, WORKSPACE, request, target, candidate, render, neon, verifyDbUri, smoke } from './alegria-preview2.mjs';
+
+const repo = { full_name: REPO, default_branch: 'main', owner: { id: 1046806 } };
+const envelope = { repository: repo, action: 'created', issue: { number: 97, state: 'open', pull_request: {} },
+  sender: { id: 1046806 }, comment: { body: '/preview2', author_association: 'OWNER', user: { id: 1046806 } } };
+const env = { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: REPO, GITHUB_REF: 'refs/heads/main',
+  GITHUB_EVENT_NAME: 'issue_comment', GITHUB_RUN_ATTEMPT: '1', GITHUB_ACTOR_ID: '1046806' };
+const SHA = 'f'.repeat(40);
+const t = target('97', '123456', '1');
+const j = (x, status = 200) => Response.json(x, { status });
+const absent = () => j({}, 404);
+const deleted = () => new Response(null, { status: 204 });
+
+function mock(routes) {
+  const calls = [];
+  const fetcher = async (url, opts = {}) => {
+    const u = new URL(url);
+    const method = opts.method ?? 'GET';
+    const body = opts.body && JSON.parse(opts.body);
+    calls.push({ u, method, body, headers: opts.headers });
+    assert.equal(opts.redirect, 'error');
+    const handler = routes[`${method} ${u.pathname}`];
+    assert.ok(handler, `Unexpected request ${method} ${u.pathname}`);
+    return handler({ u, body });
+  };
+  return { calls, fetcher };
+}
+
+test('only exact created owner command on an open PR on the default branch; not a fork or rerun', () => {
+  assert.equal(request(envelope, env), '97');
+  for (const body of ['/preview', '/Preview2', '/preview2 now', '/preview2\n/preview', 'text /preview2']) {
+    assert.throws(() => request({ ...envelope, comment: { ...envelope.comment, body } }, env));
+  }
+  for (const [field, value] of [['GITHUB_REF', 'refs/heads/other'], ['GITHUB_RUN_ATTEMPT', '2'], ['GITHUB_ACTOR_ID', '123'], ['GITHUB_EVENT_NAME', 'pull_request_target']]) {
+    assert.throws(() => request(envelope, { ...env, [field]: value }));
+  }
+  for (const change of [{ action: 'edited' }, { issue: { number: 97, state: 'open' } }, { sender: { id: 42 } },
+    { comment: { ...envelope.comment, author_association: 'COLLABORATOR' } },
+    { comment: { ...envelope.comment, user: { id: 42 } } }]) {
+    assert.throws(() => request({ ...envelope, ...change }, env));
+  }
+  assert.equal(t.origin, 'https://al-pr97-full-123456-1.onrender.com');
+  assert.notEqual(target('96', '123457', '1').branch, t.branch);
+});
+
+test('accepts the exact head of an internal stacked/draft PR, rejects an updated, closed or fork PR', () => {
+  const pr = { number: 97, state: 'open', draft: true, head: { repo, sha: SHA }, base: { repo, ref: 'feat/internal-base' } };
+  assert.equal(candidate(pr, '97', SHA), SHA);
+  assert.throws(() => candidate(pr, '97', 'a'.repeat(40)));
+  assert.throws(() => candidate({ ...pr, state: 'closed' }, '97'));
+  assert.throws(() => candidate({ ...pr, head: { sha: SHA, repo: { ...repo, owner: { id: 2 } } } }, '97'));
+  assert.throws(() => candidate({ ...pr, base: { ...pr.base, repo: { ...repo, full_name: 'fo/repo' } } }, '97'));
+});
+
+const renderEnv = { RENDER_API_KEY: 'second-key-test', PREVIEW2_PROFILE: 'annuaire', PREVIEW2_RUNTIME_IMAGE: `ghcr.io/${REPO}@sha256:${'c'.repeat(64)}` };
+const renderSvc = { id: 'srv-abcdef01234567890', name: t.name, ownerId: WORKSPACE, type: 'web_service',
+  serviceDetails: { plan: 'free', runtime: 'image', url: t.origin } };
+const settings = { DATABASE_URL: 'isolated-db', DB_SSL: 'true', FAMILY_HEALTH_ENCRYPTION_KEY: 'isolated-fixture-key',
+  PREVIEW_DEPLOYMENT: 'true', CORS_ORIGIN: t.origin, ALEGRIA_FULL_ORGANIZATION_PREVIEW: 'true', SMTP_PASSWORD: 'must-not-cross', MAILMAN_ENABLED: 'must-not-cross' };
+const renderRoutes = {
+  'GET /v1/owners': () => j([{ owner: { id: WORKSPACE } }]),
+  'GET /v1/services/srv-dbppdod9fdbs73f1o5d0': () => j({ id: 'srv-dbppdod9fdbs73f1o5d0', ownerId: WORKSPACE, name: 'iam-demo-apps' }),
+  'GET /v1/services': ({ u }) => { assert.equal(u.searchParams.get('ownerId'), WORKSPACE); return j([]); },
+};
+
+test('one new free image service: exact second workspace, origin and digest; no mail, legacy or first account', async () => {
+  let saved;
+  const { fetcher, calls } = mock({ ...renderRoutes, 'POST /v1/services': ({ body }) => {
+    assert.equal(body.ownerId, WORKSPACE);
+    assert.equal(body.image.ownerId, WORKSPACE);
+    assert.equal(body.image.imagePath, renderEnv.PREVIEW2_RUNTIME_IMAGE);
+    assert.equal(body.autoDeployTrigger, 'off');
+    assert.equal(body.name, t.name);
+    assert.equal(body.serviceDetails.plan, 'free');
+    assert.equal(body.serviceDetails.runtime, 'image');
+    assert.ok(!Object.hasOwn(body, 'environmentId'));
+    assert.deepEqual(body.envVars.map(({ key }) => key).sort(), ['ALEGRIA_FULL_ORGANIZATION_PREVIEW', 'CORS_ORIGIN', 'DATABASE_URL', 'DB_SSL', 'FAMILY_HEALTH_ENCRYPTION_KEY', 'PREVIEW_DEPLOYMENT']);
+    return j({ service: renderSvc });
+  } });
+  await render('create', t, renderEnv, { fetcher, values: settings, remember: (id) => { saved = id; } });
+  assert.equal(saved, renderSvc.id);
+  assert.equal(calls.filter((x) => x.method === 'POST').length, 1);
+  assert.ok(calls.every((x) => x.u.hostname === 'api.render.com' && x.headers.authorization === 'Bearer second-key-test'));
+});
+
+test('wrong Render account, preexisting service or paid tier capacity never gets a write', async () => {
+  for (const change of [{ 'GET /v1/owners': () => j([{ id: 'another' }]) }, {
+    'GET /v1/services/srv-dbppdod9fdbs73f1o5d0': () => j({ id: 'srv-dbppdod9fdbs73f1o5d0', ownerId: 'another', name: 'iam-demo-apps' }),
+  }, { 'GET /v1/services': () => j([renderSvc]) }, { 'GET /v1/services': () => j(Array.from({ length: 25 }, () => ({}))) }]) {
+    const { calls, fetcher } = mock({ ...renderRoutes, ...change });
+    await assert.rejects(render('preflight', t, renderEnv, { fetcher }));
+    assert.ok(calls.every((x) => x.method === 'GET'));
+  }
+});
+
+test('a suffix-added Render URL fails; its exact new ID is kept for cleanup without adopting by name', async () => {
+  const moved = { ...renderSvc, serviceDetails: { ...renderSvc.serviceDetails, url: t.origin.replace('.onrender', '-x.onrender') } };
+  let saved;
+  const { fetcher } = mock({ ...renderRoutes, 'POST /v1/services': () => j(moved) });
+  await assert.rejects(render('create', t, renderEnv, { fetcher, values: settings, remember: (id) => { saved = id; } }), /exact build origin/);
+  assert.equal(saved, renderSvc.id);
+  let removed = false;
+  const path = `/v1/services/${saved}`;
+  const cleanup = mock({ ...renderRoutes,
+    [`GET ${path}`]: () => removed ? absent() : j(moved),
+    [`DELETE ${path}`]: () => { removed = true; return deleted(); },
+  });
+  await render('cleanup', t, { ...renderEnv, PREVIEW2_CREATED_SERVICE: saved }, cleanup);
+  assert.ok(removed);
+  await assert.rejects(render('cleanup', t, renderEnv, cleanup), /receipt/);
+});
+
+const neonEnv = { NEON_PROJECT_ID: 'noisy-wind-48690750', NEON_API_KEY: 'fixture-neon-token' };
+const np = `/api/v2/projects/${neonEnv.NEON_PROJECT_ID}`;
+const parent = { id: 'br-winter-river-b2h8ysln', project_id: neonEnv.NEON_PROJECT_ID, default: false, protected: false, name: 'preview/template' };
+const now = Date.UTC(2026, 11, 24, 16, 0);
+const child = { ...parent, id: 'br-fixture-child', parent_id: parent.id, name: t.branch, expires_at: new Date(now + 2 * 3600_000).toISOString() };
+const fresh = 'new-fixture-password';
+const neonRoutes = {
+  [`GET ${np}`]: () => j({ project: { id: neonEnv.NEON_PROJECT_ID, owner: { subscription_type: 'free_v3' }, compute_time_seconds: 100, data_transfer_bytes: 100 } }),
+  [`GET ${np}/branches`]: () => j({ branches: [] }),
+  [`GET ${np}/branches/${parent.id}`]: () => j({ branch: parent }),
+  [`GET ${np}/branches/count`]: () => j({ count: 6 }),
+  [`POST ${np}/branches`]: ({ body }) => {
+    assert.equal(body.branch.name, t.branch);
+    assert.equal(body.branch.parent_id, parent.id);
+    assert.equal(body.branch.expires_at, child.expires_at);
+    assert.equal(body.endpoints[0].autoscaling_limit_max_cu, 0.25);
+    return j({ branch: child, operations: [] });
+  },
+  [`GET ${np}/branches/${child.id}/endpoints`]: () => j({ endpoints: [{ id: 'ep-fixture', branch_id: child.id, type: 'read_write' }] }),
+  [`POST ${np}/branches/${child.id}/roles/neondb_owner/reset_password`]: () => j({ role: { password: fresh } }),
+  [`GET ${np}/connection_uri`]: ({ u }) => {
+    assert.equal(u.searchParams.get('branch_id'), child.id);
+    assert.equal(u.searchParams.get('endpoint_id'), 'ep-fixture');
+    return j({ uri: `postgresql://neondb_owner:${fresh}@ep-fixture${u.searchParams.get('pooled') === 'true' ? '-pooler' : ''}.eu.neon.tech/neondb` });
+  },
+};
+test('Neon creates one exact expiring child and resets only its own credential before returning URIs', async () => {
+  let saved;
+  const { fetcher, calls } = mock(neonRoutes);
+  const result = await neon('create', t, neonEnv, { fetcher, now: () => now, remember: (id) => { saved = id; } });
+  assert.equal(saved, child.id);
+  assert.equal(result.expires, child.expires_at);
+  assert.match(result.values.DATABASE_URL, /ep-fixture-pooler/);
+  assert.match(result.values.DATABASE_URL_DIRECT, /ep-fixture\.eu/);
+  assert.ok(calls.every((x) => !x.u.pathname.includes('reveal_password')));
+  for (const uri of [
+    `postgresql://neondb_owner:inherited@ep-fixture.eu.neon.tech/neondb`,
+    `postgresql://neondb_owner:${fresh}@ep-template.eu.neon.tech/neondb`,
+    `postgresql://neondb_owner:${fresh}@ep-fixture.example.net/neondb`,
+  ]) assert.throws(() => verifyDbUri(uri, 'ep-fixture', false, fresh));
+});
+
+test('Neon refuses full quota and cleans up only an exact child receipt', async () => {
+  let removed = false;
+  let wrong = true;
+  const { fetcher, calls } = mock({ ...neonRoutes, [`GET ${np}/branches/count`]: () => j({ count: 10 }),
+    [`GET ${np}/branches/${child.id}`]: () => j({ branch: wrong ? { ...child, parent_id: 'br-other' } : child }),
+    [`DELETE ${np}/branches/${child.id}`]: () => { removed = true; return deleted(); },
+  });
+  await assert.rejects(neon('create', t, neonEnv, { fetcher, now: () => now }), /allowance/);
+  assert.ok(calls.every((x) => x.method === 'GET'));
+  await assert.rejects(neon('cleanup', t, { ...neonEnv, PREVIEW2_CREATED_BRANCH: child.id }, { fetcher }), /outside this run/);
+  assert.equal(removed, false);
+  wrong = false;
+  await neon('cleanup', t, { ...neonEnv, PREVIEW2_CREATED_BRANCH: child.id }, { fetcher });
+  assert.equal(removed, true);
+});
+
+test('annuaire smoke checks same-origin config, private API and excludes the Mailman routes', async () => {
+  const html = () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } });
+  const routes = { 'GET /health': () => j({ ok: true }), 'GET /': html, 'GET /m/': html, 'GET /site/': html,
+    'GET /recette-annuaire': html, 'GET /app-config.json': () => j({ apiBaseUrl: '', organizationPreviewOrigin: t.origin }),
+    'GET /api/volunteer-teams': () => j({}, 401), 'GET /api/rehearsal': absent, 'GET /api/rehearsal/run': absent };
+  const good = mock(routes);
+  await smoke(t, 'annuaire', { ...good, attempts: 1 });
+  assert.ok(good.calls.every((x) => x.u.origin === t.origin));
+  for (const changes of [{ 'GET /api/rehearsal': () => j({}) }, { 'GET /api/volunteer-teams': () => j([]) },
+    { 'GET /app-config.json': () => j({ apiBaseUrl: '', organizationPreviewOrigin: 'https://other.example' }) }]) {
+    await assert.rejects(smoke(t, 'annuaire', { ...mock({ ...routes, ...changes }), attempts: 1 }));
+  }
+});
+
+const f = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const ignored = (w) => [...f(`.github/workflows/${w}.yml`).matchAll(/^\s+- '([^']+)'$/gm)].map((m) => m[1]);
+const onlyRelay = ['.github/workflows/alegria-preview2.yml', '.github/workflows/alegria-preview2-checks.yml', 'scripts/alegria-preview2.mjs', 'scripts/alegria-preview2.test.mjs', 'docs/alegria-preview2.md',
+  ...['ci', 'neon-db', 'oracle-demo-deploy', 'pr-previews', 'prod-image'].map((w) => `.github/workflows/${w}.yml`), 'scripts/render-pr-previews.test.mjs'].sort();
+
+test('only the exact relay change suppresses normal push deliveries, not a mixed change', () => {
+  for (const workflow of ['ci', 'neon-db', 'oracle-demo-deploy', 'pr-previews', 'prod-image']) {
+    const filters = ignored(workflow).filter((v) => onlyRelay.includes(v)).sort();
+    assert.deepEqual(filters, onlyRelay);
+    const fires = (paths) => paths.some((p) => !filters.includes(p));
+    assert.equal(fires(onlyRelay), false);
+    assert.equal(fires([...onlyRelay, 'Dockerfile.preview']), true);
+    assert.equal(fires(['apps/api/src/main.ts']), true);
+  }
+  assert.match(f('.github/workflows/preproduction-deploy.yml'), /workflow_run\.event == 'push'/);
+  assert.match(f('.github/workflows/prod-deploy.yml'), /workflows: \['Prod image \(GHCR\)'\]/);
+  const diff = spawnSync('git', ['diff', '--name-only', 'origin/main', 'HEAD'], { encoding: 'utf8' });
+  if (diff.status === 0 && process.env.RELAY_CHECK_CHANGED_FILES === 'true') {
+    assert.ok(diff.stdout.trim());
+    assert.ok(diff.stdout.trim().split('\n').every((p) => onlyRelay.includes(p)));
+  }
+});
+
+test('issue_comment is the sole deployment entry, privileged job checks out trusted SHA and keeps secrets away from build', () => {
+  const w = f('.github/workflows/alegria-preview2.yml');
+  assert.match(w, /on:\n  issue_comment:\n    types: \[created\]/);
+  assert.doesNotMatch(w, /^  (push|pull_request_target|workflow_dispatch|workflow_run):/m);
+  assert.doesNotMatch(w, /pr-preview-lyam\.yml|secrets\.RENDER_API_KEY|ALLEG(?:R|L)IA_PROD|FAMILY_RESEND/);
+  const build = w.split('\n  build:')[1].split('\n  deploy:')[0];
+  assert.doesNotMatch(build, /NEON_API_KEY|RENDER_LYAM_PREVIEW_API_KEY|SMTP/);
+  const deploy = w.split('\n  deploy:')[1];
+  assert.match(deploy, /ref: \$\{\{ github\.sha \}\}/);
+  assert.doesNotMatch(deploy, /ref: \$\{\{ needs\.authorize/);
+  assert.match(deploy, /neon-create[\s\S]*render-create[\s\S]*smoke[\s\S]*publish/);
+  assert.match(deploy, /always\(\) && steps\.render\.outputs\.id != ''/);
+});

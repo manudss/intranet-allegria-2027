@@ -1,0 +1,189 @@
+name: Alegria /preview2 (second Render)
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  authorize:
+    if: >-
+      github.repository == 'manudss/intranet-allegria-2027' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.issue.pull_request &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.comment.body == '/preview2' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
+      origin: ${{ steps.target.outputs.origin }}
+      profile: ${{ steps.target.outputs.profile }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Verify owner, event, internal open PR and its exact SHA
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/alegria-preview2.mjs authorize
+
+  build:
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    outputs:
+      runtime: ${{ steps.runtime.outputs.digest }}
+      seed: ${{ steps.seed.outputs.digest }}
+    steps:
+      - name: Require successful push CI on the selected SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_SHA: ${{ needs.authorize.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh run list --repo manudss/intranet-allegria-2027 --workflow ci.yml --commit "$PR_SHA" --event push --limit 10 --json conclusion --jq 'any(.[]; .conclusion == "success")' | grep -Fx true
+      - name: Check out only the verified PR revision
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.authorize.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build public runtime image without Render, Neon or mail credentials
+        id: runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.preview
+          target: runtime
+          platforms: linux/amd64
+          push: true
+          build-args: WEB_ORGANIZATION_PREVIEW_ORIGIN=${{ needs.authorize.outputs.origin }}
+          tags: ghcr.io/manudss/intranet-allegria-2027:alegria-preview2-runtime-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Build the isolated migration and fictional seed image
+        id: seed
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.preview
+          target: build
+          platforms: linux/amd64
+          push: true
+          build-args: WEB_ORGANIZATION_PREVIEW_ORIGIN=${{ needs.authorize.outputs.origin }}
+          tags: ghcr.io/manudss/intranet-allegria-2027:alegria-preview2-seed-${{ github.run_id }}-${{ github.run_attempt }}
+
+  deploy:
+    needs: [authorize, build]
+    concurrency:
+      group: alegria-preview2-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 155
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    env:
+      PREVIEW2_SHA: ${{ needs.authorize.outputs.sha }}
+      PREVIEW2_PROFILE: ${{ needs.authorize.outputs.profile }}
+      PREVIEW2_RUNTIME_IMAGE: ghcr.io/manudss/intranet-allegria-2027@${{ needs.build.outputs.runtime }}
+      PREVIEW2_SEED_IMAGE: ghcr.io/manudss/intranet-allegria-2027@${{ needs.build.outputs.seed }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+    steps:
+      - name: Check out the trusted default branch revision, never the preview branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Verify the internal PR still requests the built revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/alegria-preview2.mjs recheck
+      - name: Require both exact image digests to be retrievable without GHCR credentials
+        run: |
+          set -euo pipefail
+          for ref in "$PREVIEW2_RUNTIME_IMAGE" "$PREVIEW2_SEED_IMAGE"; do
+            [[ "$ref" =~ ^ghcr\.io/manudss/intranet-allegria-2027@sha256:[0-9a-f]{64}$ ]]
+            docker pull "$ref"
+          done
+      - name: Verify second workspace and service allowance before touching Neon
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
+        run: node scripts/alegria-preview2.mjs render-preflight
+      - name: Allocate and rotate only the exact fictional Neon child
+        id: neon
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: node scripts/alegria-preview2.mjs neon-create
+      - name: Migrate and seed in a container with only disposable runtime credentials
+        run: |
+          set -euo pipefail
+          # Do not stream PR code's output into Actions commands or logs. No runner mounts.
+          if ! timeout 12m docker run --rm --name alegria-preview2-seed --cap-drop ALL --security-opt no-new-privileges \
+            --env-file "$RUNNER_TEMP/alegria-preview2-runtime.env" --entrypoint /bin/sh "$PREVIEW2_SEED_IMAGE" \
+            -ec 'npm run migration:run && npm run seed:api:small' > "$RUNNER_TEMP/alegria-preview2-seed.log" 2>&1; then
+            docker rm -f alegria-preview2-seed || true
+            echo 'Migration or seed failed on the disposable preview database.' >&2
+            exit 1
+          fi
+      - name: Confirm the PR still points to the selected SHA just before Render create
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/alegria-preview2.mjs recheck
+      - name: Create exactly one new free image service in Render account 2
+        id: render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
+        run: node scripts/alegria-preview2.mjs render-create
+      - name: Remove local branch credentials and untrusted seed logs
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/alegria-preview2-runtime.env" "$RUNNER_TEMP/alegria-preview2-seed.log"
+      - name: Verify the real HTTPS routes and no Mailman bench
+        run: node scripts/alegria-preview2.mjs smoke
+      - name: Share the verified links on this PR only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW2_CREATED_SERVICE: ${{ steps.render.outputs.id }}
+          PREVIEW2_CREATED_BRANCH: ${{ steps.neon.outputs.id }}
+          PREVIEW2_EXPIRES: ${{ steps.neon.outputs.expires }}
+        run: node scripts/alegria-preview2.mjs publish
+      - name: Keep the service until the PR changes, closes or the verified TTL expires
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW2_EXPIRES: ${{ steps.neon.outputs.expires }}
+        run: node scripts/alegria-preview2.mjs lease
+      - name: Delete and verify the exact Render service created by this run
+        if: always() && steps.render.outputs.id != ''
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
+          PREVIEW2_CREATED_SERVICE: ${{ steps.render.outputs.id }}
+        run: node scripts/alegria-preview2.mjs render-cleanup
+      - name: Delete and verify the exact Neon branch created by this run
+        if: always() && steps.neon.outputs.id != ''
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PREVIEW2_CREATED_BRANCH: ${{ steps.neon.outputs.id }}
+        run: node scripts/alegria-preview2.mjs neon-cleanup

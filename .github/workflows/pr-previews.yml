@@ -1,7 +1,7 @@
 name: PR Previews
 
-# Alegria previews run on the FIRST Render account only (decision of Emmanuel, 3 Dec 2026).
-# The `/preview2` comment (second account, image) is retired; the second account is for Lyam.
+# This workflow only operates the first account. The separate alegria-preview2.yml
+# owns the exact /preview2 command and never invokes this workflow.
 
 # SECURITY MODEL
 # - pull_request_target: this file and scripts/render-pr-previews.mjs are read from the BASE branch.
@@ -26,6 +26,19 @@ on:
   # previews of all closed PRs, from trusted default-branch code.
   push:
     branches: [main]
+    # Relay-only maintenance must not trigger existing deployments (see docs/alegria-preview2.md).
+    paths-ignore:
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/neon-db.yml'
+      - '.github/workflows/oracle-demo-deploy.yml'
+      - '.github/workflows/pr-previews.yml'
+      - '.github/workflows/prod-image.yml'
+      - '.github/workflows/alegria-preview2.yml'
+      - '.github/workflows/alegria-preview2-checks.yml'
+      - 'scripts/alegria-preview2.mjs'
+      - 'scripts/alegria-preview2.test.mjs'
+      - 'scripts/render-pr-previews.test.mjs'
+      - 'docs/alegria-preview2.md'
   pull_request_target:
     types: [opened, reopened, synchronize, closed]
   issue_comment:

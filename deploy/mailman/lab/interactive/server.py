@@ -43,12 +43,12 @@ def replay():
             for line in run.stdout.splitlines():
                 if line.startswith(('Fixture checkpoint: ', 'Fixture probe failure: ')):
                     print(line[:140], flush=True)
-                elif line.lstrip().startswith('at run ('):
+                elif line.lstrip().startswith(('at run (', 'at async run (')):
                     print(line.split(')', 1)[0] + ')', flush=True)
                 elif line.lstrip().startswith('File "'):
                     print(line.split(', in ')[0], flush=True)
-                elif line.startswith(tuple(item + ':' for item in safe_classes)):
-                    message = line.split(':', 1)[0]
+                elif any(line.startswith(item + ':') or line.startswith(item + ' [') for item in safe_classes):
+                    message = line.split()[0].rstrip(':')
                     for hint in ('Read-only file system', 'did not stop', 'did not become ready', 'Address already in use'):
                         if hint in line:
                             message += ': ' + hint

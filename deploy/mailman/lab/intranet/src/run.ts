@@ -45,8 +45,10 @@ const server = new PGLiteSocketServer({
 });
 const entities = [Volunteer, VolunteerTeam, VolunteerTeamMembership, VolunteerTeamType];
 
+let stage = 'start';
 async function run() {
   await server.start();
+  stage = 'open-postgres';
   const data = await new DataSource({
     type: 'postgres',
     host: '127.0.0.1',
@@ -58,6 +60,7 @@ async function run() {
     extra: { max: 1 },
     logging: false,
   }).initialize();
+  stage = 'migrate-postgres';
   const query = data.createQueryRunner();
   try {
     await new AddVolunteerOrganization1792100000000().up(query);
@@ -134,6 +137,7 @@ async function run() {
         return [result.spec];
       },
     });
+  stage = 'prepare-rehearsal';
   if (enabled) await data.query(rehearsalSchema);
   let work = openRehearsal();
   const ledger = async () =>
@@ -156,7 +160,8 @@ async function run() {
     ],
   })
   class FixtureModule {}
-  const app = await NestFactory.create(FixtureModule, { logger: false });
+  stage = 'listen-intranet';
+  const app = await NestFactory.create(FixtureModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   const base = await app.getUrl();
   async function request(
@@ -194,6 +199,7 @@ async function run() {
       .map((row: { email: string }) => row.email)
       .sort();
   try {
+    stage = 'verify-empty-core';
     assert.equal(await mailman(`lists/${listId}`), null);
     await request(
       'POST',
@@ -203,6 +209,7 @@ async function run() {
       false,
     );
     if (work) assert.deepEqual(await ledger(), []);
+    stage = 'create-fixture-team';
     const team = await request('POST', '/volunteer-teams', 201, {
       name: 'Équipe fictive de recette',
       code: 'FIXTURE-RECETTE',
@@ -212,6 +219,7 @@ async function run() {
       console.log('OK : fournisseur inactif, base sans registre et aucune liste.');
       return;
     }
+    stage = 'persist-first-reconciliation';
     assert.deepEqual(await ledger(), [{ requested: '1', processed: '0' }]);
     assert.equal(await mailman(`lists/${listId}`), null);
     await data.query(`UPDATE public.volunteer_teams
@@ -219,11 +227,13 @@ async function run() {
     failNextProjection = true;
     await assert.rejects(work.runOnce(), /synthetic interruption/);
     assert.deepEqual(await ledger(), [{ requested: '1', processed: '0' }]);
+    stage = 'replay-after-synthetic-interruption';
     work = openRehearsal();
     assert.ok(work);
     assert.equal(await work.runOnce(), 'processed');
     assert.equal(await work.runOnce(), 'up-to-date');
     assert.deepEqual(await roster(), [owner]);
+    stage = 'add-and-remove-fixture-recipient';
     const contact = '/volunteers/102/team-memberships';
     await request('POST', contact, 400, {
       volunteerTeamId: team.id,
@@ -275,6 +285,7 @@ async function run() {
 }
 run()
   .catch((err) => {
+    console.error(`Fixture checkpoint: failed at ${stage}`);
     console.error(err);
     process.exitCode = 1;
   })

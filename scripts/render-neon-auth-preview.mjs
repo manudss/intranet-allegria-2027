@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { verifyPreviewCapture } from './verify-neon-auth-preview-capture.mjs';
 
 const repository = 'manudss/intranet-allegria-2027';
 const imagePattern = /^ghcr\.io\/manudss\/intranet-allegria-2027@sha256:[a-f0-9]{64}$/;
 const labels = ['DATABASE_URL', 'DB_SSL', 'NEON_AUTH_BASE_URL', 'NEON_AUTH_APP_ORIGIN', 'NEON_AUTH_SERVICE_EMAIL', 'NEON_AUTH_SERVICE_PASSWORD', 'FAMILY_HEALTH_ENCRYPTION_KEY'];
-// Optional private capture handoff: both SMTP values or neither, entered by the operator in the
-// reserved service and removed before it deploys.
+// SMTP credentials are rejected on Render. Only a validated non-secret capture flag may be added.
 const captureKeys = ['NEON_AUTH_CAPTURE_SMTP_USERNAME', 'NEON_AUTH_CAPTURE_SMTP_PASSWORD'];
 
-export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = {}) {
+export async function renderPreview(mode, e, { fetcher = fetch, values = {}, captureScope, captureReview } = {}) {
   const pr = e.PR_NUMBER ?? '';
   const run = e.GITHUB_RUN_ID ?? '';
   const attempt = e.GITHUB_RUN_ATTEMPT ?? '';
@@ -93,19 +93,39 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   if (values.NEON_AUTH_APP_ORIGIN !== service.serviceDetails.url || labels.some((key) => !values[key])) {
     throw new Error('Credentials do not come from the verified disposable preview configuration.');
   }
-  if (values.NEON_AUTH_EMAIL_LINKS_MODE) throw new Error('Capture may only be configured by the operator after exact-target review.');
+  if (Object.hasOwn(values, 'NEON_AUTH_EMAIL_LINKS_MODE') || captureKeys.some(key => Object.hasOwn(values, key) ||
+    vars.some(item => (item.envVar ?? item).key === key))) {
+    throw new Error('Only separately reviewed, non-secret capture mode may reach the disposable runtime.');
+  }
+  let capture = false;
+  if (Object.hasOwn(e, 'NEON_AUTH_EMAIL_LINKS_MODE')) {
+    if (e.NEON_AUTH_EMAIL_LINKS_MODE !== 'capture') throw new Error('Unsupported preview capture mode.');
+    const proof = verifyPreviewCapture(captureScope, captureReview);
+    if (proof.branchId !== e.NEON_AUTH_CAPTURE_BRANCH_ID || proof.approvedSha !== e.NEON_AUTH_EXPECTED_RUNTIME_SHA ||
+        proof.issuer !== values.NEON_AUTH_BASE_URL.replace(/\/$/, '') || proof.origin !== service.serviceDetails.url ||
+        proof.renderServiceId !== service.id || proof.renderWorkspaceId !== service.ownerId || proof.image !== e.PREVIEW_IMAGE ||
+        Date.parse(proof.expiresAt) !== Date.parse(e.NEON_AUTH_PILOT_EXPIRES_AT ?? '')) {
+      throw new Error('Capture review does not match the exact reserved service, branch and digest.');
+    }
+    capture = true;
+  }
   const expiry = Date.parse(e.NEON_AUTH_PILOT_EXPIRES_AT ?? '');
   if (pilot && (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 240 * 60_000)) throw new Error('A bounded Render pilot expiration is required.');
   await api('PUT', `${path}/env-vars`, [
     ...labels.map((key) => ({ key, value: values[key] })),
     ...(pilot ? [{ key: 'NEON_AUTH_PILOT_EXPIRES_AT', value: e.NEON_AUTH_PILOT_EXPIRES_AT }] : []),
     { key: 'PREVIEW_DEPLOYMENT', value: 'true' },
+    ...(capture ? [{ key: 'NEON_AUTH_EMAIL_LINKS_MODE', value: 'capture' }] : []),
     { key: 'NEON_AUTH_PREVIEW_LOCK', value: 'configured' },
     { key: 'CORS_ORIGIN', value: service.serviceDetails.url },
   ]);
   const committed = await api('GET', `${path}/env-vars`);
   if (committed.some((item) => ['NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD', ...captureKeys].includes((item.envVar ?? item).key))) {
     throw new Error('Seed or capture credential was not removed from the service.');
+  }
+  const flags = committed.map(item => item.envVar ?? item).filter(item => item.key === 'NEON_AUTH_EMAIL_LINKS_MODE');
+  if (capture ? (flags.length !== 1 || flags[0].value !== 'capture') : flags.length !== 0) {
+    throw new Error('Capture flag could not be verified. No deploy requested.');
   }
   const deployed = await api('POST', `${path}/deploys`, { imageUrl: e.PREVIEW_IMAGE, clearCache: 'do_not_clear' });
   return { id: service.id, url: service.serviceDetails.url, deployId: deployed.id };
@@ -116,7 +136,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const e = process.env;
   const values = mode === 'deploy' ? Object.fromEntries(readFileSync(e.NEON_AUTH_PREVIEW_ENV_FILE, 'utf8').trimEnd().split('\n')
     .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])) : {};
-  const info = await renderPreview(mode, e, { values });
+  let captureInputs = {};
+  if (mode === 'deploy' && Object.hasOwn(e, 'NEON_AUTH_EMAIL_LINKS_MODE')) {
+    try {
+      captureInputs = {
+        captureScope: JSON.parse(readFileSync(e.NEON_AUTH_CAPTURE_SCOPE_FILE, 'utf8')),
+        captureReview: JSON.parse(readFileSync(e.NEON_AUTH_CAPTURE_REVIEW_FILE, 'utf8')),
+      };
+    } catch { throw new Error('Private non-secret capture review files are required.'); }
+  }
+  const info = await renderPreview(mode, e, { values, ...captureInputs });
   if (mode === 'cleanup') {
     console.log(info ? `Deleted and verified absence of the exact disposable Render service ${info.id}.` : 'No disposable Render service for this run exists.');
   } else if (mode === 'credential') {

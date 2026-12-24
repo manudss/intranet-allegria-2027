@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderPreview } from './render-neon-auth-preview.mjs';
+import { captureFixture } from './test-fixtures/neon-auth-preview-capture.mjs';
 
 const owner = 'tea-dbppb5d9fdbs73f1fqf0';
 const name = 'al-na-14200002-api';
@@ -12,7 +13,7 @@ const env = {
   PREVIEW_RENDER_SERVICE_ID: 'srv-example', RENDER_OWNER_ID: owner,
   RENDER_API_KEY: 'fixture-not-a-real-key', PREVIEW_IMAGE: image, NEON_AUTH_PILOT_EXPIRES_AT: new Date(Date.now() + 3600000).toISOString(),
 };
-function mock({ plan = 'free', present = true, wrongOwner = false, wrongMarker = false, extraEnv = [] } = {}) {
+function mock({ plan = 'free', present = true, wrongOwner = false, wrongMarker = false, extraEnv = [], dropFlagOnSave = false } = {}) {
   const service = { id: 'srv-example', type: 'web_service', name, ownerId: wrongOwner ? 'tea-other' : owner,
     environmentId: null, serviceDetails: { runtime: 'image', plan, url } };
   const writes = [];
@@ -32,7 +33,10 @@ function mock({ plan = 'free', present = true, wrongOwner = false, wrongMarker =
     }
     writes.push({ method, path, body: JSON.parse(body ?? 'null') });
     if (path === '/v1/services' && method === 'POST') { present = true; return json({ service }); }
-    if (path.endsWith('/env-vars') && method === 'PUT') { envVars = JSON.parse(body); return json(envVars); }
+    if (path.endsWith('/env-vars') && method === 'PUT') {
+      envVars = JSON.parse(body).filter(row => !dropFlagOnSave || row.key !== 'NEON_AUTH_EMAIL_LINKS_MODE');
+      return json(envVars);
+    }
     if (path.endsWith('/deploys') && method === 'POST') return json({ id: 'dep-example' });
     if (path === '/v1/services/srv-example' && method === 'DELETE') { present = false; return new Response(null, { status: 204 }); }
     throw new Error(`Unrecognized fixture write: ${path}`);
@@ -81,6 +85,32 @@ test('accepts only the fictional seed and rejects any SMTP credential handoff on
   ] });
   await assert.rejects(renderPreview('credential', env, api), /fictional seed only/);
   assert.deepEqual(api.writes, []);
+});
+
+test('successful capture readback binds the exact fixture target and sets only one non-secret flag', async () => {
+  const { scope, review } = captureFixture();
+  const api = mock();
+  const values = Object.fromEntries(['DATABASE_URL', 'DB_SSL', 'NEON_AUTH_SERVICE_EMAIL', 'NEON_AUTH_SERVICE_PASSWORD', 'FAMILY_HEALTH_ENCRYPTION_KEY'].map((key) => [key, 'fixture']));
+  const mode = { NEON_AUTH_EMAIL_LINKS_MODE: 'capture', NEON_AUTH_CAPTURE_BRANCH_ID: scope.branchId, NEON_AUTH_EXPECTED_RUNTIME_SHA: scope.sourceSha };
+  const inputs = { captureScope: scope, captureReview: review, values: { ...values, NEON_AUTH_APP_ORIGIN: url, NEON_AUTH_BASE_URL: review.issuer } };
+  const current = { ...env, ...mode, NEON_AUTH_PILOT_EXPIRES_AT: scope.expiresAt };
+  await renderPreview('deploy', current, { ...api, ...inputs });
+  assert.deepEqual(api.writes.map(({ method }) => method), ['PUT', 'POST']);
+  assert.deepEqual(api.writes[0].body.filter(({ key }) => key.includes('CAPTURE') || key === 'NEON_AUTH_EMAIL_LINKS_MODE'), [{ key: 'NEON_AUTH_EMAIL_LINKS_MODE', value: 'capture' }]);
+  assert.equal(api.writes[1].body.imageUrl, scope.image);
+  const incomplete = mock({ dropFlagOnSave: true });
+  await assert.rejects(renderPreview('deploy', current, { ...incomplete, ...inputs }), /No deploy requested/);
+  assert.deepEqual(incomplete.writes.map(({ method }) => method), ['PUT']);
+  for (const [override, badInputs] of [
+    [{}, { captureReview: undefined }], [{}, { captureReview: { ...review, magicNewRegistration: true } }],
+    [{ NEON_AUTH_CAPTURE_BRANCH_ID: 'br-wrong' }, {}], [{ NEON_AUTH_EXPECTED_RUNTIME_SHA: 'd'.repeat(40) }, {}],
+    [{ PREVIEW_IMAGE: current.PREVIEW_IMAGE.replaceAll('a'.repeat(64), 'd'.repeat(64)) }, {}],
+    [{}, { values: { ...inputs.values, NEON_AUTH_CAPTURE_SMTP_PASSWORD: 'DO_NOT_EMIT' } }],
+  ]) {
+    const failed = mock();
+    await assert.rejects(renderPreview('deploy', { ...current, ...override }, { ...failed, ...inputs, ...badInputs }));
+    assert.deepEqual(failed.writes, []);
+  }
 });
 
 test('refuses a workspace marker mismatch without making any write', async () => {

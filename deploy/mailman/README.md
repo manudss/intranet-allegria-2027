@@ -73,7 +73,7 @@ La répétition locale a branché ce signal sur une file de test et exécuté le
 
 ### Domaine des listes et données d'essai
 
-`ALEGRIA_MAILMAN_LIST_DOMAIN` désigne le domaine des adresses de liste à fournir au futur point de configuration. `liste.alegria2027.fr` est le domaine prévu pour les listes réelles. Aucun service ne s'active en lisant cette variable ; la configuration effective du fournisseur Mailman reste à faire. Les alias existants ne changent pas par renommage. L'adaptateur garde ses écritures réservées aux domaines `.example` sur la boucle locale.
+`ALEGRIA_MAILMAN_LIST_DOMAIN` désigne le domaine des adresses de liste à fournir au futur point de configuration. `liste.alegria2027.fr` est le seul domaine accepté en mode production. Le constructeur refuse aussi le domaine de recette avant toute requête si le mode est production. Aucun service ne s'active en lisant cette variable ; la configuration effective du fournisseur Mailman reste à faire. Les alias existants ne changent pas par renommage. L'adaptateur garde ses écritures réservées aux domaines `.example` sur la boucle locale.
 
 Le banc peuple une base PostgreSQL éphémère avec cinq comptes fictifs et leurs bénévoles liés, puis crée cinq listes d'exemple (équipe, responsables, commissions, tous les bénévoles de la commission et COPIL). Les comptes d'essai n'ont pas de mot de passe ni d'authentification de production, et les adresses injectées ne sont considérées vérifiées que dans le banc. Aucune écriture dans l'intranet de production, aucun envoi de bienvenue, aucun accès à un relais réel. Un essai vers la boîte Mailpit d'Alegria exige une voie d'accès distinctement autorisée ; les identifiants prévus pour un autre service ne sont pas utilisés.
 

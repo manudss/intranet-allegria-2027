@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALEGRIA_PRODUCTION_LIST_DOMAIN,
   ALEGRIA_STAGE_LIST_DOMAIN,
   buildManagedListAddress,
   mailingListDomain,
@@ -16,6 +17,7 @@ describe('Domaine des listes et exemples de recette', () => {
     for (const value of [
       undefined,
       'https://liste.alegria2027.fr',
+      'another-dedicated.alegria2027.fr',
       'lists.alegria.example',
       'test.alegria2027.fr',
       'mailpit.alegria2027.fr',
@@ -67,6 +69,40 @@ describe('Domaine des listes et exemples de recette', () => {
     ).rejects.toThrow('configured Mailman stage');
     await expect(
       core.reconcileIsolated({ ...first.spec, address: `alegria-dev-dev01-exemple@${test}` }),
+    ).rejects.toThrow('loopback lab');
+  });
+
+  it('refuse en prod un domaine de recette et toute écriture distante même avec le bon domaine', async () => {
+    const doNotFetch: typeof fetch = () => {
+      throw new Error('Unexpected network call');
+    };
+    const configuration = {
+      mode: 'production' as const,
+      endpoint: 'https://private-core.example/3.1/',
+      username: 'fixture',
+      password: 'fixture',
+    };
+    expect(
+      () =>
+        new MailmanCore({ ...configuration, listDomain: ALEGRIA_STAGE_LIST_DOMAIN }, doNotFetch),
+    ).toThrow('does not match');
+    const core = new MailmanCore(
+      { ...configuration, listDomain: ALEGRIA_PRODUCTION_LIST_DOMAIN },
+      doNotFetch,
+    );
+    const first = projectVolunteerLists(volunteerMailingLabSeed().snapshot)[0];
+    if (!first.ready) throw new Error('Fixture must project');
+    await expect(
+      core.preview({
+        ...first.spec,
+        address: `alegria-dev-dev01-exemple@${ALEGRIA_STAGE_LIST_DOMAIN}`,
+      }),
+    ).rejects.toThrow('configured Mailman domain');
+    await expect(
+      core.reconcileIsolated({
+        ...first.spec,
+        address: `alegria-exemple@${ALEGRIA_PRODUCTION_LIST_DOMAIN}`,
+      }),
     ).rejects.toThrow('loopback lab');
   });
 

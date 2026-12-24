@@ -7,7 +7,7 @@ import hashlib
 import hmac
 import re
 
-HOST_RE = re.compile(r'alegria-mailman-pr[1-9][0-9]{0,5}\.onrender\.com')
+HOST_RE = re.compile(r'alegria-mailman-pr[1-9][0-9]{0,5}(?:-[a-z0-9]{1,24}){0,2}\.onrender\.com')
 USER = 'recette'
 MAX_LIFETIME = timedelta(hours=4)
 
@@ -21,7 +21,7 @@ class Access:
     def allowed(self, host, forwarded_proto, authorization, now):
         if host != self.hostname or forwarded_proto != 'https' or now >= self.expires:
             return False
-        if not isinstance(authorization, str) or not authorization.startswith('Basic ') or len(authorization) > 220:
+        if not isinstance(authorization, str) or authorization[:6].lower() != 'basic ' or len(authorization) > 220:
             return False
         try:
             user, password = base64.b64decode(authorization[6:], validate=True).split(b':', 1)

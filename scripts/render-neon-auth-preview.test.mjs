@@ -86,3 +86,14 @@ test('hands the optional private capture values to the same job and refuses a pa
   const none = mock();
   assert.deepEqual((await renderPreview('credential', env, none)).capture, {});
 });
+
+test('review preview allows a fictional seed and rejects all SMTP credential handoffs', async () => {
+  const review = { ...env, GITHUB_REF: 'refs/heads/feat/neon-auth-review' };
+  assert.deepEqual((await renderPreview('credential', review, mock())).capture, {});
+  const api = mock({ extraEnv: [
+    { key: 'NEON_AUTH_CAPTURE_SMTP_USERNAME', value: 'fixture-user' },
+    { key: 'NEON_AUTH_CAPTURE_SMTP_PASSWORD', value: 'fixture-secret' },
+  ] });
+  await assert.rejects(renderPreview('credential', review, api), /fictional seed only/);
+  assert.deepEqual(api.writes, []);
+});

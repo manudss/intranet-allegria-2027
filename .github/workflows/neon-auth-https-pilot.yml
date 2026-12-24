@@ -2,11 +2,12 @@ name: Branch-only Neon Auth HTTPS pilot
 
 on:
   push:
-    branches: [feat/neon-managed-auth]
+    branches: [feat/neon-managed-auth, feat/neon-auth-review]
 
 permissions:
   actions: read
   contents: read
+  pull-requests: read
   packages: write
 
 concurrency:
@@ -38,7 +39,16 @@ jobs:
           set -euo pipefail
           git diff --quiet HEAD^ HEAD
           parent=$(git rev-parse HEAD^)
-          gh run list --workflow ci.yml --commit "$parent" --branch feat/neon-managed-auth --event push --limit 10 --json conclusion --jq '[.[] | select(.conclusion == "success")] | length' | grep -Ex '[1-9][0-9]*'
+          case "$GITHUB_REF_NAME" in
+            feat/neon-managed-auth|feat/neon-auth-review) ;;
+            *) exit 1 ;;
+          esac
+          gh run list --workflow ci.yml --commit "$parent" --branch "$GITHUB_REF_NAME" --event push --limit 10 --json conclusion --jq '[.[] | select(.conclusion == "success")] | length' | grep -Ex '[1-9][0-9]*'
+          if [[ "$GITHUB_REF_NAME" == 'feat/neon-auth-review' ]]; then
+            pr=$(gh api 'repos/manudss/intranet-allegria-2027/pulls?state=open&base=main&head=manudss%3Afeat%2Fneon-auth-review')
+            jq -e --arg sha "$GITHUB_SHA" 'length == 1 and (.[0] | .draft == true and .head.sha == $sha and .head.ref == "feat/neon-auth-review" and .head.repo.full_name == "manudss/intranet-allegria-2027" and .base.repo.full_name == "manudss/intranet-allegria-2027" and .base.ref == "main")' <<< "$pr"
+            jq -r '.[0].number | "Review preview for draft PR #\(.)."' <<< "$pr" >> "$GITHUB_STEP_SUMMARY"
+          fi
           test "$RENDER_OWNER_ID" = 'tea-dagn51gu01pc738kbmgg'
           test "$RENDER_ENVIRONMENT_ID" = 'evm-dbhn6u8ae00c73e74u8g'
           printf 'NEON_AUTH_PREVIEW_ENV_FILE=%s/neon-https-pilot.env\nNEON_AUTH_PILOT_SEED_FILE=%s/neon-https-seed.env\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"

@@ -11,7 +11,7 @@ export async function proofBranch(mode, e, { fetcher = fetch, onCreate = () => {
   const run = e.GITHUB_RUN_ID ?? '';
   const attempt = e.GITHUB_RUN_ATTEMPT ?? '';
   if (e.GITHUB_ACTIONS !== 'true' || e.GITHUB_REPOSITORY !== 'manudss/intranet-allegria-2027' ||
-      e.GITHUB_REF !== 'refs/heads/feat/neon-managed-auth' ||
+      !['refs/heads/feat/neon-managed-auth', 'refs/heads/feat/neon-auth-review'].includes(e.GITHUB_REF) ||
       !/^[1-9][0-9]{0,18}$/.test(run) || !/^[1-9][0-9]{0,4}$/.test(attempt) ||
       !/^[a-z0-9-]{1,60}$/.test(projectId) || !e.NEON_API_KEY || !['create', 'cleanup'].includes(mode)) {
     throw new Error('Refusing any non-pilot branch, repository or workflow attempt.');

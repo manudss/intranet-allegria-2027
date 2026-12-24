@@ -13,7 +13,7 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
   const pr = e.PR_NUMBER ?? '';
   const run = e.GITHUB_RUN_ID ?? '';
   const attempt = e.GITHUB_RUN_ATTEMPT ?? '';
-  const pilot = e.GITHUB_ACTIONS === 'true' && e.GITHUB_REF === 'refs/heads/feat/neon-managed-auth' && !pr &&
+  const pilot = e.GITHUB_ACTIONS === 'true' && ['refs/heads/feat/neon-managed-auth', 'refs/heads/feat/neon-auth-review'].includes(e.GITHUB_REF) && !pr &&
     /^[1-9][0-9]{0,18}$/.test(run) && /^[1-9][0-9]{0,4}$/.test(attempt) &&
     e.NEON_AUTH_HOSTED_PILOT === 'true' && e.RENDER_OWNER_ID === 'tea-dagn51gu01pc738kbmgg' &&
     e.RENDER_ENVIRONMENT_ID === 'evm-dbhn6u8ae00c73e74u8g';
@@ -83,6 +83,9 @@ export async function renderPreview(mode, e, { fetcher = fetch, values = {} } = 
     const password = seeds[0]?.value;
     if (seeds.length !== 1 || !/^[A-Za-z0-9]{24,128}$/.test(password ?? '')) throw new Error('The private hosted seed credential was not supplied correctly.');
     const supplied = captureKeys.map(rows);
+    if (e.GITHUB_REF === 'refs/heads/feat/neon-auth-review' && supplied.some((items) => items.length)) {
+      throw new Error('The review pilot accepts the fictional seed only, not mail capture credentials.');
+    }
     if (supplied.some((items) => items.length > 1) || supplied[0].length !== supplied[1].length) {
       throw new Error('The private capture handoff must carry both SMTP values or neither.');
     }

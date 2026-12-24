@@ -16,7 +16,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   const pr = env.PR_NUMBER ?? '';
   const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
   const proof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run) && !pr;
-  const hosted = proof && env.NEON_AUTH_HOSTED_PILOT === 'true' && env.GITHUB_REF === 'refs/heads/feat/neon-managed-auth';
+  const hosted = proof && env.NEON_AUTH_HOSTED_PILOT === 'true' && ['refs/heads/feat/neon-managed-auth', 'refs/heads/feat/neon-auth-review'].includes(env.GITHUB_REF);
   const localProof = proof && !hosted;
   const expectedName = proof ? `preview/neon-auth-proof-${run}` : `preview/pr-${pr}`;
   const branch = env.NEON_BRANCH_ID ?? '';

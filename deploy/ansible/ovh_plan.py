@@ -47,19 +47,26 @@ def authorize(client, secret):
 
 
 def inspector(service, image, get):
-    if not SERVICE.fullmatch(service) or not IMAGE_ID.fullmatch(image) or image in ('.', '..'):
+    if not SERVICE.fullmatch(service) or (image and (not IMAGE_ID.fullmatch(image) or image in ('.', '..'))):
         raise ValueError('invalid approved service or image identifier')
     path = f'/vps/{service}'
     server = get(path)
-    if server.get('name') != service or server.get('state') != 'running' or server.get('lockStatus', {}).get('locked') is not False:
-        raise ValueError('expected service not confirmed running and unlocked')
+    if server.get('name') != service:
+        raise ValueError('wrong VPS readback')
     available = get(path + '/images/available')
-    if not isinstance(available, list) or image not in available:
-        raise ValueError('selected image absent from the exact service catalog')
-    selected = get(path + '/images/available/' + quote(image, safe=''))
-    if selected.get('id') != image or not isinstance(selected.get('name'), str):
-        raise ValueError('selected image readback did not match its catalog entry')
-    return {'mode': 'read-only', 'service': service, 'zone': server.get('zone'), 'image': selected,
+    if (not isinstance(available, list) or not 1 <= len(available) <= 250 or
+            not all(isinstance(i, str) and IMAGE_ID.fullmatch(i) and i not in ('.', '..') for i in available)):
+        raise ValueError('unexpected image catalog')
+    selected = None
+    if image:
+        if image not in available:
+            raise ValueError('selected image absent from the exact service catalog')
+        selected = get(path + '/images/available/' + quote(image, safe=''))
+        if selected.get('id') != image or not isinstance(selected.get('name'), str):
+            raise ValueError('selected image readback did not match its catalog entry')
+        selected = {'id': selected['id'], 'name': selected['name']}
+    return {'mode': 'read-only', 'service': service, 'zone': server.get('zone'), 'state': server.get('state'),
+            'image_ids': available if selected is None else None, 'image': selected,
             'rebuild_submitted': False, 'new_host_identity_verified': False,
             'iam_rebuild_authority_verified': False}
 
@@ -87,12 +94,12 @@ def task_disposition(task, expected_id):
 
 def main():
     args = argparse.ArgumentParser()
-    args.add_argument('--image', required=True)
+    args.add_argument('--image', default='')
     options = args.parse_args()
     try:
         service = os.environ.get('OVH_READONLY_SERVICE', '')
-        if not SERVICE.fullmatch(service) or not IMAGE_ID.fullmatch(options.image) or options.image in ('.', '..'):
-            raise ValueError('exact approved service and image IDs are required')
+        if not SERVICE.fullmatch(service) or (options.image and (not IMAGE_ID.fullmatch(options.image) or options.image in ('.', '..'))):
+            raise ValueError('exact approved service and a valid optional image ID are required')
         token = authorize(os.environ.get('OVH_READONLY_CLIENT_ID'), os.environ.get('OVH_READONLY_CLIENT_SECRET'))
 
         def get(path):

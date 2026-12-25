@@ -28,6 +28,11 @@ class TestInspect(unittest.TestCase):
         self.assertFalse(result['new_host_identity_verified'])
         self.assertFalse(result['iam_rebuild_authority_verified'])
 
+    def test_first_run_can_list_exact_target_without_an_image_id(self):
+        result = inspector(SERVICE, None, FIXTURE.__getitem__)
+        self.assertEqual(result['image_ids'], [IMAGE])
+        self.assertIsNone(result['image'])
+
     def test_bad_paths_and_wrong_image(self):
         for service, image in ((SERVICE + '/other', IMAGE), (SERVICE, '..'), (SERVICE, 'ubuntu-missing')):
             with self.subTest(service=service, image=image), self.assertRaises(ValueError):

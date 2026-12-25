@@ -3,8 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       image_id:
-        description: Exact image ID to confirm in the OVH API catalog
-        required: true
+        description: Leave blank to find IDs; provide an ID to confirm the image name
+        required: false
         type: string
 permissions:
   contents: read

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REPO, WORKSPACE, request, target, candidate, render, neon, verifyDbUri, smoke, publish } from './alegria-preview2.mjs';
+import { REPO, WORKSPACE, request, target, candidate, classify, requirePreviewEnvironment, render, neon, verifyDbUri, smoke, managedSmoke, managedDemoPassword, publish } from './alegria-preview2.mjs';
 
 const repo = { full_name: REPO, default_branch: 'main', owner: { id: 1046806 } };
 const envelope = { repository: repo, action: 'created', issue: { number: 97, state: 'open', pull_request: {} },
@@ -54,6 +54,99 @@ test('accepts the exact head of an internal stacked/draft PR, rejects an updated
   assert.throws(() => candidate({ ...pr, state: 'closed' }, '97'));
   assert.throws(() => candidate({ ...pr, head: { sha: SHA, repo: { ...repo, owner: { id: 2 } } } }, '97'));
   assert.throws(() => candidate({ ...pr, base: { ...pr.base, repo: { ...repo, full_name: 'fo/repo' } } }, '97'));
+});
+
+test('detects the actual managed migration and tool at the exact SHA independently of the annuaire', async () => {
+  for (const [pr, migration, tool, annuaire, want] of [
+    ['98', false, false, false, { profile: 'standard', auth: 'legacy' }],
+    ['98', true, true, false, { profile: 'standard', auth: 'managed' }],
+    ['97', true, true, true, { profile: 'annuaire', auth: 'managed' }],
+    ['97', false, false, true, { profile: 'annuaire', auth: 'legacy' }],
+    ['98', true, false, false, null], ['98', false, true, false, null], ['97', true, true, false, null],
+  ]) {
+    const call = async (method, url, body, absent) => {
+      assert.equal(method, 'GET'); assert.equal(body, undefined); assert.equal(absent, true);
+      assert.ok(url.endsWith(`?ref=${SHA}`));
+      const present = url.includes('NeonManagedIdentity.ts') ? migration : url.includes('provision-neon-auth-preview') ? tool : annuaire;
+      return present ? { type: 'file' } : null;
+    };
+    if (want) assert.deepEqual(await classify(pr, SHA, call), want);
+    else await assert.rejects(classify(pr, SHA, call), /Incomplete/);
+  }
+  await assert.rejects(classify('98', SHA, async () => ({ type: 'symlink' })), /named file/);
+  const mt = target('97', '123456', '1', 'managed');
+  assert.equal(mt.origin, 'https://al-pr97-api-123456.onrender.com');
+  assert.equal(mt.branch, 'preview/al-pr97-api-123456');
+  assert.notEqual(mt.branch, t.branch);
+});
+
+test('the environment must have a single exact main branch rule, not a tag or a PR selector', async () => {
+  const env = { name: 'alegria-preview2', deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
+  const main = { name: 'main', type: 'branch' };
+  const check = (policy, environment = env) => requirePreviewEnvironment(async (verb, path) => {
+    assert.equal(verb, 'GET');
+    const expected = `/repos/${REPO}/environments/alegria-preview2`;
+    if (path === expected) return environment;
+    assert.equal(path, `${expected}/deployment-branch-policies`);
+    return policy;
+  });
+  await check({ total_count: 1, branch_policies: [main] });
+  for (const rule of [{ name: 'main', type: 'tag' }, { name: '*', type: 'branch' }, { name: 'refs/pull/*/merge', type: 'branch' }]) {
+    await assert.rejects(check({ total_count: 1, branch_policies: [rule] }));
+  }
+  await assert.rejects(check({ total_count: 2, branch_policies: [main] }));
+  await assert.rejects(check({ total_count: 1, branch_policies: [main] }, { ...env, name: 'preproduction' }));
+  await assert.rejects(check({ total_count: 1, branch_policies: [main] }, { ...env, deployment_branch_policy: null }));
+});
+
+test('managed demo passwords are derived per exact SHA and run without returning the root', () => {
+  const mt = target('97', '123456', '1', 'managed');
+  const root = 'fixtureroot'.repeat(4);
+  const value = managedDemoPassword(root, mt, SHA);
+  assert.match(value, /^[a-f0-9]{64}$/);
+  assert.equal(managedDemoPassword(root, mt, SHA), value);
+  assert.notEqual(managedDemoPassword(root, target('97', '123457', '1', 'managed'), SHA), value);
+  assert.notEqual(managedDemoPassword(root, mt, 'a'.repeat(40)), value);
+  for (const [key, location, revision] of [['short', mt, SHA], [root, t, SHA], [root, mt, 'not-a-sha']]) {
+    assert.throws(() => managedDemoPassword(key, location, revision));
+  }
+});
+
+test('real managed smoke consumes only the per-run credential and verifies both roles and logout on that host', async () => {
+  const mt = target('97', '123456', '1', 'managed');
+  const password = 'abc123'.repeat(5);
+  let active = false;
+  let user = '';
+  const calls = [];
+  const fetcher = async (url, opts) => {
+    const u = new URL(url);
+    assert.equal(u.origin, mt.origin);
+    assert.equal(opts.redirect, 'error');
+    assert.equal(opts.headers.origin, mt.origin);
+    calls.push(u.pathname);
+    if (u.pathname === '/api/auth/login') {
+      const credential = JSON.parse(opts.body);
+      assert.equal(credential.password, password);
+      assert.equal(opts.method, 'POST');
+      user = credential.email.split('@')[0];
+      active = true;
+      return new Response('{}', { status: 201, headers: { 'set-cookie': '__Secure-neon-auth.session_token=fixture; Secure; HttpOnly' } });
+    }
+    assert.equal(opts.headers.cookie, '__Secure-neon-auth.session_token=fixture');
+    if (u.pathname === '/api/auth/logout') {
+      assert.equal(opts.method, 'POST');
+      active = false;
+      return new Response(null, { status: 204 });
+    }
+    if (u.pathname === '/api/users/me') return Response.json({ roles: [user === 'admin' ? 'ADMIN' : 'HEALTH'] }, {
+      status: active ? 200 : 401, headers: { 'cache-control': 'no-store' },
+    });
+    assert.equal(u.pathname, '/api/users/admin/people');
+    return new Response('', { status: user === 'admin' ? 200 : 403 });
+  };
+  await managedSmoke(mt, password, fetcher);
+  assert.equal(calls.filter((x) => x === '/api/auth/logout').length, 2);
+  await assert.rejects(managedSmoke({ origin: 'https://attacker.example' }, password, fetcher));
 });
 
 const renderEnv = { RENDER_API_KEY: 'second-key-test', PREVIEW2_PROFILE: 'annuaire', PREVIEW2_RUNTIME_IMAGE: `ghcr.io/${REPO}@sha256:${'c'.repeat(64)}` };
@@ -188,7 +281,7 @@ test('annuaire smoke checks same-origin config, private API and excludes the Mai
 
 const f = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const ignored = (w) => [...f(`.github/workflows/${w}.yml`).matchAll(/^\s+- '([^']+)'$/gm)].map((m) => m[1]);
-const onlyRelay = ['.github/workflows/alegria-preview2.yml', '.github/workflows/alegria-preview2-checks.yml', 'scripts/alegria-preview2.mjs', 'scripts/alegria-preview2.test.mjs', 'docs/alegria-preview2.md',
+const onlyRelay = ['.github/workflows/alegria-preview2.yml', '.github/workflows/alegria-preview2-checks.yml', 'scripts/alegria-preview2.mjs', 'scripts/alegria-preview2.test.mjs', 'scripts/provision-neon-auth-preview.mjs', 'scripts/provision-neon-auth-preview.test.mjs', 'docs/alegria-preview2.md',
   ...['ci', 'neon-db', 'oracle-demo-deploy', 'pr-previews', 'prod-image'].map((w) => `.github/workflows/${w}.yml`), 'scripts/render-pr-previews.test.mjs'].sort();
 
 test('only the exact relay change suppresses normal push deliveries, not a mixed change', () => {
@@ -222,12 +315,18 @@ test('issue_comment is the sole deployment entry, privileged job checks out trus
   assert.doesNotMatch(w, /^  (push|pull_request_target|workflow_dispatch|workflow_run):/m);
   assert.doesNotMatch(w, /pr-preview-lyam\.yml|secrets\.RENDER_API_KEY|ALLEG(?:R|L)IA_PROD|FAMILY_RESEND/);
   const build = w.split('\n  build:')[1].split('\n  deploy:')[0];
-  assert.doesNotMatch(build, /NEON_API_KEY|RENDER_LYAM_PREVIEW_API_KEY|SMTP/);
+  assert.match(w, /github\.workflow_ref == 'manudss\/intranet-allegria-2027\/\.github\/workflows\/alegria-preview2\.yml@refs\/heads\/main'/);
+  assert.match(w, /github\.workflow_sha == github\.sha/);
+  assert.doesNotMatch(build, /environment:|NEON_API_KEY|RENDER_LYAM_PREVIEW_API_KEY|SMTP/);
   const deploy = w.split('\n  deploy:')[1];
+  assert.match(deploy, /environment:\n      name: alegria-preview2\n      deployment: false/);
+  assert.match(deploy, /require-managed-inputs[\s\S]*neon-create[\s\S]*managed-create[\s\S]*docker run[\s\S]*managed-smoke[\s\S]*publish/);
+  assert.doesNotMatch(w, /PREVIEW2_CAPTURE|secrets\.ALEGRIA_PREVIEW2.*SMTP/);
+  assert.doesNotMatch(build, /ALEGRIA_PREVIEW2_DEMO_ROOT/);
   assert.match(deploy, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(deploy, /ref: \$\{\{ needs\.authorize/);
   assert.match(deploy, /neon-create[\s\S]*render-create[\s\S]*smoke[\s\S]*publish/);
-  assert.match(deploy, /always\(\) && steps\.render\.outputs\.id != ''/);
+  assert.match(deploy, /publish\n[\s\S]*?uses: actions\/upload-artifact@[0-9a-f]{40} # v4\.6\.2\n        continue-on-error: true\n        timeout-minutes: 2\n[\s\S]*?path: \$\{\{ runner\.temp \}\}\/alegria-preview2-verified-links\.md[\s\S]*?lease[\s\S]*?always\(\) && steps\.render\.outputs\.id != ''/);
 });
 
 const publicationEnv = { PREVIEW2_SHA: SHA, PREVIEW2_PROFILE: 'annuaire', PREVIEW2_CREATED_SERVICE: renderSvc.id,
@@ -236,9 +335,12 @@ const prLookup = `GET /repos/${REPO}/pulls/97`;
 const commentPost = `POST /repos/${REPO}/issues/97/comments`;
 const pull97 = { number: 97, state: 'open', head: { repo, sha: SHA }, base: { repo, ref: 'internal-base' } };
 
-test('publishes only the exact verified HTTPS preview, recording the durable summary before the comment', async () => {
+test('records exact verified links and durable summary before the optional comment', async () => {
   let summary = '';
+  let liveLinks = '';
   const api = mock({ [prLookup]: () => j(pull97), [commentPost]: ({ body }) => {
+    assert.equal(liveLinks.trim(), body.body.trim());
+    assert.doesNotMatch(liveLinks, /srv-|br-|fixture-github-token/);
     assert.match(summary, /Render: srv-abcdef01234567890/);
     assert.match(body.body, new RegExp(t.origin));
     assert.match(body.body, new RegExp(SHA));
@@ -247,18 +349,21 @@ test('publishes only the exact verified HTTPS preview, recording the durable sum
     assert.doesNotMatch(body.body, /fixture-github-token/);
     return j({ id: 192, html_url: 'http://irrelevant.invalid' }, 201);
   } });
-  assert.equal(await publish(t, '97', publicationEnv, { ...api, now: () => now, writeSummary: (message) => { summary = message; } }), 'comment-and-summary');
+  assert.equal(await publish(t, '97', publicationEnv, { ...api, now: () => now, writeSummary: (message) => { summary = message; }, writeLiveLinks: (message) => { liveLinks = message; } }), 'comment-and-summary');
   assert.deepEqual(api.calls.map(({ method }) => method), ['GET', 'POST']);
 });
 
-test('a denied or uncertain comment retains the verified summary and reports no raw error data', async () => {
+test('a denied or uncertain comment retains the downloadable verified links and reports no raw error data', async () => {
   for (const [status, commentResponse] of [[403, () => j({ message: 'must-not-log' }, 403)], [422, () => j({ message: 'must-not-log' }, 422)],
     [null, () => { throw new Error('must-not-log'); }], [null, () => j({})]]) {
     let summary = '';
+    let liveLinks = '';
     const warnings = [];
     const api = mock({ [prLookup]: () => j(pull97), [commentPost]: commentResponse });
-    assert.equal(await publish(t, '97', publicationEnv, { ...api, now: () => now, writeSummary: (message) => { summary = message; }, warn: (msg) => warnings.push(msg) }), 'summary-only');
+    assert.equal(await publish(t, '97', publicationEnv, { ...api, now: () => now, writeSummary: (message) => { summary = message; }, writeLiveLinks: (message) => { liveLinks = message; }, warn: (msg) => warnings.push(msg) }), 'without-comment');
     assert.match(summary, new RegExp(t.origin));
+    assert.match(liveLinks, new RegExp(`${t.origin}/recette-annuaire`));
+    assert.doesNotMatch(liveLinks, /srv-|br-|fixture-github-token/);
     assert.equal(warnings.length, 1);
     if (status) assert.match(warnings[0], new RegExp(`HTTP ${status}`));
     assert.doesNotMatch(warnings[0], /must-not-log|fixture-github-token|onrender/);
@@ -270,7 +375,7 @@ test('an expired preview, an updated PR, or an unavailable summary must not send
   for (const [pull, env, expectedReads] of [[pull97, { ...publicationEnv, PREVIEW2_EXPIRES: new Date(now).toISOString() }, 0],
     [{ ...pull97, head: { repo, sha: 'a'.repeat(40) } }, publicationEnv, 1], [pull97, publicationEnv, 1]]) {
     const api = mock({ [prLookup]: () => j(pull) });
-    await assert.rejects(publish(t, '97', env, { ...api, now: () => now, writeSummary: () => { throw new Error('unavailable'); } }));
+    await assert.rejects(publish(t, '97', env, { ...api, now: () => now, writeLiveLinks: () => {}, writeSummary: () => { throw new Error('unavailable'); } }));
     assert.equal(api.calls.length, expectedReads);
     assert.ok(api.calls.every(({ method }) => method === 'GET'));
   }

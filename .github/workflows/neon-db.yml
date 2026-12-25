@@ -14,6 +14,8 @@ on:
       - '.github/workflows/alegria-preview2-checks.yml'
       - 'scripts/alegria-preview2.mjs'
       - 'scripts/alegria-preview2.test.mjs'
+      - 'scripts/provision-neon-auth-preview.mjs'
+      - 'scripts/provision-neon-auth-preview.test.mjs'
       - 'scripts/render-pr-previews.test.mjs'
       - 'docs/alegria-preview2.md'
   workflow_dispatch:

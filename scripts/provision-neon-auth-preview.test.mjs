@@ -8,7 +8,6 @@ const env = {
   NEON_AUTH_PROVISION_SCOPE: 'fictional-preview-only', NEON_AUTH_APP_ORIGIN: 'https://al-pr93-api.onrender.com',
 };
 const target = '/api/v2/projects/test-project/branches/br-pr93';
-const template = '/api/v2/projects/test-project/branches/br-template';
 const auth = `${target}/auth`;
 const db = 'allegria_auth_preview';
 const owner = 'allegria_auth_preview_owner';
@@ -17,10 +16,16 @@ const child = { id: 'br-pr93', name: 'preview/pr-93', parent_id: 'br-template', 
 const parent = { id: 'br-template', name: 'preview/template', project_id: 'test-project', default: false };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
-function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = false, badConnection = false, signupFails = false, missingDomain = false, activeWebhook = false, wrongSandbox = false } = {}) {
+function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = false, badConnection = false, signupFails = false, missingDomain = false, activeWebhook = false, wrongSandbox = false, settings = env, oauth = [], badVerification = false } = {}) {
   const calls = [];
   let enabled = alreadyHasAuth;
   let signupClosed = false;
+  let verifyOnSignup;
+  let verifyOnSignin;
+  let providers = oauth;
+  const p = `/api/v2/projects/${settings.NEON_PROJECT_ID}/branches/${settings.NEON_BRANCH_ID}`;
+  const templatePath = `/api/v2/projects/${settings.NEON_PROJECT_ID}/branches/${parentBranch.id}`;
+  const authPath = `${p}/auth`;
   let revokeOnReset = false;
   let mail = {};
   let magic = {};
@@ -36,44 +41,49 @@ function fake({ parentBranch = parent, childBranch = child, alreadyHasAuth = fal
       return signupFails ? json({}, 403) : json({ user: { id: 'provider-user', email: body.email } });
     }
     if (method === 'GET') {
-      if (path === target) return json({ branch: childBranch });
-      if (path === template) return json({ branch: parentBranch });
-      if (path === auth) return enabled ? json({ auth_provider: 'better_auth', branch_id: child.id, db_name: db, base_url: base }) : json({}, 404);
-      if (path === `${auth}/email_and_password`) return json({ disable_sign_up: signupClosed, enabled: true, require_email_verification: false, revoke_sessions_on_password_reset: revokeOnReset });
-      if (path === `${auth}/webhooks`) return json({ enabled: activeWebhook });
-      if (path === `${auth}/email_provider`) return json({ ...mail, password: undefined, ...(wrongSandbox ? { host: 'outside.example.test' } : {}) });
-      if (path === `${auth}/plugins`) return json({ magic_link: magic });
-      if (path === `${auth}/domains`) return json({ domains: missingDomain ? [] : [{ domain: env.NEON_AUTH_APP_ORIGIN }] });
-      if (path === `${auth}/allow_localhost`) return json({ allow_localhost: false });
-      if (path === `${target}/roles`) return json({ roles: [] });
-      if (path === `${target}/databases`) return json({ databases: [] });
-      if (path === `${target}/endpoints`) return json({ endpoints: [{ id: 'ep-test', branch_id: child.id, type: 'read_write' }] });
+      if (path === p) return json({ branch: childBranch });
+      if (path === templatePath) return json({ branch: parentBranch });
+      if (path === authPath) return enabled ? json({ auth_provider: 'better_auth', branch_id: childBranch.id, db_name: db, base_url: base }) : json({}, 404);
+      if (path === `${authPath}/email_and_password`) return json({ disable_sign_up: signupClosed, enabled: true, require_email_verification: false, revoke_sessions_on_password_reset: revokeOnReset, send_verification_email_on_sign_up: verifyOnSignup,
+        send_verification_email_on_sign_in: badVerification || verifyOnSignin });
+      if (path === `${authPath}/webhooks`) return json({ enabled: activeWebhook });
+      if (path === `${authPath}/email_provider`) return json({ ...mail, password: undefined, ...(wrongSandbox ? { host: 'outside.example.test' } : {}) });
+      if (path === `${authPath}/oauth_providers`) return json({ providers });
+      if (path === `${authPath}/plugins`) return json({ magic_link: magic });
+      if (path === `${authPath}/domains`) return json({ domains: missingDomain ? [] : [{ domain: settings.NEON_AUTH_APP_ORIGIN }] });
+      if (path === `${authPath}/allow_localhost`) return json({ allow_localhost: false });
+      if (path === `${p}/roles`) return json({ roles: [] });
+      if (path === `${p}/databases`) return json({ databases: [] });
+      if (path === `${p}/endpoints`) return json({ endpoints: [{ id: 'ep-test', branch_id: childBranch.id, type: 'read_write' }] });
       if (path.endsWith('/connection_uri')) {
-        assert.equal(url.searchParams.get('branch_id'), child.id);
+        assert.equal(url.searchParams.get('branch_id'), childBranch.id);
         assert.equal(url.searchParams.get('endpoint_id'), 'ep-test');
         const picked = badConnection ? 'ep-another' : 'ep-test';
         const pooled = url.searchParams.get('pooled') === 'true' ? '-pooler' : '';
         return json({ uri: `postgresql://${owner}:fixture@${picked}${pooled}.eu-west-1.aws.neon.tech/${db}` });
       }
     }
-    if (method === 'POST' && path === `${target}/roles`) return json({ role: { name: owner, branch_id: child.id } });
-    if (method === 'POST' && path === `${target}/databases`) return json({ database: { name: db, owner_name: owner, branch_id: child.id } });
-    if (method === 'POST' && path === auth) {
+    if (method === 'POST' && path === `${p}/roles`) return json({ role: { name: owner, branch_id: childBranch.id } });
+    if (method === 'POST' && path === `${p}/databases`) return json({ database: { name: db, owner_name: owner, branch_id: childBranch.id } });
+    if (method === 'POST' && path === authPath) {
       assert.deepEqual(body, { auth_provider: 'better_auth', database_name: db });
       enabled = true;
       return json({ auth_provider: 'better_auth', base_url: base });
     }
-    if (method === 'PATCH' && path === `${auth}/email_and_password`) {
+    if (method === 'PATCH' && path === `${authPath}/email_and_password`) {
       signupClosed = body.disable_sign_up;
+      verifyOnSignup = body.send_verification_email_on_sign_up;
+      verifyOnSignin = body.send_verification_email_on_sign_in;
       revokeOnReset = body.revoke_sessions_on_password_reset;
-    } else if (method === 'PATCH' && path === `${auth}/email_provider`) mail = body;
-    else if (method === 'PATCH' && path === `${auth}/plugins/magic-link`) magic = body;
-    else if (method === 'PUT' && path === `${auth}/users/provider-user/role`) assert.deepEqual(body, { roles: ['admin'] });
-    else if (method === 'POST' && path === `${auth}/domains`) {
+    } else if (method === 'DELETE' && path === `${authPath}/oauth_providers/google`) providers = [];
+    else if (method === 'PATCH' && path === `${authPath}/email_provider`) mail = body;
+    else if (method === 'PATCH' && path === `${authPath}/plugins/magic-link`) magic = body;
+    else if (method === 'PUT' && path === `${authPath}/users/provider-user/role`) assert.deepEqual(body, { roles: ['admin'] });
+    else if (method === 'POST' && path === `${authPath}/domains`) {
       assert.equal(signupClosed, true);
       return new Response(null, { status: 201 });
     }
-    else if (method !== 'PATCH' || path !== `${auth}/allow_localhost`) throw new Error(`Unexpected call: ${method} ${path}`);
+    else if (method !== 'PATCH' || path !== `${authPath}/allow_localhost`) throw new Error(`Unexpected call: ${method} ${path}`);
     return json({});
   };
   const writes = () => calls.filter((x) => x.method !== 'GET');
@@ -156,4 +166,49 @@ test('does not mutate the verified branch until SMTP TLS and credentials have be
   const fixture = fake();
   await assert.rejects(provisionPreview(mailEnv, { ...fixture, attestSmtp: async () => { throw new Error('SMTP not verified'); } }), /SMTP not verified/);
   assert.deepEqual(fixture.writes(), []);
+});
+
+
+const relayExpiry = '2026-12-25T18:00:00.000Z';
+const relayEnv = { ...env, NEON_PROJECT_ID: 'noisy-wind-48690750', GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'issue_comment',
+  GITHUB_REF: 'refs/heads/main', GITHUB_ACTOR_ID: '1046806', GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '123456', NEON_AUTH_PREVIEW2_RUN: '123456',
+  NEON_AUTH_PREVIEW2_EXPIRY: relayExpiry, NEON_AUTH_APP_ORIGIN: 'https://al-pr93-api-123456.onrender.com' };
+const relayParent = { ...parent, id: 'br-winter-river-b2h8ysln', project_id: relayEnv.NEON_PROJECT_ID, protected: false };
+const relayChild = { ...child, name: 'preview/al-pr93-api-123456', parent_id: relayParent.id,
+  project_id: relayEnv.NEON_PROJECT_ID, expires_at: relayExpiry };
+const relayNow = () => Date.parse('2026-12-25T16:10:00.000Z');
+const relayFixture = (changes = {}) => fake({ settings: relayEnv, parentBranch: relayParent, childBranch: relayChild, ...changes });
+
+test('preview2 attests the fresh receipt, confines auth to password and never configures SMTP', async () => {
+  const fixture = relayFixture({ oauth: [{ id: 'google', type: 'shared' }] });
+  const values = await provisionPreview(relayEnv, { ...fixture, now: relayNow,
+    attestDatabase: async (dsn) => assert.equal(new URL(dsn).search, '?sslmode=verify-full') });
+  assert.equal(values.NEON_AUTH_APP_ORIGIN, relayEnv.NEON_AUTH_APP_ORIGIN);
+  assert.equal(values.NEON_AUTH_EMAIL_LINKS_MODE, undefined);
+  const writes = fixture.writes();
+  assert.ok(writes.every(({ path }) => !path.endsWith('/email_provider')));
+  assert.deepEqual(writes.find(({ path }) => path.endsWith('/magic-link')).body, { enabled: false, disable_sign_up: true });
+  assert.ok(writes.some(({ method, path }) => method === 'DELETE' && path.endsWith('/oauth_providers/google')));
+  const signUp = writes.filter(({ path }) => path.endsWith('/email_and_password'));
+  assert.deepEqual(signUp.map(({ body }) => [body.disable_sign_up, body.send_verification_email_on_sign_up, body.send_verification_email_on_sign_in]),
+    [[false, false, false], [true, false, false]]);
+  assert.ok(writes.indexOf(signUp[1]) < writes.findIndex(({ path }) => path.endsWith('/domains')));
+});
+
+test('preview2 never writes on the wrong child, expiry or checkout and blocks unexpected feature settings before publication', async () => {
+  for (const [changes, overrides] of [
+    [{ childBranch: { ...relayChild, expires_at: '2026-12-25T19:00:00.000Z' } }, {}],
+    [{ childBranch: { ...relayChild, name: 'preproduction' } }, {}],
+    [{}, { GITHUB_REF: 'refs/heads/feature' }], [{}, { GITHUB_ACTOR_ID: '777' }], [{}, { GITHUB_RUN_ID: '500000' }],
+    [{}, { NEON_AUTH_APP_ORIGIN: 'https://al-pr93-api-500000.onrender.com' }],
+  ]) {
+    const fixture = relayFixture(changes);
+    await assert.rejects(provisionPreview({ ...relayEnv, ...overrides }, { ...fixture, now: relayNow }));
+    assert.deepEqual(fixture.writes(), []);
+  }
+  for (const changes of [{ oauth: [{ id: 'google', type: 'standard' }] }, { badVerification: true }, { activeWebhook: true }]) {
+    const fixture = relayFixture(changes);
+    await assert.rejects(provisionPreview(relayEnv, { ...fixture, now: relayNow }));
+    assert.ok(fixture.writes().every(({ path, method }) => !path.endsWith('/domains') && method !== 'DELETE'));
+  }
 });

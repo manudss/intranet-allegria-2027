@@ -58,6 +58,7 @@ const chrome = spawn(browserPath, [
   '--disable-sync', '--remote-debugging-port=0', '--remote-allow-origins=*',
   `--user-data-dir=${profile}`, 'about:blank',
 ], {stdio: ['ignore','ignore','pipe']});
+const chromeExit = new Promise(resolve => { chrome.once('exit', resolve); chrome.once('error', resolve); });
 const chromeLog = [];
 chrome.stderr.on('data', data => { if (chromeLog.length < 24) chromeLog.push(String(data)); });
 const sleep = (ms = 100) => new Promise(resolve => setTimeout(resolve, ms));
@@ -127,9 +128,15 @@ try {
   console.error(chromeLog.join('').slice(-2500));
   throw error;
 } finally {
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({id:0, method:'Browser.close'}));
+  }
+  await Promise.race([chromeExit, sleep(1500)]);
+  if (chrome.exitCode === null && chrome.signalCode === null) {
+    chrome.kill();
+    await Promise.race([chromeExit, sleep(1500)]);
+  }
   socket?.close();
-  chrome.kill();
-  await once(chrome,'exit').catch(() => undefined);
   app.close();
-  await rm(profile,{recursive:true,force:true});
+  await rm(profile,{recursive:true,force:true,maxRetries:12,retryDelay:125});
 }

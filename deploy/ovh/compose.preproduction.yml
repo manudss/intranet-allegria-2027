@@ -23,6 +23,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: '3000'
+      CORS_ORIGIN: ${ALEGRIA_CANDIDATE_ORIGIN:?reviewed HTTPS origin required}
       ALEGRIA_PREPROD_STRICT_DB: 'true'
       NEON_AUTH_DURABLE_CANARY: 'true'
       PREPROD_DISABLE_EXTERNAL_MAP_SERVICES: 'true'

@@ -9,7 +9,7 @@ const dns = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a
 const requireFact = (fact) => { if (!fact) throw new Error('preproduction readback refused'); };
 
 function inputs(env, mode) {
-  requireFact(['runtime', 'before-migration', 'after-migration'].includes(mode));
+  requireFact(['runtime', 'before-migration', 'after-migration', 'seed-status'].includes(mode));
   const keys = ['BRANCH','ENDPOINT','DATABASE','ORIGIN','RUNTIME_ROLE','MIGRATION_ROLE','CAPTURE_DOMAIN'];
   const [branch,endpoint,database,origin,runtimeRole,migrationRole,captureDomain] = keys.map((key) => env[`OVH_AUTH_TARGET_${key}`]);
   requireFact(/^br-[a-z0-9-]+$/.test(branch) && /^ep-[a-z0-9-]+$/.test(endpoint));
@@ -74,14 +74,27 @@ async function inspect(client,t,mode,expectedSha) {
     const ledger=await client.query('SELECT name,"timestamp"::text AS timestamp FROM public.migrations ORDER BY id');
     const hash=createHash('sha256').update(JSON.stringify(ledger.rows)).digest('hex');
     requireFact(ledger.rows.length>0 && hash===expectedSha);
-    return {result:'independent-ledger-verified',count:ledger.rows.length,ledgerSha256:hash};
+    if (mode!=='seed-status') return {result:'independent-ledger-verified',count:ledger.rows.length,ledgerSha256:hash};
+    const presence=await client.query("SELECT to_regclass('public.ovh_initial_test_contents') IS NOT NULL AS present");
+    requireFact(presence.rows.length===1 && typeof presence.rows[0].present==='boolean');
+    if (!presence.rows[0].present) {
+      const scope=await client.query(`SELECT EXISTS(SELECT FROM public.users) OR EXISTS(SELECT FROM public.user_roles) AS identities,
+        EXISTS(SELECT FROM public.groups) OR EXISTS(SELECT FROM public.places) OR EXISTS(SELECT FROM public.place_rooms) OR
+        EXISTS(SELECT FROM public.program_sequences) OR EXISTS(SELECT FROM public.document_links) AS contents`);
+      requireFact(scope.rows.length===1 && scope.rows[0].identities===false && scope.rows[0].contents===false);
+      return {result:'seed-absent-empty-scopes',ledgerSha256:hash};
+    }
+    const seeds=await client.query('SELECT source,ledger_sha256,plan_digest,counts FROM public.ovh_initial_test_contents WHERE singleton');
+    requireFact(seeds.rows.length===1 && /^[a-f0-9]{40}$/.test(seeds.rows[0].source) &&
+      /^[a-f0-9]{64}$/.test(seeds.rows[0].ledger_sha256) && /^sha256:[a-f0-9]{64}$/.test(seeds.rows[0].plan_digest));
+    return {result:'seed-marker-read',ledgerSha256:hash,marker:seeds.rows[0]};
   } finally { await client.query('ROLLBACK'); }
 }
 
 async function main() {
   const [mode,expectedSha,extra]=process.argv.slice(2);
-  requireFact(!extra && ((mode==='after-migration' && /^[a-f0-9]{64}$/.test(expectedSha)) ||
-    (mode!=='after-migration' && expectedSha===undefined)));
+  requireFact(!extra && ((['after-migration','seed-status'].includes(mode) && /^[a-f0-9]{64}$/.test(expectedSha)) ||
+    (!['after-migration','seed-status'].includes(mode) && expectedSha===undefined)));
   const target=inputs(process.env,mode);
   const { Client }=require('pg');
   const client=new Client({connectionString:target.uri,connectionTimeoutMillis:10000,statement_timeout:10000,query_timeout:15000});

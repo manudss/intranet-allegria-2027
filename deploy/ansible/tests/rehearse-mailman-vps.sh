@@ -85,9 +85,6 @@ if [[ ${ALEGRIA_COEXISTENCE_FIXTURE:-} == yes ]]; then
   for port in 19100 19101 19102; do
     curl --noproxy '*' -fsS "http://127.0.0.1:$port/" | grep -Fx 'v2'
   done
-  if [[ ${ALEGRIA_COEXISTENCE_PROD_SHAPE:-} == yes ]]; then
-    bash deploy/ansible/tests/rehearse-prod-shape.sh verify
-  fi
   printf '%s\n' 'Concurrent proofs passed; point-in-time docker memory usage, not an OVH sizing recommendation:'
   docker stats --no-stream --format '{{.Name}} memory={{.MemUsage}}'
 fi

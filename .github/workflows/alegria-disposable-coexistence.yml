@@ -11,10 +11,29 @@ jobs:
   coexistence:
     name: Application coexistence (no credentials or deploy)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 18
     env:
       ALEGRIA_EPHEMERAL_CI: 'yes'
       ANSIBLE_HOST_KEY_CHECKING: 'true'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Set up the isolated Ansible toolchain
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+      - name: Check synthetic Compose contracts and start the disposable test
+        run: |
+          python3 -B -m unittest discover -s deploy/ansible/tests -v
+          bash deploy/ansible/tests/rehearse-clean-host.sh
+  prod-runtime-fixture:
+    name: Separate prod runtime shape (fictitious isolated data)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ALEGRIA_EPHEMERAL_CI: 'yes'
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
@@ -24,16 +43,11 @@ jobs:
           ref: 8452323f9ea1fa32fce78f4faed6f74d28d06cf6
           path: .proof-prod-source
           persist-credentials: false
-      - name: Set up the isolated Ansible toolchain
-        run: |
-          python3 -m venv "$RUNNER_TEMP/ansible"
-          "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
-          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
       - name: Build the exact production-shaped pair locally without publication
         run: bash deploy/ansible/tests/rehearse-prod-shape.sh build
-      - name: Check synthetic Compose contracts and start the disposable test
-        env:
-          ALEGRIA_COEXISTENCE_PROD_SHAPE: 'yes'
+      - name: Check the production shape and migrate only its fictitious PostgreSQL
         run: |
-          python3 -B -m unittest discover -s deploy/ansible/tests -v
-          bash deploy/ansible/tests/rehearse-clean-host.sh
+          python3 -m venv "$RUNNER_TEMP/fixture"
+          "$RUNNER_TEMP/fixture/bin/pip" install -r deploy/ansible/requirements.txt
+          export PATH="$RUNNER_TEMP/fixture/bin:$PATH"
+          bash deploy/ansible/tests/rehearse-prod-shape.sh verify

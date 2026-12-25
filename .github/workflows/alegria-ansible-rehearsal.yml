@@ -1,0 +1,39 @@
+name: Alegria Ansible rehearsal (ephemeral)
+on:
+  push:
+    branches: [review/alegria-ansible-foundations]
+    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml']
+  pull_request:
+    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: alegria-ansible-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ANSIBLE_HOST_KEY_CHECKING: 'true'
+      ALEGRIA_EPHEMERAL_CI: 'yes'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install Ansible into an isolated environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+      - name: Test policies and validate playbook
+        run: |
+          python3 -B -m unittest discover -s deploy/ansible/tests -v
+          ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/site.yml
+      - name: Apply the three operations on the throwaway runner
+        run: bash deploy/ansible/tests/rehearse.sh
+      - name: Require the independently pinned SSH key on a local fixture
+        run: bash deploy/ansible/tests/rehearse-ssh.sh
+      - name: Render and check the three Alegria routes without activation
+        run: bash deploy/ansible/tests/render-routing.sh

@@ -4,7 +4,10 @@ on:
   push:
     branches: [main]
     # Relay-only maintenance must not trigger existing deployments (see docs/alegria-preview2.md).
+    # Ansible-only changes do not authorize a preview/template mutation.
     paths-ignore:
+      - '.github/workflows/alegria-ansible-rehearsal.yml'
+      - 'deploy/ansible/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/neon-db.yml'
       - '.github/workflows/oracle-demo-deploy.yml'

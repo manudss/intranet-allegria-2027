@@ -1,0 +1,20 @@
+# Candidate only, do not activate this file directly.
+(alegria_preprod) {
+    @docs path /api/docs /api/docs/* /api/docs-json /api/docs-yaml
+    respond @docs 404
+    header X-Robots-Tag "noindex, nofollow"
+    header Cache-Control "private, no-store"
+    header Content-Security-Policy "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; img-src 'self' data: blob:"
+    encode zstd gzip
+}
+{% for iface in ['intranet', 'site', 'mobile'] %}
+{{ 'https://' if alegria_public_tls else 'http://' }}{{ alegria_front_hosts[iface] }} {
+    import alegria_preprod
+{% if iface in ['site','mobile'] %}
+{% set subpath = '/site' if iface == 'site' else '/m' %}
+    @app not path {{ subpath }} {{ subpath }}/* /api /api/* /health
+    rewrite @app {{ subpath }}{uri}
+{% endif %}
+    reverse_proxy 127.0.0.1:{{ alegria_upstream_port }}
+}
+{% endfor %}

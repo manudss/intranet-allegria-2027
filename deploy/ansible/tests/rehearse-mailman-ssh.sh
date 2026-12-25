@@ -18,11 +18,14 @@ clean() {
   if [[ $created == yes ]]; then
     sudo -n rm -f -- "$helper" "$command" "$rule" "$keyfile"
     # The just-closed SSH test sessions may still be exiting when the trap fires.
-    for _ in {1..15}; do
-      if ! pgrep -u "$account"; then break; fi
+    if pgrep -u "$account" >/dev/null; then
+      sudo -n loginctl terminate-user "$account" || true
+    fi
+    for _ in {1..50}; do
+      if ! pgrep -u "$account" >/dev/null; then break; fi
       sleep 0.2
     done
-    if pgrep -u "$account"; then
+    if pgrep -u "$account" >/dev/null; then
       echo 'Fixture account still has a session on the throwaway runner' >&2
       exit 1
     fi

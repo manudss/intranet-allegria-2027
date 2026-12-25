@@ -29,7 +29,7 @@ docker build --platform linux/amd64 --iidfile "$scratch/image" \
 image=$(<"$scratch/image")
 [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
 run() {
-  python3 - "$1" "$image" "$revision" <<'PY' | sudo -n /usr/bin/python3 -I deploy/ansible/mailman/apply.py
+  python3 - "$1" "$image" "$revision" <<'PY' | sudo -n /usr/bin/python3 -I deploy/ansible/tests/mailman-runner-diagnostic.py
 import json
 import sys
 r = {'protocol': 'mailman-fixture-v1', 'action': sys.argv[1]}

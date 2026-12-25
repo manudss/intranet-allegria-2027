@@ -50,4 +50,17 @@ compose up --detach --pull never --wait --wait-timeout 100
 compose exec -T core python /opt/alegria-mailman/probe.py verify
 run status | jq -e '.status == "healthy"'
 run apply | jq -e '.status == "already-healthy"'
+docker tag "$image" alegria-mailman-fixture-ci:healthy
+cat > "$scratch/unhealthy.Dockerfile" <<'DOCKERFILE'
+FROM alegria-mailman-fixture-ci:healthy
+HEALTHCHECK --interval=1s --timeout=1s --start-period=0s --retries=2 CMD ["/usr/bin/false"]
+DOCKERFILE
+docker build --platform linux/amd64 --iidfile "$scratch/unhealthy" -f "$scratch/unhealthy.Dockerfile" "$scratch"
+good_image=$image
+image=$(<"$scratch/unhealthy")
+if run apply; then echo 'The controller accepted a deliberately unhealthy runtime'; exit 1; fi
+image=$good_image
+run status | jq -e '.status == "healthy"'
+compose exec -T core python /opt/alegria-mailman/probe.py verify
+compose exec -T core python /opt/alegria-mailman/probe.py synthetic
 printf '%s\n' 'Persistent Mailman: exact restricted image, healthy managed install, local-only synthetic delivery and unchanged roster after restart.'

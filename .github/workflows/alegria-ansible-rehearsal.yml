@@ -35,6 +35,8 @@ jobs:
         run: bash deploy/ansible/tests/rehearse.sh
       - name: Require the independently pinned SSH key on a local fixture
         run: bash deploy/ansible/tests/rehearse-ssh.sh
+      - name: Exercise Mailman-only SSH admission on the throwaway runner
+        run: bash deploy/ansible/tests/rehearse-mailman-ssh.sh
       - name: Render and check the three Alegria routes without activation
         run: bash deploy/ansible/tests/render-routing.sh
       - name: Detect the Mailman source on the combined integration branch

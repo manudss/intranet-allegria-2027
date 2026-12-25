@@ -1,0 +1,128 @@
+.faq {
+  max-width: 62rem;
+
+  .j-display {
+    text-align: center;
+    margin-bottom: 2rem;
+    font-size: clamp(2rem, 4.5vw, 3.5rem);
+  }
+}
+
+.faq__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+details {
+  padding: 1.3rem 1.75rem;
+  border: 2px solid var(--j-text);
+  border-radius: 1.4rem;
+  background: var(--j-card);
+
+  p {
+    margin: 0.9rem 0 0;
+    font-size: 1.05rem;
+    line-height: 1.6;
+  }
+}
+
+summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+  font-size: 1.2rem;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
+.faq__plus {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  background: var(--j-amber);
+  color: var(--j-ink);
+  font-size: 1.4rem;
+  transition: transform 0.3s;
+
+  details[open] & {
+    transform: rotate(45deg);
+  }
+}
+
+.faq__more {
+  margin-top: 1.75rem;
+  text-align: center;
+}
+
+.faq__all {
+  border: 2px solid var(--j-ink);
+}
+
+.countdown {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(5rem, 10vw, 8rem) 1.25rem;
+  background: var(--j-raspberry);
+  color: #fff;
+  text-align: center;
+}
+
+.countdown__sun {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 88rem;
+  height: 88rem;
+  margin: -44rem 0 0 -44rem;
+  fill: #e94a63;
+  animation: j-spin 60s linear infinite reverse;
+}
+
+.countdown__inner {
+  position: relative;
+
+  h2 {
+    margin: 0;
+  }
+}
+
+.countdown__kicker {
+  display: block;
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.countdown__days {
+  display: block;
+  font-family: var(--j-font-display);
+  font-variation-settings: 'SOFT' 100;
+  font-weight: 900;
+  font-size: clamp(3.5rem, 12vw, 9.4rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.countdown__tag {
+  margin: 1rem 0 2.25rem;
+  font-family: var(--j-font-display);
+  font-style: italic;
+  font-size: clamp(1.4rem, 3vw, 2.1rem);
+}
+
+.countdown__cta {
+  font-size: 1.3rem;
+  padding: 1.3rem 2.5rem;
+}

@@ -1,0 +1,70 @@
+<section id="rassemblement" class="j-section project" aria-labelledby="projet-title">
+  <div appReveal>
+    <p class="j-script rv">le projet d’Alegria</p>
+    <h2 id="projet-title" class="j-display project__title rv" style="--rv-delay: 0.1s">
+      Quatre jours pour goûter <em>les Béatitudes</em>
+    </h2>
+  </div>
+
+  <div class="project__grid" appReveal>
+    <blockquote class="project__gospel rv">
+      <svg aria-hidden="true" viewBox="0 0 200 120">
+        <path d="M0 120 L70 30 L110 80 L140 50 L200 120Z" />
+      </svg>
+      <p>
+        « À la vue des foules, Jésus gravit la montagne. Il s’assit et ses disciples s’approchèrent
+        de lui. Et prenant la parole, il les enseignait en disant :
+        <strong>“Heureux êtes-vous !”</strong> »
+      </p>
+      <footer>Évangile selon saint Matthieu, chapitre 5</footer>
+    </blockquote>
+    <div class="project__text">
+      <figure class="project__quote rv" style="--rv-delay: 0.15s">
+        <blockquote>« Les béatitudes sont comme la carte d’identité du chrétien. »</blockquote>
+        <figcaption>Pape François</figcaption>
+      </figure>
+      <p class="j-lead rv" style="--rv-delay: 0.3s">
+        Elles nous ouvrent à la <strong>vraie joie</strong>. Alors, comment mettre cette joie
+        proposée par le Christ au centre de nos vies ?
+      </p>
+      <p class="j-lead rv" style="--rv-delay: 0.45s">
+        À Saint-Étienne, viens <strong>goûter et approfondir ces Béatitudes</strong> en vivant
+        quatre jours de partage et de fête avec le MEJ et d’autres jeunes de tous horizons.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="j-section beats" aria-labelledby="beats-title">
+  <header class="beats__head" appReveal>
+    <h2 id="beats-title" class="j-display rv">
+      Quatre béatitudes, <em>quatre chemins de joie</em>
+    </h2>
+    <p class="j-lead rv" style="--rv-delay: 0.15s">
+      Chaque journée du rassemblement fait vivre une béatitude. Et chacune se termine par une
+      promesse : c’est là que tu trouveras la joie.
+    </p>
+  </header>
+
+  @for (day of days; track day.id; let odd = $odd) {
+  <article
+    class="beat"
+    [class.beat--reverse]="odd"
+    [class.beat--raspberry]="day.tone === 'raspberry'"
+    appReveal
+  >
+    <div class="beat__media rv">
+      <img [src]="day.image" [alt]="day.imageAlt" width="720" height="480" loading="lazy" />
+      <span class="beat__day">{{ day.dayLabel }}</span>
+    </div>
+    <div class="beat__body">
+      <h3 class="rv" style="--rv-delay: 0.15s">{{ day.title }}</h3>
+      @for (paragraph of day.paragraphs; track $index) {
+      <p class="rv" [style.--rv-delay]="0.25 + $index * 0.1 + 's'">{{ paragraph }}</p>
+      }
+      <p class="beat__joy">{{ day.joy }}</p>
+      <p class="beat__city rv" style="--rv-delay: 0.9s">{{ day.saintEtienne }}</p>
+    </div>
+  </article>
+  }
+</section>

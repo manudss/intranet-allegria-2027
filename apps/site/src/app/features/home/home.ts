@@ -1,39 +1,32 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
-import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { SeoService } from '../../core/seo/seo.service';
-import { eventConfig, resolveRegistrationLink } from '../../core/config/event.config';
-import {
-  eventValues,
-  participationProfiles,
-  previousEditionFigures,
-} from '../../core/content/participation.content';
-import { faqCategories } from '../../core/content/faq.content';
+import { JoyHero } from './sections/joy-hero/joy-hero';
+import { Beatitudes } from './sections/beatitudes/beatitudes';
+import { Planning } from './sections/planning/planning';
+import { WordCloud } from './sections/word-cloud/word-cloud';
+import { Roles } from './sections/roles/roles';
+import { RouteMap } from './sections/route-map/route-map';
+import { JoinUs } from './sections/join-us/join-us';
+import { FinalCall } from './sections/final-call/final-call';
 
+/**
+ * Page d'accueil construite autour du thème du rassemblement :
+ * « Heureux ceux qui choisissent la joie ».
+ */
 @Component({
   selector: 'app-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SHARED_IMPORTS],
+  imports: [JoyHero, Beatitudes, Planning, WordCloud, Roles, RouteMap, JoinUs, FinalCall],
   templateUrl: './home.html',
 })
 export class Home implements OnInit {
   private readonly seo = inject(SeoService);
 
-  protected readonly event = eventConfig;
-  protected readonly values = eventValues;
-  protected readonly profiles = participationProfiles;
-  protected readonly figures = previousEditionFigures;
-  protected readonly faqPreview = faqCategories.slice(0, 3);
-
-  protected readonly youngLink = resolveRegistrationLink(eventConfig.registrationLinks.youngPeople);
-  protected readonly volunteerLink = resolveRegistrationLink(
-    eventConfig.registrationLinks.volunteers,
-  );
-
   ngOnInit(): void {
     this.seo.apply({
       title: 'Accueil',
       description:
-        'Alegria 2027 : le rassemblement national du MEJ du 31/10/2027 au 03/11/2027 au Centre de Congrès de Saint-Étienne. Jeunes, familles et bénévoles, découvrez comment participer.',
+        'Alegria 2027, « Heureux ceux qui choisissent la joie » : le rassemblement national du MEJ du 31/10/2027 au 03/11/2027 au Centre de Congrès de Saint-Étienne. Béatitudes, planning, inscriptions des jeunes, familles d’accueil et bénévoles.',
       canonicalPath: '/',
     });
   }

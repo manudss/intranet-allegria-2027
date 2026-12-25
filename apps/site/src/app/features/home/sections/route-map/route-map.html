@@ -1,0 +1,57 @@
+<section id="venir" class="j-section venir" aria-labelledby="venir-title">
+  <div class="venir__text" appReveal>
+    <p class="j-script rv">venir à Alegria</p>
+    <h2 id="venir-title" class="j-display rv" style="--rv-delay: 0.1s">
+      Toutes les routes mènent à <em class="venir__city">{{ location.city }}</em>
+    </h2>
+    <p class="j-lead rv" style="--rv-delay: 0.2s">
+      Les jeunes viennent de toute la France, en groupes, avec leurs animateurs. Chaque diocèse ou
+      groupe MEJ organise le trajet de ses participants ; les modalités de transport collectif
+      seront précisées plus tard.
+    </p>
+    <p class="j-lead rv" style="--rv-delay: 0.3s">
+      Sur place, le <strong>{{ location.name }}</strong> ({{ location.address }}) est accessible
+      depuis la gare de Saint-Étienne Châteaucreux et par les transports en commun.
+    </p>
+    <img
+      class="venir__bus rv"
+      style="--rv-delay: 0.4s"
+      src="assets/illustrations/route.svg"
+      alt="Illustration : un car rouge marqué Alegria 2027, plein de jeunes qui saluent, roule sous le soleil"
+      width="720"
+      height="480"
+      loading="lazy"
+    />
+  </div>
+
+  <svg class="map" role="img" [attr.aria-label]="mapLabel" viewBox="0 0 600 600" appReveal>
+    <path
+      class="map__france"
+      d="M342 43 L413 105 L484 135 L560 164 L536 247 L477 330 L509 348 L532 472 L450 507 L415 495 L360 549 L166 498 L190 424 L190 365 L190 333 L147 283 L48 200 L118 176 L158 185 L174 120 L225 143 L241 131 L310 49Z"
+    />
+    <g class="map__routes">
+      @for (route of routes; track route.name) {
+      <path
+        [attr.d]="route.path"
+        [attr.stroke]="route.color"
+        [style.animation-delay]="route.delay"
+      />
+      }
+    </g>
+    <g class="map__cities">
+      @for (route of routes; track route.name) {
+      <circle [attr.cx]="route.x" [attr.cy]="route.y" r="6" />
+      }
+    </g>
+    <g class="map__labels">
+      @for (route of routes; track route.name) {
+      <text [attr.x]="route.labelX" [attr.y]="route.labelY">{{ route.name }}</text>
+      }
+    </g>
+    <circle class="map__pulse" [attr.cx]="destination.x" [attr.cy]="destination.y" r="8" />
+    <circle class="map__pin" [attr.cx]="destination.x" [attr.cy]="destination.y" r="13" />
+    <text class="map__dest" [attr.x]="destination.x" [attr.y]="destination.y + 45">
+      Saint-Étienne
+    </text>
+  </svg>
+</section>

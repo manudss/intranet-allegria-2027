@@ -1,0 +1,51 @@
+<section class="j-section families" aria-labelledby="families-title">
+  <div class="families__card" appReveal>
+    <img
+      class="rv"
+      src="assets/illustrations/famille.svg"
+      alt=""
+      width="720"
+      height="480"
+      loading="lazy"
+    />
+    <div>
+      <p class="j-script rv">choisir la joie, c’est aussi ouvrir sa porte</p>
+      <h2 id="families-title" class="j-display rv" style="--rv-delay: 0.1s">
+        Devenez famille d’accueil
+      </h2>
+      <p class="rv" style="--rv-delay: 0.2s">
+        Vous habitez Saint-Étienne ou ses environs ? Proposez d’héberger des jeunes pendant le
+        rassemblement. Vous indiquez vos possibilités (nombre de places, nuits, contraintes) ; vous
+        n’avez pas à choisir les jeunes : la coordination s’occupe des affectations.
+      </p>
+      <ol>
+        @for (step of familySteps; track $index) {
+        <li class="rv" [style.--rv-delay]="0.3 + $index * 0.12 + 's'">
+          <strong>{{ $index + 1 }}.</strong> {{ step }}
+        </li>
+        }
+      </ol>
+      <a class="j-pill-btn j-pill-btn--ink" routerLink="/inscription/familles"
+        >Proposer un accueil</a
+      >
+    </div>
+  </div>
+</section>
+
+<section class="j-section volunteers" aria-labelledby="volunteers-title" appReveal>
+  <div class="volunteers__text">
+    <h2 id="volunteers-title" class="j-display rv">Un rassemblement qui se construit ensemble</h2>
+    <p class="j-lead rv" style="--rv-delay: 0.1s">
+      Alegria a besoin de nombreux bénévoles et volontaires, avant et pendant l’événement. Donner de
+      son temps pour que d’autres vivent la joie : c’est encore une façon de la choisir.
+    </p>
+    <a class="j-pill-btn j-pill-btn--amber" routerLink="/benevoles">Je deviens bénévole</a>
+  </div>
+  <ul class="volunteers__missions" aria-label="Missions bénévoles">
+    @for (mission of missions; track mission.label) {
+    <li [attr.data-tone]="mission.tone" [style.--rv-delay]="$index * 0.05 + 's'">
+      {{ mission.label }}
+    </li>
+    }
+  </ul>
+</section>

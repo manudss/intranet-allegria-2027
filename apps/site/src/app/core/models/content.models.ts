@@ -124,3 +124,43 @@ export interface NewsItem {
   category: string;
   status: ContentStatus;
 }
+
+/** Une journée du rassemblement présentée par sa béatitude. */
+export interface BeatitudeDay {
+  id: string;
+  dayLabel: string;
+  title: string;
+  paragraphs: string[];
+  joy: string;
+  saintEtienne: string;
+  image: string;
+  imageAlt: string;
+  tone: 'amber' | 'raspberry';
+}
+
+/** Public concerné par un temps du planning. */
+export type PlanningAudience = 'TA' | 'ES' | 'Tous';
+
+export interface PlanningItem {
+  audience: PlanningAudience;
+  label: string;
+}
+
+export interface PlanningSlot {
+  when: string;
+  items: PlanningItem[];
+}
+
+export interface PlanningDay {
+  id: string;
+  dayLabel: string;
+  title: string;
+  themes: string;
+  slots: PlanningSlot[];
+}
+
+/** Mot du nuage de mots, avec son poids relatif. */
+export interface CloudWord {
+  word: string;
+  weight: number;
+}

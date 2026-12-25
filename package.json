@@ -105,6 +105,8 @@
     "@angular/ssr": "~22.0.4",
     "@bluehalo/ngx-leaflet": "^22.0.0",
     "@bluehalo/ngx-leaflet-markercluster": "^22.0.0",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource/caveat": "^5.3.1",
     "@nestjs/common": "^11.0.0",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.0.0",

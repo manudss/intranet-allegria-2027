@@ -1,0 +1,5 @@
+mailman==3.3.10
+aiosmtpd==1.4.6
+requests==2.34.2
+# Mailman 3.3.10's list reconciliation can fail under the independently released 2.1 series.
+SQLAlchemy==2.0.59

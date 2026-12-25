@@ -19,6 +19,10 @@ test('no cloud workflow trigger, credentials or publication; every main push has
   assert.doesNotMatch(smoke,/docker exec -i "\$app"/);
   assert.match(smoke,/--memory 512m/);
   assert.match(smoke,/OOMKilled/);
+  const app=smoke.split('app=$(docker run -d')[1].split('# Render health checks')[0];
+  assert.match(app,/DATABASE_URL=postgresql:\/\/fixture_user:disposable_fixture@127\.0\.0\.1:5432\/neondb/);
+  assert.match(app,/DB_SSL=false/);
+  assert.doesNotMatch(app,/fixture_env|NEON_AUTH_|NODE_ENV=test/);
   assert.doesNotMatch(yaml,/workflow_dispatch|workflow_run|pull_request_target|secrets\.|packages: write|docker push|environment:|NEON_API_KEY|RENDER_API_KEY|fetch\(/);
 });
 test('exact source and target, only describes plans',()=>{

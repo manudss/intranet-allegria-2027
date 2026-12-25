@@ -56,7 +56,9 @@ docker run --rm --network "container:$db" --cap-drop ALL --security-opt no-new-p
 docker rm -f "$auth"
 auth=
 app=$(docker run -d --name "$prefix-runtime" --network "container:$db" --memory 512m \
-  "${db_env[@]}" -e FAMILY_HEALTH_ENCRYPTION_KEY "$app_image")
+  "${db_env[@]}" -e FAMILY_HEALTH_ENCRYPTION_KEY \
+  -e DATABASE_URL=postgresql://fixture_user:disposable_fixture@127.0.0.1:5432/neondb \
+  -e DB_SSL=false -e CORS_ORIGIN=http://127.0.0.1:3000 "$app_image")
 # Render health checks are external to the process. Keep the probe outside the app's
 # 512 MiB memory group while still sharing only the isolated fixture network namespace.
 docker run --rm -i --network "container:$db" --cap-drop ALL --security-opt no-new-privileges \

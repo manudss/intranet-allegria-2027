@@ -35,8 +35,6 @@ jobs:
         run: bash deploy/ansible/tests/rehearse.sh
       - name: Require the independently pinned SSH key on a local fixture
         run: bash deploy/ansible/tests/rehearse-ssh.sh
-      - name: Exercise Mailman-only SSH admission on the throwaway runner
-        run: bash deploy/ansible/tests/rehearse-mailman-ssh.sh
       - name: Render and check the three Alegria routes without activation
         run: bash deploy/ansible/tests/render-routing.sh
       - name: Detect the Mailman source on the combined integration branch
@@ -53,3 +51,15 @@ jobs:
       - name: Prove the persistent Mailman component, local capture and restart
         if: steps.mailman-source.outputs.present == 'yes'
         run: bash deploy/ansible/tests/rehearse-mailman-vps.sh
+  mailman-ssh-admission:
+    name: Mailman-only SSH admission (throwaway)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      ALEGRIA_EPHEMERAL_CI: 'yes'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Exercise Mailman-only SSH admission on the throwaway runner
+        run: bash deploy/ansible/tests/rehearse-mailman-ssh.sh

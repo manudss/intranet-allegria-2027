@@ -15,14 +15,26 @@ work=$(mktemp -d)
 created=no
 clean() {
   if [[ -f "$work/sshd.pid" ]]; then sudo -n kill "$(sudo -n cat "$work/sshd.pid")"; fi
-  if [[ $created == yes ]]; then sudo -n userdel "$account"; sudo -n rm -f -- "$helper" "$command" "$rule" "$keyfile"; fi
+  if [[ $created == yes ]]; then
+    sudo -n rm -f -- "$helper" "$command" "$rule" "$keyfile"
+    # The just-closed SSH test sessions may still be exiting when the trap fires.
+    for _ in {1..15}; do
+      if ! pgrep -u "$account"; then break; fi
+      sleep 0.2
+    done
+    if pgrep -u "$account"; then
+      echo 'Fixture account still has a session on the throwaway runner' >&2
+      exit 1
+    fi
+    sudo -n userdel "$account"
+  fi
   rm -rf -- "$work"
 }
 trap clean EXIT
 ssh-keygen -q -t ed25519 -N '' -f "$work/host"
 ssh-keygen -q -t ed25519 -N '' -f "$work/client"
 printf '[127.0.0.1]:%s %s\n' "$port" "$(cut -d ' ' -f 1,2 "$work/host.pub")" > "$work/known"
-sudo -n useradd --system --no-create-home --home-dir /nonexistent --shell /bin/sh "$account"
+sudo -n useradd --system --no-create-home --home-dir / --shell /bin/sh "$account"
 created=yes
 sudo -n install -d -m 0755 /usr/local/libexec /run/sshd
 sudo -n install -m 0755 deploy/ansible/mailman/bootstrap/force-command.sh "$command"

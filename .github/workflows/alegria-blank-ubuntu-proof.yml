@@ -1,0 +1,34 @@
+name: Alegria remote blank Ubuntu proof (disposable)
+on:
+  push:
+    branches: [review/alegria-remote-fresh-night]
+    paths: ['.github/workflows/alegria-blank-ubuntu-proof.yml', 'deploy/ansible/tests/blank-vm.py']
+permissions:
+  contents: read
+jobs:
+  blank-vm:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-remote-fresh-night'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install runner dependencies from signed Ubuntu repositories
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils ubuntu-cloudimage-keyring busybox-static
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
+      - name: Verify the Ubuntu 26.04 signed cloud image
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          base=https://cloud-images.ubuntu.com/resolute/current
+          image=resolute-server-cloudimg-amd64.img
+          curl -fSs --retry 2 --max-time 120 -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.gpg"
+          gpgv --keyring /usr/share/keyrings/ubuntu-cloudimage-keyring.gpg SHA256SUMS.gpg SHA256SUMS
+          curl -fSs --retry 2 --max-time 180 -O "$base/$image"
+          grep -E ' [* ]?resolute-server-cloudimg-amd64\.img$' SHA256SUMS | sha256sum --strict -c
+      - name: Pinned remote Ansible install, no-op check and fictional HTTP
+        run: '"$RUNNER_TEMP/ansible/bin/python" -I deploy/ansible/tests/blank-vm.py'

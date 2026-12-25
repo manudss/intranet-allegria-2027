@@ -1,0 +1,195 @@
+---
+- name: Validate the three distinct, single-line Ed25519 public keys
+  ansible.builtin.assert:
+    that:
+      - mailman_bootstrap_install_key is match('^ssh-ed25519 [A-Za-z0-9+/=]{68}\Z')
+      - mailman_bootstrap_test_key is match('^ssh-ed25519 [A-Za-z0-9+/=]{68}\Z')
+      - mailman_bootstrap_signer_key is match('^ssh-ed25519 [A-Za-z0-9+/=]{68}\Z')
+      - '[mailman_bootstrap_install_key, mailman_bootstrap_test_key, mailman_bootstrap_signer_key] | unique | length == 3'
+  no_log: true
+
+- name: Parse the public keys with the target OpenSSH implementation before staging files
+  ansible.builtin.command:
+    argv: [/usr/bin/ssh-keygen, -l, -f, /dev/stdin]
+    stdin: '{{ item }}'
+  register: mailman_bootstrap_key_shape
+  changed_when: false
+  failed_when: mailman_bootstrap_key_shape.rc != 0 or '(ED25519)' not in mailman_bootstrap_key_shape.stdout
+  loop: ['{{ mailman_bootstrap_install_key }}', '{{ mailman_bootstrap_test_key }}', '{{ mailman_bootstrap_signer_key }}']
+  no_log: true
+
+- name: Look for a completed enrollment and the dedicated roots
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    follow: false
+  register: mailman_bootstrap_paths
+  loop:
+    - /opt/alegria-mailman-managed
+    - /var/lib/alegria-mailman-ssh
+    - /opt/alegria-mailman-managed/bootstrap-v1
+
+- name: Require verified private roots on an existing enrollment, or a clean start
+  ansible.builtin.assert:
+    that:
+      - (not mailman_bootstrap_paths.results[0].stat.exists and not mailman_bootstrap_paths.results[1].stat.exists and not mailman_bootstrap_paths.results[2].stat.exists) or (mailman_bootstrap_paths.results[0].stat.isdir | default(false) and mailman_bootstrap_paths.results[0].stat.uid == 0 and mailman_bootstrap_paths.results[0].stat.mode == '0700' and mailman_bootstrap_paths.results[1].stat.isdir | default(false) and mailman_bootstrap_paths.results[1].stat.uid == 0 and mailman_bootstrap_paths.results[1].stat.mode == '0755' and mailman_bootstrap_paths.results[2].stat.isreg | default(false) and mailman_bootstrap_paths.results[2].stat.uid == 0 and mailman_bootstrap_paths.results[2].stat.mode == '0600')
+    fail_msg: 'Mailman paths show partial or unrelated state. Review it without overwriting.'
+
+- name: Verify exact enrolled key identities before a replay
+  when: mailman_bootstrap_paths.results[2].stat.exists
+  no_log: true
+  block:
+    - name: Read the root-only completed key receipt
+      ansible.builtin.slurp:
+        src: /opt/alegria-mailman-managed/bootstrap-v1
+      register: mailman_bootstrap_receipt
+    - name: Reject implicit key rotation
+      ansible.builtin.assert:
+        that: (mailman_bootstrap_receipt.content | b64decode | trim) == mailman_bootstrap_key_receipt
+
+- name: Check that a first install won't take over existing accounts
+  when: not mailman_bootstrap_paths.results[2].stat.exists
+  block:
+    - name: Query system resolver for the dedicated account names
+      ansible.builtin.command:
+        argv: [/usr/bin/getent, '{{ item.1 }}', '{{ item.0.name }}']
+      register: mailman_bootstrap_user_lookup
+      changed_when: false
+      failed_when: mailman_bootstrap_user_lookup.rc != 2
+      loop: '{{ mailman_bootstrap_users | product(["passwd", "group"]) | list }}'
+      no_log: true
+    - name: Check that the named helpers and grants are unoccupied
+      ansible.builtin.stat:
+        path: '{{ item.path }}'
+        follow: false
+      loop: '{{ mailman_bootstrap_files }}'
+      register: mailman_bootstrap_existing_files
+    - name: Refuse to take over an existing helper or grant
+      ansible.builtin.assert:
+        that: mailman_bootstrap_existing_files.results | selectattr('stat.exists') | list | length == 0
+
+- name: Check the effective SSH admission of each account without reloading sshd
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T, -C, 'user={{ item.name }},host=localhost,addr=127.0.0.1']
+  changed_when: false
+  register: mailman_bootstrap_sshd
+  failed_when: >-
+    mailman_bootstrap_sshd.rc != 0 or
+    'pubkeyauthentication yes' not in mailman_bootstrap_sshd.stdout_lines or
+    'authorizedkeyscommand none' not in mailman_bootstrap_sshd.stdout_lines or
+    'trustedusercakeys none' not in mailman_bootstrap_sshd.stdout_lines or
+    ('authorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2' not in mailman_bootstrap_sshd.stdout_lines and
+     'authorizedkeysfile .ssh/authorized_keys' not in mailman_bootstrap_sshd.stdout_lines)
+  loop: '{{ mailman_bootstrap_users }}'
+  no_log: true
+
+- name: Verify the existing shared libexec path without changing it
+  ansible.builtin.stat:
+    path: /usr/local/libexec
+    follow: false
+  register: mailman_bootstrap_libexec
+
+- name: Refuse to use an unexpected shared libexec path
+  ansible.builtin.assert:
+    that: not mailman_bootstrap_libexec.stat.exists or (mailman_bootstrap_libexec.stat.isdir | default(false) and mailman_bootstrap_libexec.stat.uid == 0 and mailman_bootstrap_libexec.stat.mode == '0755')
+
+- name: Create the standard root-owned libexec directory only when absent
+  ansible.builtin.file:
+    path: /usr/local/libexec
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: not mailman_bootstrap_libexec.stat.exists
+
+- name: Create roots that dedicated accounts cannot write
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '{{ item.mode }}'
+  loop:
+    - {path: /opt/alegria-mailman-managed, mode: '0700'}
+    - {path: /var/lib/alegria-mailman-ssh, mode: '0755'}
+
+- name: Create private groups with no inherited permissions
+  ansible.builtin.group:
+    name: '{{ item.name }}'
+    system: true
+  loop: '{{ mailman_bootstrap_users }}'
+  no_log: true
+
+- name: Create only locked service users without supplementary groups
+  ansible.builtin.user:
+    name: '{{ item.name }}'
+    group: '{{ item.name }}'
+    groups: ''
+    append: false
+    home: '/var/lib/alegria-mailman-ssh/{{ item.name }}'
+    shell: /bin/sh
+    password_lock: true
+    create_home: false
+    system: true
+  loop: '{{ mailman_bootstrap_users }}'
+  no_log: true
+
+- name: Create root-owned SSH account homes and key directories
+  ansible.builtin.file:
+    path: '/var/lib/alegria-mailman-ssh/{{ item.0.name }}{{ item.1 }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: '{{ mailman_bootstrap_users | product(["", "/.ssh"]) | list }}'
+  no_log: true
+
+- name: Refuse an unexpected secondary authorized keys file
+  ansible.builtin.stat:
+    path: '/var/lib/alegria-mailman-ssh/{{ item.name }}/.ssh/authorized_keys2'
+    follow: false
+  register: mailman_bootstrap_second_key
+  failed_when: mailman_bootstrap_second_key.stat.exists
+  loop: '{{ mailman_bootstrap_users }}'
+  no_log: true
+
+- name: Copy the reviewed fixed executables and get visudo approval for exactly the scoped rule
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/mailman/{{ item.src }}'
+    dest: '{{ item.path }}'
+    owner: root
+    group: root
+    mode: '{{ item.mode }}'
+    follow: false
+    validate: '{{ item.validate | default(omit) }}'
+  loop: '{{ mailman_bootstrap_files }}'
+
+- name: Install separate signing trust for the fixed release namespace
+  ansible.builtin.copy:
+    dest: /opt/alegria-mailman-managed/release.allowed_signers
+    content: 'alegria-mailman-release namespaces="alegria-mailman-release-v1" {{ mailman_bootstrap_signer_key }}{{ "\n" }}'
+    owner: root
+    group: root
+    mode: '0600'
+    follow: false
+  no_log: true
+
+- name: Install only the matching forced, restricted public key per receiver
+  ansible.builtin.copy:
+    dest: '/var/lib/alegria-mailman-ssh/{{ item.name }}/.ssh/authorized_keys'
+    content: 'restrict,command="{{ item.command }}" {{ lookup("ansible.builtin.vars", item.key) }}{{ "\n" }}'
+    owner: root
+    group: root
+    mode: '0644'
+    follow: false
+  loop: '{{ mailman_bootstrap_users }}'
+  no_log: true
+
+- name: Mark the stage complete only after every private component exists
+  ansible.builtin.copy:
+    dest: /opt/alegria-mailman-managed/bootstrap-v1
+    content: '{{ mailman_bootstrap_key_receipt }}{{ "\n" }}'
+    owner: root
+    group: root
+    mode: '0600'
+    follow: false
+  no_log: true

@@ -1,0 +1,30 @@
+---
+# Bootstrap only after fresh-host SSH enrollment was confirmed independently.
+# StrictMode values come from the controller's private inventory file, not the target.
+- name: Stage only the isolated Mailman receiving identities
+  hosts: alegria_mailman_bootstrap
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_ssh_args: >-
+      -F /dev/null -o BatchMode=yes -o ControlMaster=no -o IdentitiesOnly=yes
+      -o IdentityAgent=none -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null
+      -o UserKnownHostsFile={{ mailman_bootstrap_known_hosts }} -o UpdateHostKeys=no
+      -o ClearAllForwardings=yes -o ConnectTimeout=15
+  pre_tasks:
+    - name: Fail locally unless this is an explicitly selected one-host enrollment
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - not ansible_check_mode
+          - mailman_bootstrap_intent == 'stage-mailman-receivers-v1'
+          - mailman_bootstrap_qualification in ['independent-host-enrollment', 'github-hosted-fictional-fixture']
+          - (mailman_bootstrap_qualification == 'independent-host-enrollment' and mailman_requested_connection == 'ssh') or (mailman_bootstrap_qualification == 'github-hosted-fictional-fixture' and mailman_requested_connection == 'local' and lookup('ansible.builtin.env', 'GITHUB_ACTIONS') == 'true' and lookup('ansible.builtin.env', 'RUNNER_ENVIRONMENT') == 'github-hosted' and lookup('ansible.builtin.env', 'ALEGRIA_EPHEMERAL_CI') == 'yes')
+          - mailman_requested_connection == 'local' or (mailman_bootstrap_known_hosts is match('^/[A-Za-z0-9._/-]{5,220}\Z') and hostvars[inventory_hostname].ansible_ssh_private_key_file is match('^/[A-Za-z0-9._/-]{5,220}\Z') and mailman_bootstrap_known_hosts != hostvars[inventory_hostname].ansible_ssh_private_key_file)
+      vars:
+        mailman_requested_connection: '{{ hostvars[inventory_hostname].ansible_connection | default("ssh") }}'
+      delegate_to: localhost
+      become: false
+  roles:
+    - mailman_host_bootstrap

@@ -1,0 +1,11 @@
+---
+mailman_bootstrap_users:
+  - {name: alegria-mailman, command: /usr/local/libexec/alegria-mailman-command, key: mailman_bootstrap_install_key}
+  - {name: alegria-mailman-test, command: /usr/local/libexec/alegria-mailman-test-command, key: mailman_bootstrap_test_key}
+mailman_bootstrap_files:
+  - {src: apply.py, path: /usr/local/libexec/alegria-mailman-apply, mode: '0755'}
+  - {src: import_oci.py, path: /usr/local/libexec/alegria-mailman-import, mode: '0755'}
+  - {src: bootstrap/force-command.sh, path: /usr/local/libexec/alegria-mailman-command, mode: '0755', validate: '/bin/sh -n %s'}
+  - {src: bootstrap/force-test.sh, path: /usr/local/libexec/alegria-mailman-test-command, mode: '0755', validate: '/bin/sh -n %s'}
+  - {src: bootstrap/sudoers, path: /etc/sudoers.d/alegria-mailman, mode: '0440', validate: '/usr/sbin/visudo -cf %s'}
+mailman_bootstrap_key_receipt: '{{ ([mailman_bootstrap_install_key, mailman_bootstrap_test_key, mailman_bootstrap_signer_key] | join("\n")) | hash("sha256") }}'

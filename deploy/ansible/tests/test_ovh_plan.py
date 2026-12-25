@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ovh_plan import inspector, request_preview, task_disposition
+from ovh_plan import inspector, public_result, request_preview, task_disposition
 
 SERVICE = 'vps-fixture.vps.ovh.net'
 IMAGE = 'ubuntu-24-04'
@@ -32,6 +32,11 @@ class TestInspect(unittest.TestCase):
         result = inspector(SERVICE, None, FIXTURE.__getitem__)
         self.assertEqual(result['image_ids'], [IMAGE])
         self.assertIsNone(result['image'])
+
+    def test_public_summary_does_not_print_provider_inventory(self):
+        result = public_result(inspector(SERVICE, IMAGE, FIXTURE.__getitem__))
+        self.assertTrue(result['reviewed_image_confirmed'])
+        self.assertFalse({'service', 'image', 'image_ids', 'zone', 'state'} & result.keys())
 
     def test_bad_paths_and_wrong_image(self):
         for service, image in ((SERVICE + '/other', IMAGE), (SERVICE, '..'), (SERVICE, 'ubuntu-missing')):

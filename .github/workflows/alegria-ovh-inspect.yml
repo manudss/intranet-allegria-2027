@@ -1,11 +1,6 @@
 name: Alegria OVH identity and image (read only)
 on:
   workflow_dispatch:
-    inputs:
-      image_id:
-        description: Leave blank to find IDs; provide an ID to confirm the image name
-        required: false
-        type: string
 permissions:
   contents: read
 jobs:
@@ -21,8 +16,8 @@ jobs:
           persist-credentials: false
       - name: Inspect the one approved OVH VPS without writing to the server
         env:
-          OVH_READONLY_SERVICE: ${{ vars.OVH_READONLY_SERVICE }}
+          OVH_READONLY_SERVICE: ${{ secrets.OVH_READONLY_SERVICE }}
           OVH_READONLY_CLIENT_ID: ${{ secrets.OVH_READONLY_CLIENT_ID }}
           OVH_READONLY_CLIENT_SECRET: ${{ secrets.OVH_READONLY_CLIENT_SECRET }}
-          REVIEWED_IMAGE: ${{ inputs.image_id }}
-        run: python3 -B deploy/ansible/ovh_plan.py --image "$REVIEWED_IMAGE"
+          REVIEWED_IMAGE: ${{ secrets.OVH_READONLY_REVIEWED_IMAGE_ID }}
+        run: python3 -B deploy/ansible/ovh_plan.py --public-summary --image "$REVIEWED_IMAGE"

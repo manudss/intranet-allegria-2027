@@ -92,9 +92,16 @@ def task_disposition(task, expected_id):
     raise ValueError('unexpected or blocked task; no repeat rebuild')
 
 
+def public_result(result):
+    return {'mode': 'read-only', 'catalog_read': True, 'reviewed_image_confirmed': result['image'] is not None,
+            'rebuild_submitted': False, 'new_host_identity_verified': False,
+            'iam_rebuild_authority_verified': False}
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument('--image', default='')
+    args.add_argument('--public-summary', action='store_true')
     options = args.parse_args()
     try:
         service = os.environ.get('OVH_READONLY_SERVICE', '')
@@ -106,7 +113,8 @@ def main():
             return read_json(Request(API + path, method='GET', headers={'Accept': 'application/json',
                                                                          'Authorization': 'Bearer ' + token}))
 
-        print(json.dumps(inspector(service, options.image, get), sort_keys=True))
+        result = inspector(service, options.image, get)
+        print(json.dumps(public_result(result) if options.public_summary else result, sort_keys=True))
     except HTTPError as error:
         sys.exit(f'OVH read-only inspection failed: HTTP {error.code}')
     except (KeyError, TypeError, ValueError, OSError, AttributeError):

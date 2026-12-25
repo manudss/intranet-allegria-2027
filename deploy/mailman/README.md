@@ -139,6 +139,18 @@ l'intranet de la preview Render standard peut afficher `/recette-annuaire`, une 
 avec données fictives et listes inactives, sans compte ni envoi. Cette page ne commande pas la
 synchronisation : le Core et le SMTP de capture de la CI ne sont pas joignables depuis Render.
 
+### Rejouer localement sous Windows
+
+Depuis la racine du dépôt, avec Docker Desktop démarré en mode conteneurs Linux :
+
+```powershell
+.\deploy\mailman\lab\rehearse.ps1
+```
+
+La construction récupère les dépendances. L'exécution n'a aucun réseau, port publié, volume hôte
+ou identifiant. Elle affiche le résultat du vrai scénario fictif, puis retire son conteneur et son
+propre tag temporaire. Cette option locale utilise le terminal, pas l'interface HTTPS privée.
+
 ### Déclencher le scénario depuis une interface jetable
 
 L'image `deploy/mailman/lab/interactive/Dockerfile` contient un lanceur HTTP et le même banc

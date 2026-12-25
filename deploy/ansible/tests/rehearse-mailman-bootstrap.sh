@@ -15,7 +15,17 @@ clean() {
   if [[ -f "$work/sshd.pid" ]]; then sudo -n kill "$(sudo -n cat "$work/sshd.pid")" || true; fi
   sudo -n rm -f /etc/sudoers.d/alegria-mailman /usr/local/libexec/alegria-mailman-{apply,import,command,test-command}
   for name in alegria-mailman alegria-mailman-test; do
-    if getent passwd "$name"; then sudo -n userdel "$name" || result=1; fi
+    if getent passwd "$name"; then
+      # PAM may leave a short-lived login manager after the last loopback probe.
+      if sudo -n loginctl show-user "$name" --property=State --value | grep -Eq '^(active|online|closing|lingering)$'; then
+        sudo -n loginctl terminate-user "$name" || true
+      fi
+      for _ in {1..10}; do
+        if ! sudo -n pgrep -u "$name" | grep -q '[0-9]'; then break; fi
+        sleep 1
+      done
+      sudo -n userdel "$name" || result=1
+    fi
     if getent group "$name"; then sudo -n groupdel "$name" || result=1; fi
   done
   sudo -n rm -rf -- "$base" "$homes"

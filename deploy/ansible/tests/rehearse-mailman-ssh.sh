@@ -7,14 +7,15 @@ account=alegria-mailman
 helper=/usr/local/libexec/alegria-mailman-apply
 command=/usr/local/libexec/alegria-mailman-command
 rule=/etc/sudoers.d/alegria-mailman-fixture
+keyfile=/etc/ssh/alegria-mailman-fixture-keys
 port=24223
 if getent passwd "$account"; then exit 1; fi
-for path in "$helper" "$command" "$rule"; do sudo -n test ! -e "$path" && sudo -n test ! -L "$path"; done
+for path in "$helper" "$command" "$rule" "$keyfile"; do sudo -n test ! -e "$path" && sudo -n test ! -L "$path"; done
 work=$(mktemp -d)
 created=no
 clean() {
   if [[ -f "$work/sshd.pid" ]]; then sudo -n kill "$(sudo -n cat "$work/sshd.pid")"; fi
-  if [[ $created == yes ]]; then sudo -n userdel "$account"; sudo -n rm -f -- "$helper" "$command" "$rule"; fi
+  if [[ $created == yes ]]; then sudo -n userdel "$account"; sudo -n rm -f -- "$helper" "$command" "$rule" "$keyfile"; fi
   rm -rf -- "$work"
 }
 trap clean EXIT
@@ -43,14 +44,13 @@ PY
 sudo -n install -m 0755 "$work/receipt" "$helper"
 # sshd reads this user-specific key as the authorized user, without seeing either private key.
 printf 'restrict,command="%s" %s\n' "$command" "$(cat "$work/client.pub")" > "$work/authorized_keys"
-chmod 0755 "$work"
-chmod 0644 "$work/authorized_keys"
+sudo -n install -m 0644 "$work/authorized_keys" "$keyfile"
 cat > "$work/sshd.conf" <<CONF
 Port $port
 ListenAddress 127.0.0.1
 HostKey $work/host
 PidFile $work/sshd.pid
-AuthorizedKeysFile $work/authorized_keys
+AuthorizedKeysFile $keyfile
 StrictModes yes
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -71,7 +71,10 @@ args=(-F /dev/null -o BatchMode=yes -o ConnectTimeout=5 -o IdentitiesOnly=yes -o
   -i "$work/client")
 connect() { ssh -T "${args[@]}" -p "$port" "$account@127.0.0.1" "$@"; }
 ask() { printf '%s\n' '{"protocol":"mailman-fixture-v1","action":"preflight"}'; }
-ask | connect alegria-mailman-v1 | jq -e '.status == "fixture-transport-only"'
+if ! ask | connect alegria-mailman-v1 | jq -e '.status == "fixture-transport-only"'; then
+  sudo -n tail -n 15 "$work/sshd.log"
+  exit 1
+fi
 if ask | connect; then echo 'Unexpected general SSH shell'; exit 1; fi
 if ask | connect status; then echo 'Unexpected arbitrary SSH command'; exit 1; fi
 if printf 'pwd\n' | sftp -b - "${args[@]}" -P "$port" "$account@127.0.0.1"; then

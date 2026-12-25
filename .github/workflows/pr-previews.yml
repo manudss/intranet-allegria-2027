@@ -30,6 +30,7 @@ on:
     # Ansible-only changes do not authorize a preview/template mutation.
     paths-ignore:
       - '.github/workflows/alegria-ansible-rehearsal.yml'
+      - '.github/workflows/alegria-mailman-vps.yml'
       - 'deploy/ansible/**'
       - '.github/workflows/ci.yml'
       - '.github/workflows/neon-db.yml'

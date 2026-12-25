@@ -166,7 +166,8 @@
 - name: Install separate signing trust for the fixed release namespace
   ansible.builtin.copy:
     dest: /opt/alegria-mailman-managed/release.allowed_signers
-    content: 'alegria-mailman-release namespaces="alegria-mailman-release-v1" {{ mailman_bootstrap_signer_key }}{{ "\n" }}'
+    content: |
+      alegria-mailman-release namespaces="alegria-mailman-release-v1" {{ mailman_bootstrap_signer_key }}
     owner: root
     group: root
     mode: '0600'
@@ -176,7 +177,8 @@
 - name: Install only the matching forced, restricted public key per receiver
   ansible.builtin.copy:
     dest: '/var/lib/alegria-mailman-ssh/{{ item.name }}/.ssh/authorized_keys'
-    content: 'restrict,command="{{ item.command }}" {{ lookup("ansible.builtin.vars", item.key) }}{{ "\n" }}'
+    content: |
+      restrict,command="{{ item.command }}" {{ lookup("ansible.builtin.vars", item.key) }}
     owner: root
     group: root
     mode: '0644'
@@ -187,7 +189,8 @@
 - name: Mark the stage complete only after every private component exists
   ansible.builtin.copy:
     dest: /opt/alegria-mailman-managed/bootstrap-v1
-    content: '{{ mailman_bootstrap_key_receipt }}{{ "\n" }}'
+    content: |
+      {{ mailman_bootstrap_key_receipt }}
     owner: root
     group: root
     mode: '0600'

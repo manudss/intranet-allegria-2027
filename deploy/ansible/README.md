@@ -91,3 +91,58 @@ Les commandes normales Ansible et le déploiement de préproduction ne le démar
    séparée ; aucun écran d'accès n'est exposé par le service. Aucun contact, liste réelle, transfert
    SMTP ou routage mail ne découle de ce test. Ne pas ouvrir l'API, ne pas réutiliser le récepteur
    de préproduction, ne pas réinitialiser le VPS.
+
+### Relais proposé pour l'installation privée (en attente d'enrôlement)
+
+La recette jetable validée ne configure pas OVH. Le workflow `Alegria Mailman VPS (private fixture)`
+est manuel (`workflow_dispatch`), circonscrit à `main`, et s'arrête avant de lire un secret ou de
+contacter l'hôte tant que la variable d'activation propre à l'environnement n'est pas configurée.
+Il n'utilise pas les environnements, comptes SSH, jetons et clés du stage ou de la lecture OVH.
+
+- **Construire, tester, transmettre.** Un runner GitHub amd64 vérifie la CI verte du SHA `main`,
+  construit l'image, l'exporte et éprouve cet ID exact sur Docker localement avant de charger les
+  secrets d'installation. Le TAR n'est pas publié dans un registre ou comme artefact GitHub. Le
+  job signe un reçu canonique avec une clé de livraison distincte de la clé de transport, puis
+  transmet reçu + signature + archive bornée directement à la commande SSH d'import. Le reçu
+  engage dépôt, workflow, branche, SHA Git, run, plateforme, taille, SHA de l'archive et ID Docker.
+  L'empreinte SSH hôte est établie indépendamment, pas avec la première connexion.
+- **Admettre, puis installer.** Le récepteur root doit connaître le **signataire public** séparé
+  (`release.allowed_signers` mode `0600` dans la racine dédiée). Il vérifie d'abord la signature
+  avec OpenSSH, puis borne/vérifie le fichier, la seule étiquette de staging et l'ID d'image.
+  Il ne lance aucun conteneur. Après `docker image load`, il compare l'ID et enregistre le reçu
+  root privé. L'opération Ansible `apply` exige ce reçu exact et conserve l'ancienne instance en
+  cas d'échec, sans effacer son volume. Le disque après import doit garder 2 Gio disponibles ;
+  le serveur doit avoir Docker API 1.48+ et Compose. L'archive est limitée à 384 Mio non compressés.
+  Le prévol mémoire reste 768 Mio disponibles pour un runtime plafonné à 512 Mio/0,5 CPU ; la marge
+  du VPS n'est pas confirmée par les mesures du runner. Aucun build, package public ni transfert
+  SFTP/agent/shell général sur le VPS.
+- **Deux identités.** Amorce console approuvée séparément : installateur `alegria-mailman` →
+  garde `force-command.sh` et commandes exactes `--deployment`/import ; opérateur
+  `alegria-mailman-test` → `force-test.sh` et `--test-only` (`status`/`test` uniquement). Leurs
+  `authorized_keys` limitent au garde root propre à chaque compte avec `restrict`, aucun groupe
+  Docker et aucun autre sudo. Les exécutables root doivent être installés sous les noms exacts du
+  `sudoers` après contrôle `visudo`. N'installer que les **clés publiques** de transport et de signature
+  sur OVH. Les clés privées restent dans leurs environnements GitHub appropriés.
+- **Réglages GitHub à faire séparément.** `alegria-mailman-install` : uniquement `main`, approbateur
+  explicite et secrets `ALEGRIA_MAILMAN_HOST`, `ALEGRIA_MAILMAN_KNOWN_HOSTS`,
+  `ALEGRIA_MAILMAN_DEPLOY_SSH_KEY`, `ALEGRIA_MAILMAN_RELEASE_SIGNING_KEY`. Protéger aussi les
+  modifications du workflow par revue sur `main`. Ne pas demander d'interdire l'auto-approbation
+  tant qu'un second approbateur autorisé n'est pas confirmé. `alegria-mailman-test` : uniquement
+  `main`, audience limitée à confirmer, et seulement les deux paramètres d'hôte et
+  `ALEGRIA_MAILMAN_TEST_SSH_KEY`. Ne définir `ALEGRIA_MAILMAN_MODE` qu'après enrôlement autorisé :
+  `preflight` dans le premier environnement n'autorise que le prévol ; `status` dans le second
+  n'autorise que le contrôle de santé. Passer un environnement à `ready` seulement après sa
+  vérification et la décision d'activer son opération. Non renseigné, aucun accès réseau.
+- **Test personnel d'Emmanuel.** Une fois la PR pertinente fusionnée, les environnements configurés
+  et l'installation réussie : Actions → `Alegria Mailman VPS (private fixture)` → Run workflow sur
+  `main` → `test`. Le résultat affiche la livraison effectivement capturée sur le VPS. `status`
+  ne crée aucune liste ni n'envoie de message. Cela ne crée pas d'interface navigateur, de liste
+  réelle, d'adresse publique, de règle MX ou de relais SMTP. Pour essayer lui-même un écran,
+  préparer un accès HTTPS privé et authentifié distinct ; ne jamais publier Core/LMTP/capture.
+
+Avant tout accès réel : valider le flux signé avec un vrai TAR et de fausses clés via
+`deploy/ansible/tests/rehearse-mailman-import.sh` sur runner jetable, vérifier les deux commandes
+forcées et leurs refus, puis revoir la PR combinée après #97. Ce flux n'a pas encore été exécuté
+sur OVH. Références : [restrictions GitHub](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments),
+[vérification OpenSSH](https://man.openbsd.org/ssh-keygen), [Docker save](https://docs.docker.com/reference/cli/docker/image/save),
+[Docker load](https://docs.docker.com/reference/cli/docker/image/load/).

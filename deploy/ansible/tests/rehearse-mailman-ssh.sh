@@ -50,7 +50,7 @@ import json
 import os
 import sys
 r = sys.stdin.buffer.read(1025)
-if os.geteuid() != 0 or len(sys.argv) != 1 or len(r) > 1024:
+if os.geteuid() != 0 or sys.argv[1:] != ['--deployment'] or len(r) > 1024:
     raise SystemExit(1)
 if json.loads(r) != {'protocol': 'mailman-fixture-v1', 'action': 'preflight'}:
     raise SystemExit(1)

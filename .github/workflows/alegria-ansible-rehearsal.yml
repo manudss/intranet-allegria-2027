@@ -37,5 +37,17 @@ jobs:
         run: bash deploy/ansible/tests/rehearse-ssh.sh
       - name: Render and check the three Alegria routes without activation
         run: bash deploy/ansible/tests/render-routing.sh
+      - name: Detect the Mailman source on the combined integration branch
+        id: mailman-source
+        run: |
+          if [[ -f deploy/mailman/lab/interactive/Dockerfile && -f deploy/mailman/lab/service.py && -f deploy/mailman/lab/requirements.txt ]]; then
+            echo 'present=yes' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::Mailman source not present yet. Runtime proof requires the combined #97 and Ansible branch.'
+          fi
       - name: Run the real Mailman list rehearsal without network or published ports
+        if: steps.mailman-source.outputs.present == 'yes'
         run: bash deploy/ansible/tests/rehearse-mailman.sh
+      - name: Prove the persistent Mailman component, local capture and restart
+        if: steps.mailman-source.outputs.present == 'yes'
+        run: bash deploy/ansible/tests/rehearse-mailman-vps.sh

@@ -49,3 +49,45 @@ ci-dessus ou réutiliser les réglages de l'annuaire. Avant toute installation p
 l'image OCI Linux/amd64 à examiner, les volumes dédiés, les secrets privés, le raccordement
 explicitement activé au seul environnement voulu et la politique de reprise. Le domaine, les
 destinataires réels, la modération et tout acheminement SMTP/DNS sont des décisions séparées.
+
+### Composant persistant de recette VPS (non activé)
+
+Le composant `alegria-mailman-fixture` est distinct du banc jetable. Son état Mailman/SQLite,
+ses identifiants Core générés localement et sa configuration résident dans le seul volume
+`alegria-mailman-fixture_state`. Les ports 18191 (REST), 18024 (LMTP) et 18252 (capture) écoutent
+exclusivement sur la boucle locale **dans** le conteneur. Aucun port hôte, aucune route Caddy,
+aucun réseau externe, SMTP relai, certificat public, MX, ressource Neon ou autre application.
+La capture locale accepte deux adresses réservées `.example`, n'achemine rien et ne garde
+qu'un témoin de recette en mémoire temporaire. Aucun destinataire n'est transmis par l'utilisateur.
+Les commandes normales Ansible et le déploiement de préproduction ne le démarrent pas.
+
+1. GitHub construit et teste l'image Linux/amd64 (512 Mio max, 0,5 CPU) sur un runner jetable.
+   Les deux recettes Docker requièrent la branche combinant #97 et ce patch ; l'absence des
+   sources s'affiche comme recette non exécutée, jamais comme preuve. L'hôte ne construit rien. `apply.py` exige une image déjà chargée, avec son digest ou ID,
+   ses labels de version Core/révision et les permissions non privilégiées attendues. La voie
+   d'import privé reste une étape distincte à qualifier : reçu du build exact + archive/image
+   vérifiée avant utilisation. Aucun package publié par la recette de cette branche.
+2. Après accord séparé, chez OVH, initialiser une seule fois la racine root privée
+   `/opt/alegria-mailman-managed` et les deux exécutables root (`apply.py` en
+   `/usr/local/libexec/alegria-mailman-apply`, et le garde `bootstrap/force-command.sh`).
+   Valider `bootstrap/sudoers` par `visudo`, droits `0440` et aucune autre commande déléguée.
+   Le compte `alegria-mailman` n'appartient ni à Docker, ni à sudo, ni aux comptes du stage.
+   Sa clé autorisée n'a que la commande forcée et les restrictions OpenSSH (`restrict`), et
+   aucun login par mot de passe. Conserver un shell utilisable par `sshd` pour la commande
+   forcée : un shell `nologin` peut la bloquer aussi. Tester cette configuration sur un hôte jetable avant une
+   session de console OVH. Obtenir l'empreinte de l'hôte indépendamment et garder le compte,
+   l'adresse et les secrets GitHub sous l'environnement séparé et protégé, `main` uniquement.
+3. `mailman-vps.yml` est inactif par défaut et ne s'exécute que via un futur dispatch GitHub
+   protégé. Le récepteur n'accepte que du JSON court avec `protocol: mailman-fixture-v1`.
+   `preflight` (après enrôlement, sans image encore), `status` et `test` n'acceptent rien
+   d'autre ; `plan` et `apply` demandent l'image déjà importée et la révision. Le prévol exige 768 Mio disponibles et 2 Gio libres après import. Si la santé de la
+   nouvelle image échoue, retour à l'ancienne dans le **même contrat de version Core** (pas de
+   rollback SQL, pas de modification du volume). Un échec du retour garde l'intention et
+   interdit le rejeu sans revue. Une première installation échouée conserve le volume arrêté
+   pour examen. Ne jamais reprendre un répertoire/volume dont l'identité ne correspond pas.
+4. Après installation confirmée, le dispatch `test` crée/réconcilie **uniquement** un alias de
+   recette et deux membres fictifs, puis vérifie un vrai message capturé localement. Une interface
+   utilisable par Emmanuel (par exemple un dispatch GitHub autorisé d'abord) est une livraison
+   séparée ; aucun écran d'accès n'est exposé par le service. Aucun contact, liste réelle, transfert
+   SMTP ou routage mail ne découle de ce test. Ne pas ouvrir l'API, ne pas réutiliser le récepteur
+   de préproduction, ne pas réinitialiser le VPS.

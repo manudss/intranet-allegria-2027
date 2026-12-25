@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ${ALEGRIA_EPHEMERAL_CI:-} == yes ]]
+root=$(cd -- "$(dirname -- "$0")/../../.." && pwd)
+cd "$root"
+# The service under test is the exact fixed-path implementation. Never reuse a runner's existing project.
+base=/opt/alegria-mailman-managed
+project=alegria-mailman-fixture
+volume=${project}_state
+[[ ! -e "$base" && ! -L "$base" ]]
+[[ -z $(docker ps -aq --filter "label=com.docker.compose.project=$project") ]]
+if docker volume ls --format '{{.Name}}' | grep -Fxq "$volume"; then exit 1; fi
+scratch=$(mktemp -d)
+sudo -n install -d -m 0700 "$base"
+clean() {
+  if sudo -n test -f "$base/active.json"; then
+    sudo -n docker compose --project-directory "$base" -p "$project" -f "$base/active.json" down -v
+  elif sudo -n test -f "$base/next.json"; then
+    sudo -n docker compose --project-directory "$base" -p "$project" -f "$base/next.json" down -v
+  fi
+  sudo -n rm -rf -- "$base"
+  rm -rf -- "$scratch"
+}
+trap clean EXIT
+revision=$(git rev-parse HEAD)
+[[ $revision =~ ^[a-f0-9]{40}$ ]]
+docker build --platform linux/amd64 --iidfile "$scratch/image" \
+  --label "org.opencontainers.image.revision=$revision" -f deploy/ansible/mailman/Dockerfile .
+image=$(<"$scratch/image")
+[[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
+run() {
+  python3 - "$1" "$image" "$revision" <<'PY' | sudo -n /usr/bin/python3 -I deploy/ansible/mailman/apply.py
+import json
+import sys
+r = {'protocol': 'mailman-fixture-v1', 'action': sys.argv[1]}
+if r['action'] in ('apply', 'plan'):
+    r.update(image=sys.argv[2], revision=sys.argv[3])
+print(json.dumps(r))
+PY
+}
+run preflight | jq -e '.protocol == "mailman-fixture-v1" and .status == "preflight-ok"'
+run plan | jq -e '.status == "plan-ok"'
+run apply | jq -e '.status == "healthy"'
+run test | jq -e '.status == "synthetic-delivery-local"'
+compose() {
+  sudo -n docker compose --project-directory "$base" -p "$project" -f "$base/active.json" "$@"
+}
+compose restart --timeout 45 core
+compose up --detach --pull never --wait --wait-timeout 100
+compose exec -T core python /opt/alegria-mailman/probe.py verify
+run status | jq -e '.status == "healthy"'
+run apply | jq -e '.status == "already-healthy"'
+printf '%s\n' 'Persistent Mailman: exact restricted image, healthy managed install, local-only synthetic delivery and unchanged roster after restart.'

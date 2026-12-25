@@ -1,0 +1,74 @@
+---
+- name: Execute only the dedicated Mailman endpoint from GitHub's protected main
+  when: alegria_mailman_vps_enabled is sameas true
+  block:
+    - name: Do not use normal infrastructure keys or unverified SSH targets
+      ansible.builtin.assert:
+        that:
+          - ansible_connection == 'local'
+          - inventory_hostname == 'localhost'
+          - not ansible_check_mode
+          - lookup('ansible.builtin.env', 'GITHUB_ACTIONS') == 'true'
+          - lookup('ansible.builtin.env', 'RUNNER_ENVIRONMENT') == 'github-hosted'
+          - lookup('ansible.builtin.env', 'GITHUB_REPOSITORY') == 'manudss/intranet-allegria-2027'
+          - lookup('ansible.builtin.env', 'GITHUB_REF') == 'refs/heads/main'
+          - lookup('ansible.builtin.env', 'GITHUB_EVENT_NAME') == 'workflow_dispatch'
+          - lookup('ansible.builtin.env', 'ALEGRIA_MAILMAN_PROTECTED') == 'mailman-fixture-v1'
+          - alegria_mailman_request.protocol == 'mailman-fixture-v1'
+          - alegria_mailman_request.action in ['preflight', 'plan', 'apply', 'status', 'test']
+          - alegria_mailman_vps_host is match('^[a-z0-9][a-z0-9.-]{0,252}$')
+          - alegria_mailman_known_hosts is match('^/[^\s]+$')
+          - alegria_mailman_identity is match('^/[^\s]+$')
+          - alegria_mailman_identity != alegria_mailman_known_hosts
+      no_log: true
+
+    - name: Submit validated JSON on stdin and require the independently pinned host key
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/ssh
+          - -F
+          - /dev/null
+          - -T
+          - -o
+          - BatchMode=yes
+          - -o
+          - IdentitiesOnly=yes
+          - -o
+          - IdentityAgent=none
+          - -o
+          - StrictHostKeyChecking=yes
+          - -o
+          - GlobalKnownHostsFile=/dev/null
+          - -o
+          - 'UserKnownHostsFile={{ alegria_mailman_known_hosts }}'
+          - -o
+          - UpdateHostKeys=no
+          - -o
+          - ClearAllForwardings=yes
+          - -o
+          - ConnectTimeout=15
+          - -i
+          - '{{ alegria_mailman_identity }}'
+          - 'alegria-mailman@{{ alegria_mailman_vps_host }}'
+          - 'alegria-mailman-v1'
+        stdin: '{{ alegria_mailman_request | to_json }}'
+      no_log: true
+      changed_when: alegria_mailman_request.action in ['apply', 'test']
+      register: mailman_vps_result
+
+    - name: Require exactly the expected public-safe Mailman receipt
+      ansible.builtin.assert:
+        that:
+          - receipt.keys() | sort == ['component', 'protocol', 'status']
+          - receipt.protocol == 'mailman-fixture-v1'
+          - receipt.component == 'alegria-mailman-fixture'
+          - receipt.status in statuses[alegria_mailman_request.action]
+        success_msg: 'Dedicated Mailman operation confirmed: {{ receipt.status }}'
+      vars:
+        receipt: '{{ mailman_vps_result.stdout | from_json }}'
+        statuses:
+          preflight: ['preflight-ok']
+          plan: ['plan-ok']
+          apply: ['healthy', 'already-healthy']
+          status: ['healthy']
+          test: ['synthetic-delivery-local']

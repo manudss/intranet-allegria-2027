@@ -212,7 +212,7 @@ export async function smoke(t, profile, { fetcher = fetch, pause = wait, attempt
   }
 }
 
-export async function publish(t, pr, e, { fetcher = fetch, writeSummary, warn = console.warn, now = Date.now } = {}) {
+export async function publish(t, pr, e, { fetcher = fetch, writeSummary, writeLiveLinks, warn = console.warn, now = Date.now } = {}) {
   const profile = e.PREVIEW2_PROFILE;
   const remaining = Date.parse(e.PREVIEW2_EXPIRES) - now();
   if (!['standard', 'annuaire'].includes(profile) || (pr === '97' && profile !== 'annuaire') ||
@@ -224,20 +224,22 @@ export async function publish(t, pr, e, { fetcher = fetch, writeSummary, warn = 
   candidate(await github('GET', `/repos/${REPO}/pulls/${pr}`), pr, e.PREVIEW2_SHA);
   const ends = new Date(e.PREVIEW2_EXPIRES).toISOString();
   const body = `### Preview Alegria, deuxième compte Render\n\nCommit \`${e.PREVIEW2_SHA}\` · données fictives · jusqu’au ${ends} (UTC).\n\n[Intranet](${t.origin}/) · [Jour J](${t.origin}/m/) · [Site](${t.origin}/site/)${profile === 'annuaire' ? ` · [Annuaire](${t.origin}/recette-annuaire)` : ''}\n\nAucun envoi de courriel ni banc Mailman. La recette est retirée si la PR change ou ferme.`;
-  // A missing summary is fatal. The optional PR notification must never discard a healthy lease.
+  // The download must carry only viewer-facing links, never resource receipts.
+  writeLiveLinks(`${body}\n`);
+  // The PR notification is optional and must never discard a healthy lease.
   writeSummary(`${body}\n\nRender: ${e.PREVIEW2_CREATED_SERVICE} · Neon: ${e.PREVIEW2_CREATED_BRANCH}\n`);
   try {
     const comment = await github('POST', `/repos/${REPO}/issues/${pr}/comments`, { body });
     if (!Number.isSafeInteger(comment?.id) || comment.id <= 0) {
-      warn('PR comment response did not confirm a comment ID. See the Actions summary.');
-      return 'summary-only';
+      warn('PR comment response did not confirm a comment ID. See the verified-links artifact under this run.');
+      return 'without-comment';
     }
     return 'comment-and-summary';
   } catch (error) {
     // Don't output API response bodies, URLs, token details, or system exception text.
     const diagnostic = error instanceof HttpFailure ? `HTTP ${error.status}` : 'response unavailable';
-    warn(`PR comment delivery not confirmed (${diagnostic}). See the verified Actions summary; cleanup still follows the normal expiration.`);
-    return 'summary-only';
+    warn(`PR comment delivery not confirmed (${diagnostic}). See the verified-links artifact under this run; cleanup still follows the normal expiration.`);
+    return 'without-comment';
   }
 }
 
@@ -286,7 +288,10 @@ async function cli(e) {
     if (!permit(e.PREVIEW2_PROFILE)) throw new Error('Unexpected preview profile.');
     await smoke(t, profile);
   } else if (mode === 'publish') {
-    await publish(t, pr, e, { writeSummary: (markdown) => appendFileSync(e.GITHUB_STEP_SUMMARY, markdown) });
+    await publish(t, pr, e, {
+      writeSummary: (markdown) => appendFileSync(e.GITHUB_STEP_SUMMARY, markdown),
+      writeLiveLinks: (markdown) => writeFileSync(`${e.RUNNER_TEMP}/alegria-preview2-verified-links.md`, markdown, { flag: 'wx', mode: 0o600 }),
+    });
   } else if (mode === 'lease') {
     const deadline = Date.parse(e.PREVIEW2_EXPIRES);
     if (!Number.isFinite(deadline) || deadline > Date.now() + TTL + 60_000) throw new Error('Unexpected expiry.');

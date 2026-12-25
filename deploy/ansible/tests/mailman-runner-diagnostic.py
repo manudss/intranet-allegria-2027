@@ -43,7 +43,11 @@ def up(file):
 mod.up = up
 try:
     mod.main()
-except Exception:
+except Exception as error:
+    if isinstance(error, subprocess.CalledProcessError):
+        for stream in (error.stdout, error.stderr):
+            for line in (stream or '').splitlines()[-15:]:
+                print(line[:230], file=sys.stderr)
     for path in (mod.ROOT / 'active.json', mod.ROOT / 'next.json'):
         if path.exists():
             print(f'Throwaway {path.name}: root owner={path.stat().st_uid == 0}, mode={path.stat().st_mode & 0o777:o}', file=sys.stderr)

@@ -29,3 +29,23 @@ Documentation OVH : [images](https://developers.eu.ovhcloud.com/reference/bare-m
 - Mail capture (separate persistent store and authenticated UI and TLS SMTP inputs; no MX port, SMTP publishing or relay configured). This is not an egress proof or a substitute for confirming actual Neon delivery against an approved test address.
 
 The plans are not currently runnable against production. Validate each on a controlled target using the reviewed digest, approved new private inputs, routes and ports. Explicitly decide what comes back on the fresh host. The old MX, local SQL pilots, historical Alegria runtimes and Render production do not come back through these profiles. The staged Alegria runtime uses the existing `deploy/ovh` source-bound GitHub receipt workflow separately; it must not be brought up or migrated by this renderer. The actual OVH inventory and receipt values are deliberately outside this public branch.
+
+## Ajouter Mailman : valider par une recette privée et isolée
+
+Après intégration de la #97, le job de recette construit le Dockerfile de son banc existant sur
+GitHub, puis `mailman-fixture.yml` joue une fois le scénario via Ansible sur le runner jetable.
+Le test démarre le vrai Mailman Core, réconcilie des membres fictifs, observe un témoin dans
+une capture SMTP locale, prouve le retrait et reconstruit la liste sur un Core vide. L'annuaire
+`/preview2` ne commande pas ce banc. Les seules données montrées sont trois constats de test.
+
+Ce rôle est opt-in, séparé des trois commandes et du hook de préproduction. Il refuse les hôtes
+hors recette et une image connue seulement par un tag. Le scénario tourne sans réseau externe,
+sans ports publiés et sans montage hôte. Il efface le conteneur exact après le test. Il ne prépare
+pas une base de bénévoles, un domaine, des listes réelles ou une activation de messagerie.
+
+Un essai par un testeur via le web demanderait une fenêtre séparée, privée, à fermeture vérifiable,
+avec une URL et une authentification dédiées au seul écran de test. Ne pas ouvrir un port du banc
+ci-dessus ou réutiliser les réglages de l'annuaire. Avant toute installation persistante, définir
+l'image OCI Linux/amd64 à examiner, les volumes dédiés, les secrets privés, le raccordement
+explicitement activé au seul environnement voulu et la politique de reprise. Le domaine, les
+destinataires réels, la modération et tout acheminement SMTP/DNS sont des décisions séparées.

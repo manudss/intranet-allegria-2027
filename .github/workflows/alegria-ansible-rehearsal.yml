@@ -2,9 +2,9 @@ name: Alegria Ansible rehearsal (ephemeral)
 on:
   push:
     branches: [review/alegria-ovh-ansible]
-    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml', '.github/workflows/alegria-ovh-inspect.yml']
+    paths: ['deploy/ansible/**', 'deploy/mailman/lab/**', '.github/workflows/alegria-ansible-rehearsal.yml', '.github/workflows/alegria-ovh-inspect.yml']
   pull_request:
-    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml', '.github/workflows/alegria-ovh-inspect.yml']
+    paths: ['deploy/ansible/**', 'deploy/mailman/lab/**', '.github/workflows/alegria-ansible-rehearsal.yml', '.github/workflows/alegria-ovh-inspect.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,3 +37,5 @@ jobs:
         run: bash deploy/ansible/tests/rehearse-ssh.sh
       - name: Render and check the three Alegria routes without activation
         run: bash deploy/ansible/tests/render-routing.sh
+      - name: Run the real Mailman list rehearsal without network or published ports
+        run: bash deploy/ansible/tests/rehearse-mailman.sh

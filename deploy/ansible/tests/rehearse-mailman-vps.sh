@@ -79,7 +79,8 @@ if [[ ${ALEGRIA_COEXISTENCE_FIXTURE:-} == yes ]]; then
   id=$(compose ps -q core)
   docker inspect --format '{{json .HostConfig}}' "$id" | jq -e \
     '.NetworkMode == "none" and (.PortBindings == null or .PortBindings == {})' >/dev/null
-  docker run --rm --network alegria-target-nextcloud_fixture "$busybox" wget -qO- http://web/status.php | jq -e '.installed'
+  docker run --rm --network alegria-target-nextcloud_fixture "$busybox" \
+    wget -T 8 -qO- http://nextcloud.alegria.invalid/status.php | jq -e '.installed'
   docker run --rm --network alegria-target-mail-capture_fixture "$busybox" wget -qO- http://capture:8025/api/v1/messages | jq -e '.total == 0'
   for port in 19100 19101 19102; do
     curl --noproxy '*' -fsS "http://127.0.0.1:$port/" | grep -Fx 'v2'

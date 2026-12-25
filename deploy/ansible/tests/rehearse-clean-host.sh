@@ -68,8 +68,10 @@ for name in ('nextcloud','mail-capture'):
             value['file'] = str(root/fname)
         web = model['services']['web']
         web['secrets'].append('cloud-admin')
+        web['networks'] = {'fixture':{'aliases':['nextcloud.alegria.invalid','not-trusted.alegria.invalid']}}
         web['environment'].update(NEXTCLOUD_ADMIN_USER='fixture',
-                                  NEXTCLOUD_ADMIN_PASSWORD_FILE='/run/secrets/cloud-admin')
+                                  NEXTCLOUD_ADMIN_PASSWORD_FILE='/run/secrets/cloud-admin',
+                                  NEXTCLOUD_TRUSTED_DOMAINS='nextcloud.alegria.invalid')
         web['depends_on'] = {'postgres':{'condition':'service_healthy'},'cache':{'condition':'service_healthy'}}
         model['services']['cache']['secrets'].append('redis-password')
         model['services']['cache']['healthcheck'] = {
@@ -95,11 +97,16 @@ done
 bash deploy/ansible/tests/render-routing.sh
 bash deploy/ansible/tests/rehearse.sh
 cloud_status() {
-  docker run --rm --network "${cloud}_fixture" "$busybox" wget -qO- http://web/status.php |
+  docker run --rm --network "${cloud}_fixture" "$busybox" \
+    wget -T 8 -qO- http://nextcloud.alegria.invalid/status.php |
     jq -e '.installed and (.maintenance | not) and (.needsDbUpgrade | not)' >/dev/null
 }
 for n in {1..38}; do if cloud_status; then break; fi; sleep 4; done
 cloud_status
+if docker run --rm --network "${cloud}_fixture" "$busybox" \
+    wget -T 8 -qO- http://not-trusted.alegria.invalid/status.php; then
+  echo 'Unexpected acceptance of an untrusted Nextcloud Host header'; exit 1
+fi
 mail_count() {
   docker run --rm --network "${capture}_fixture" "$busybox" wget -qO- http://capture:8025/api/v1/messages |
     jq -er '.total'

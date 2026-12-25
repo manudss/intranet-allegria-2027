@@ -1,0 +1,43 @@
+# OFFLINE PREVIEW ONLY. Do not install without approving the exact wrapper commit and branch behavior.
+name: Alegria preprod build measurement
+on:
+  push:
+    branches: [review/ovh-auth-fixture]
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/ovh-auth-fixture' && github.event_name == 'push' && github.event.created && github.run_attempt == '1' && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # Build lock reviewed independently before authorizing the branch's initial push.
+      CANDIDATE_SHA: 4ec972bb84d9df6187565bf36346852930fd1842
+      CANDIDATE_TREE: 8266f911b3ecb6cf815b541eb056257e01d60ff7
+      CANDIDATE_PARENT: e23d6529ee534667e651d3c0f87c340e78867bb4
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Measure and verify OCI archives without retaining or uploading them
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ $(git rev-list --parents -1 HEAD) == "$GITHUB_WORKFLOW_SHA $CANDIDATE_SHA" ]]
+          worktree="$RUNNER_TEMP/alegria-approved-source"
+          git worktree add --detach "$worktree" "$CANDIDATE_SHA"
+          df -PB1 "$RUNNER_TEMP"
+          proof=$(mktemp "$RUNNER_TEMP/alegria-proof.XXXXXXXX")
+          if ! bash .ci/alegria-oci/build-pinned.sh "$worktree" "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CANDIDATE_PARENT" "$GITHUB_WORKFLOW_SHA" measure-only | tee "$proof"; then
+            df -PB1 "$RUNNER_TEMP"
+            exit 1
+          fi
+          dir=$(tail -1 "$proof")
+          [[ $dir == "$RUNNER_TEMP"/alegria-oci-build.*/out && -f "$dir/BUILD-RECEIPT" ]]
+          wc -c "$dir/runtime.oci.tar" "$dir/migration.oci.tar"
+          df -PB1 "$RUNNER_TEMP"
+          rm -rf -- "${dir%/out}"
+          # No image load, no artifact action, no registry login, no deploy, no secret access.

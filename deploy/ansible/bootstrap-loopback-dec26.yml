@@ -1,0 +1,87 @@
+---
+- name: Prove the actual Docker engine with disposable loopback HTTP only
+  hosts: alegria
+  become: true
+  gather_facts: false
+  vars:
+    busybox: busybox@sha256:ab3c17bffe320906cb217e1ef8d840a2c188a4a133b53216f6f10acb6360981d
+  tasks:
+    - name: Require the exact remote inventory target
+      ansible.builtin.assert:
+        that: inventory_hostname == 'vps-ea2c908c.vps.ovh.net' and ansible_connection == 'ssh'
+    - name: Pull only the BusyBox digest used in the reviewed rehearsal
+      ansible.builtin.command:
+        argv: ['docker','pull','--platform','linux/amd64','{{ busybox }}']
+      register: pulled
+      changed_when: '"Downloaded newer image" in pulled.stdout'
+    - name: Allocate unique scratch on /run
+      ansible.builtin.tempfile:
+        state: directory
+        path: /run
+        prefix: alegria-fixture-
+      register: scratch
+    - name: Run and remove a bounded test
+      vars:
+        fixture: '{{ scratch.path | basename }}'
+      block:
+        - name: Write synthetic response
+          ansible.builtin.copy:
+            content: 'Alegria installation proof, no application data.'
+            dest: '{{ scratch.path }}/index.html'
+            owner: root
+            group: root
+            mode: '0444'
+        - name: Start one unprivileged ephemeral container on a kernel-allocated loopback port
+          ansible.builtin.command:
+            argv:
+              - docker
+              - run
+              - --detach
+              - --name
+              - '{{ fixture }}'
+              - --label
+              - alegria.owner=bootstrap-loopback-dec26
+              - --read-only
+              - --cap-drop=ALL
+              - --security-opt=no-new-privileges
+              - --user=65532:65532
+              - --memory=64m
+              - --pids-limit=16
+              - --publish=127.0.0.1::8080
+              - '--mount=type=bind,src={{ scratch.path }}/index.html,dst=/www/index.html,readonly'
+              - '{{ busybox }}'
+              - httpd
+              - -f
+              - -p
+              - '8080'
+              - -h
+              - /www
+          register: started
+          changed_when: true
+        - name: Resolve the exact ephemeral endpoint and refuse non-loopback publish
+          ansible.builtin.command:
+            argv: ['docker','port','{{ fixture }}','8080/tcp']
+          register: bound
+          changed_when: false
+          failed_when: bound.rc != 0 or bound.stdout is not match('^127\.0\.0\.1:[1-9][0-9]{0,4}$')
+        - name: Check the synthetic HTTP body on the actual VPS loopback
+          ansible.builtin.uri:
+            url: 'http://{{ bound.stdout }}/'
+            return_content: true
+            status_code: 200
+            follow_redirects: none
+            use_proxy: false
+          register: http
+          until: http.status == 200 and http.content == 'Alegria installation proof, no application data.'
+          retries: 4
+          delay: 1
+      always:
+        - name: Remove only the named container created by this play
+          ansible.builtin.command:
+            argv: ['docker','rm','--force','{{ fixture }}']
+          when: started is defined and started.rc == 0
+          changed_when: true
+        - name: Delete only test scratch
+          ansible.builtin.file:
+            path: '{{ scratch.path }}'
+            state: absent

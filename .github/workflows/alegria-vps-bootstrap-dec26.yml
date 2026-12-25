@@ -13,7 +13,7 @@ jobs:
     if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-vps-bootstrap-dec26' && github.event_name == 'push'
     environment: alegria-vps-bootstrap-dec26
     runs-on: ubuntu-24.04
-    timeout-minutes: 17
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
@@ -22,7 +22,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/ansible"
           "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
-      - name: Require the new independently verified host and install OS packages only
+      - name: Install OS packages and test one disposable loopback fixture on the verified host
         env:
           BOOTSTRAP_KEY: ${{ secrets.OVH_BOOTSTRAP_SSH_KEY }}
           BOOTSTRAP_PIN: ${{ secrets.OVH_BOOTSTRAP_KNOWN_HOSTS }}

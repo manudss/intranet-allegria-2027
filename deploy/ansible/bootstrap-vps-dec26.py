@@ -37,5 +37,6 @@ def main():
         t=time.monotonic(); subprocess.run(command,check=True,timeout=535,env=env); first=get(facts)
         print(first, '\nbootstrap_seconds',round(time.monotonic()-t,2),flush=True)
         t=time.monotonic(); subprocess.run(command,check=True,timeout=270,env=env); assert first==get(facts), 'second pass changed Docker process identity or package versions'; print('repeat_seconds',round(time.monotonic()-t,2),flush=True)
+        t=time.monotonic(); subprocess.run(command[:-1]+[root/'bootstrap-loopback-dec26.yml'],check=True,timeout=180,env=env); print('fixture_seconds',round(time.monotonic()-t,2),flush=True)
 
 if __name__=='__main__': main()

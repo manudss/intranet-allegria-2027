@@ -19,3 +19,13 @@ Pour chacune, Ansible applique un petit catalogue déclaratif validé plus un ex
 5. Avant de proposer le rebuild du VPS de rodage : prouver le parcours complet sur cible qualifiée et obtenir son approbation explicite. Revoir les profils Caddy et services, l'exposition et les certificats, les volumes à recréer, les répertoires, les rôles et secrets approuvés et la séparation des trois bases. Ne jamais réinitialiser, reseeder ou réorienter la base Neon de production ni le Render historique par cette commande.
 
 Documentation OVH : [images](https://developers.eu.ovhcloud.com/reference/bare-metal-cloud/vps/images/#listVpsAvailableImages), [rebuild](https://developers.eu.ovhcloud.com/reference/bare-metal-cloud/vps/servers/#rebuildVps), [tâche](https://developers.eu.ovhcloud.com/reference/bare-metal-cloud/vps/servers/#getVpsTaskV1), [compte machine OAuth](https://docs.ovhcloud.com/en/guides/account-and-service-management/account-information/authenticate-api-with-service-account.md). GitHub Actions exécute et Ansible configure. GitHub Deployments peut afficher les statuts des environnements protégés, sans configurer le serveur lui-même.
+
+## Draft profiles without inventory values
+
+`render_profiles.py` validates a privately provided inventory of immutable Linux/amd64 images and creates three separate candidate Compose plans without starting Docker, reading secrets or inheriting historical volumes:
+
+- Nextcloud + PostgreSQL + Redis (one loopback web ingress, no published DB/cache, fresh named data volumes and separate secret file inputs).
+- Visio (web, Prosody, Jicofo, JVB; independent configuration/volumes; loopback web only, media listener deliberately not opened).
+- Mail capture (separate persistent store and authenticated UI and TLS SMTP inputs; no MX port, SMTP publishing or relay configured). This is not an egress proof or a substitute for confirming actual Neon delivery against an approved test address.
+
+The plans are not currently runnable against production. Validate each on a controlled target using the reviewed digest, approved new private inputs, routes and ports. Explicitly decide what comes back on the fresh host. The old MX, local SQL pilots, historical Alegria runtimes and Render production do not come back through these profiles. The staged Alegria runtime uses the existing `deploy/ovh` source-bound GitHub receipt workflow separately; it must not be brought up or migrated by this renderer. The actual OVH inventory and receipt values are deliberately outside this public branch.

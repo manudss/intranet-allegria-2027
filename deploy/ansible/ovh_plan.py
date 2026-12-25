@@ -35,10 +35,12 @@ def authorize(client, secret):
     if not client or not secret:
         raise ValueError('read-only OVH service-account credentials missing')
     request = Request(TOKEN_URL, data=urlencode({'grant_type': 'client_credentials', 'client_id': client,
-                                               'client_secret': secret}).encode(), method='POST',
+                                               'client_secret': secret, 'scope': 'all'}).encode(), method='POST',
                       headers={'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'})
     response = read_json(request)
     token = response.get('access_token')
+    if str(response.get('token_type', '')).lower() != 'bearer':
+        raise ValueError('expected OVH Bearer response')
     if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9._~+/=-]{8,16384}', token):
         raise ValueError('unexpected OVH token format')
     return token

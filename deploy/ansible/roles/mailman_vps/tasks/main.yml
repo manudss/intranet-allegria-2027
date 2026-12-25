@@ -49,9 +49,11 @@
           - ConnectTimeout=15
           - -i
           - '{{ alegria_mailman_identity }}'
-          - 'alegria-mailman@{{ alegria_mailman_vps_host }}'
+          - '{{ endpoint_user }}@{{ alegria_mailman_vps_host }}'
           - 'alegria-mailman-v1'
         stdin: '{{ alegria_mailman_request | to_json }}'
+      vars:
+        endpoint_user: '{{ "alegria-mailman-test" if alegria_mailman_request.action in ["status", "test"] else "alegria-mailman" }}'
       no_log: true
       changed_when: alegria_mailman_request.action in ['apply', 'test']
       register: mailman_vps_result

@@ -84,6 +84,9 @@ def validate_image(image, revision=None):
 
 def preflight():
     docker('compose', 'version')
+    api = docker('version', '--format', '{{.Server.APIVersion}}').stdout.strip()
+    require(os.uname().machine == 'x86_64' and re.fullmatch(r'1\.[0-9]+', api) and int(api.split('.')[1]) >= 48,
+            'Linux amd64 and Docker API 1.48 or newer are required')
     mount = docker('info', '--format', '{{.DockerRootDir}}').stdout.strip()
     require(Path(mount).is_absolute() and Path(mount).is_dir(), 'Docker data directory unavailable')
     require(shutil.disk_usage(mount).free >= MIN_DISK, 'Less than 2 GiB free after image import')
@@ -205,12 +208,26 @@ def lock_root():
         yield
 
 
-def main():
+def verified_import(image, revision):
+    file = ROOT / 'verified-import.json'
+    require(private_file(file), 'Protected install requires independent signed image admission')
+    proof = json.loads(file.read_text())
+    require(proof['protocol'] == 'alegria-mailman-release-v1' and proof['image_id'] == image and
+            proof['revision'] == revision, 'Import does not authorize this exact image or revision')
+
+
+def main(mode='fixture'):
     os.umask(0o077)
     require(os.geteuid() == 0, 'The independently verified, fixed-command root wrapper is required')
     settings = request(sys.stdin.buffer.read(1025))
     action = settings['action']
+    if mode == 'test-only':
+        require(action in ('status', 'test'), 'This identity can only test the existing synthetic fixture')
+    if mode == 'deployment':
+        require(action in ('preflight', 'plan', 'apply'), 'Use the separate test-only identity for testing')
     with lock_root():
+        if mode == 'deployment' and action in ('plan', 'apply'):
+            verified_import(settings['image'], settings['revision'])
         if action in ('preflight', 'plan'):
             require(not (ROOT / 'pending').exists() and not (ROOT / 'next.json').exists(), 'Previous change unresolved')
             preflight()
@@ -232,7 +249,8 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
+        require(sys.argv[1:] in (['--deployment'], ['--test-only']), 'Launch via the fixed wrapper only')
+        main(sys.argv[1][2:])
     except (ValueError, KeyError, OSError, subprocess.SubprocessError):
         # The endpoint reports a closed failure without echoing host paths, secrets or provider data.
         print("Mailman refused or failed. Check the private operator preflight or rollback receipt.", file=sys.stderr)

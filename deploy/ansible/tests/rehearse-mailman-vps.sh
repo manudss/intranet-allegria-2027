@@ -24,9 +24,13 @@ clean() {
 trap clean EXIT
 revision=$(git rev-parse HEAD)
 [[ $revision =~ ^[a-f0-9]{40}$ ]]
-docker build --platform linux/amd64 --iidfile "$scratch/image" \
-  --label "org.opencontainers.image.revision=$revision" -f deploy/ansible/mailman/Dockerfile .
-image=$(<"$scratch/image")
+if [[ -n ${ALEGRIA_REHEARSAL_IMAGE_ID:-} ]]; then
+  image=$ALEGRIA_REHEARSAL_IMAGE_ID
+else
+  docker build --platform linux/amd64 --iidfile "$scratch/image" \
+    --label "org.opencontainers.image.revision=$revision" -f deploy/ansible/mailman/Dockerfile .
+  image=$(<"$scratch/image")
+fi
 [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
 run() {
   python3 - "$1" "$image" "$revision" <<'PY' | sudo -n /usr/bin/python3 -I deploy/ansible/tests/mailman-runner-diagnostic.py

@@ -2,9 +2,9 @@ name: Alegria Ansible rehearsal (ephemeral)
 on:
   push:
     branches: [review/alegria-ovh-ansible]
-    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml']
+    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml', '.github/workflows/alegria-ovh-inspect.yml']
   pull_request:
-    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml']
+    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml', '.github/workflows/alegria-ovh-inspect.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,3 +33,5 @@ jobs:
           ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/site.yml
       - name: Apply the three operations on the throwaway runner
         run: bash deploy/ansible/tests/rehearse.sh
+      - name: Require the independently pinned SSH key on a local fixture
+        run: bash deploy/ansible/tests/rehearse-ssh.sh

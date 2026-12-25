@@ -1,0 +1,20 @@
+name: Alegria Render main isolated seed proof (review branch only)
+on:
+  push:
+    branches: [review/alegria-render-main-isolated-ci]
+permissions:
+  contents: read
+jobs:
+  postgres-docker-proof:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.event_name == 'push' && github.ref == 'refs/heads/review/alegria-render-main-isolated-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test migration, seed, and readiness decisions without provider access
+        run: node --test .ci/alegria-render-main/*.test.mjs
+      - name: Test both Docker fixtures and the explicit code and database binding
+        run: bash .ci/alegria-render-main/check-render-image.sh

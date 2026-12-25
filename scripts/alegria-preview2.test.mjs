@@ -227,7 +227,7 @@ test('issue_comment is the sole deployment entry, privileged job checks out trus
   assert.match(deploy, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(deploy, /ref: \$\{\{ needs\.authorize/);
   assert.match(deploy, /neon-create[\s\S]*render-create[\s\S]*smoke[\s\S]*publish/);
-  assert.match(deploy, /always\(\) && steps\.render\.outputs\.id != ''/);
+  assert.match(deploy, /publish\n[\s\S]*?uses: actions\/upload-artifact@[0-9a-f]{40} # v4\.6\.2\n        continue-on-error: true\n        timeout-minutes: 2\n[\s\S]*?path: \$\{\{ runner\.temp \}\}\/alegria-preview2-verified-links\.md[\s\S]*?lease[\s\S]*?always\(\) && steps\.render\.outputs\.id != ''/);
 });
 
 const publicationEnv = { PREVIEW2_SHA: SHA, PREVIEW2_PROFILE: 'annuaire', PREVIEW2_CREATED_SERVICE: renderSvc.id,
@@ -236,9 +236,12 @@ const prLookup = `GET /repos/${REPO}/pulls/97`;
 const commentPost = `POST /repos/${REPO}/issues/97/comments`;
 const pull97 = { number: 97, state: 'open', head: { repo, sha: SHA }, base: { repo, ref: 'internal-base' } };
 
-test('publishes only the exact verified HTTPS preview, recording the durable summary before the comment', async () => {
+test('records exact verified links and durable summary before the optional comment', async () => {
   let summary = '';
+  let liveLinks = '';
   const api = mock({ [prLookup]: () => j(pull97), [commentPost]: ({ body }) => {
+    assert.equal(liveLinks.trim(), body.body.trim());
+    assert.doesNotMatch(liveLinks, /srv-|br-|fixture-github-token/);
     assert.match(summary, /Render: srv-abcdef01234567890/);
     assert.match(body.body, new RegExp(t.origin));
     assert.match(body.body, new RegExp(SHA));
@@ -247,18 +250,21 @@ test('publishes only the exact verified HTTPS preview, recording the durable sum
     assert.doesNotMatch(body.body, /fixture-github-token/);
     return j({ id: 192, html_url: 'http://irrelevant.invalid' }, 201);
   } });
-  assert.equal(await publish(t, '97', publicationEnv, { ...api, now: () => now, writeSummary: (message) => { summary = message; } }), 'comment-and-summary');
+  assert.equal(await publish(t, '97', publicationEnv, { ...api, now: () => now, writeSummary: (message) => { summary = message; }, writeLiveLinks: (message) => { liveLinks = message; } }), 'comment-and-summary');
   assert.deepEqual(api.calls.map(({ method }) => method), ['GET', 'POST']);
 });
 
-test('a denied or uncertain comment retains the verified summary and reports no raw error data', async () => {
+test('a denied or uncertain comment retains the downloadable verified links and reports no raw error data', async () => {
   for (const [status, commentResponse] of [[403, () => j({ message: 'must-not-log' }, 403)], [422, () => j({ message: 'must-not-log' }, 422)],
     [null, () => { throw new Error('must-not-log'); }], [null, () => j({})]]) {
     let summary = '';
+    let liveLinks = '';
     const warnings = [];
     const api = mock({ [prLookup]: () => j(pull97), [commentPost]: commentResponse });
-    assert.equal(await publish(t, '97', publicationEnv, { ...api, now: () => now, writeSummary: (message) => { summary = message; }, warn: (msg) => warnings.push(msg) }), 'summary-only');
+    assert.equal(await publish(t, '97', publicationEnv, { ...api, now: () => now, writeSummary: (message) => { summary = message; }, writeLiveLinks: (message) => { liveLinks = message; }, warn: (msg) => warnings.push(msg) }), 'without-comment');
     assert.match(summary, new RegExp(t.origin));
+    assert.match(liveLinks, new RegExp(`${t.origin}/recette-annuaire`));
+    assert.doesNotMatch(liveLinks, /srv-|br-|fixture-github-token/);
     assert.equal(warnings.length, 1);
     if (status) assert.match(warnings[0], new RegExp(`HTTP ${status}`));
     assert.doesNotMatch(warnings[0], /must-not-log|fixture-github-token|onrender/);
@@ -270,7 +276,7 @@ test('an expired preview, an updated PR, or an unavailable summary must not send
   for (const [pull, env, expectedReads] of [[pull97, { ...publicationEnv, PREVIEW2_EXPIRES: new Date(now).toISOString() }, 0],
     [{ ...pull97, head: { repo, sha: 'a'.repeat(40) } }, publicationEnv, 1], [pull97, publicationEnv, 1]]) {
     const api = mock({ [prLookup]: () => j(pull) });
-    await assert.rejects(publish(t, '97', env, { ...api, now: () => now, writeSummary: () => { throw new Error('unavailable'); } }));
+    await assert.rejects(publish(t, '97', env, { ...api, now: () => now, writeLiveLinks: () => {}, writeSummary: () => { throw new Error('unavailable'); } }));
     assert.equal(api.calls.length, expectedReads);
     assert.ok(api.calls.every(({ method }) => method === 'GET'));
   }

@@ -1,4 +1,5 @@
 const FULL_PREVIEW_NAME = /^al-pr[1-9][0-9]{0,5}-full-[1-9][0-9]{0,19}-[1-9][0-9]{0,5}$/;
+const MANAGED_PREVIEW_NAME = /^al-pr[1-9][0-9]{0,5}-api-[1-9][0-9]{0,18}$/;
 const MAIL_SETTING =
   /^(?:(?:FAMILY_)?(?:SMTP|RESEND|MAIL_PROVIDER|MAIL_FROM)(?:_|$)|(?:ALEGRIA_)?(?:MAILMAN|MAIL_REHEARSAL|REHEARSAL|MAILING_REHEARSAL)(?:_|$)|MAIL_ALLOWED_RECIPIENTS$)/;
 
@@ -8,11 +9,13 @@ export function checkFullOrganizationPreview(env: Record<string, string | undefi
   const host = env.RENDER_EXTERNAL_HOSTNAME ?? '';
   const namespace = name.startsWith('al-pr') && name.includes('-full-');
   if (!namespace && env.ALEGRIA_FULL_ORGANIZATION_PREVIEW !== 'true') return;
+  const managed = MANAGED_PREVIEW_NAME.test(name);
   if (
     env.ALEGRIA_FULL_ORGANIZATION_PREVIEW !== 'true' ||
     env.PREVIEW_DEPLOYMENT !== 'true' ||
-    !FULL_PREVIEW_NAME.test(name) ||
-    host !== `${name}.onrender.com`
+    (!FULL_PREVIEW_NAME.test(name) && !managed) ||
+    host !== `${name}.onrender.com` ||
+    (managed && env.NEON_AUTH_APP_ORIGIN !== `https://${host}`)
   ) {
     throw new Error(
       'Full organization fixture requires its exact Render hostname and preview flags.',

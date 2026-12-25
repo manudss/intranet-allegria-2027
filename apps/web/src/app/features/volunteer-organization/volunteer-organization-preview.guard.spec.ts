@@ -35,4 +35,10 @@ describe('Page fictive annuaire réservée à la preview', () => {
     ).toBe(false);
     expect(isOrganizationPreview('https://al-pr96-web.onrender.com', api, url)).toBe(false);
   });
+  it('autorise la recette Better Auth de la même exécution uniquement avec son opt-in', () => {
+    const url = 'https://al-pr97-api-123456.onrender.com';
+    expect(isOrganizationPreview(url, '/api/health', url)).toBe(true);
+    expect(isOrganizationPreview(url, '/api/health')).toBe(false);
+    expect(isOrganizationPreview('https://al-pr97-api-123457.onrender.com', '/api/health', url)).toBe(false);
+  });
 });

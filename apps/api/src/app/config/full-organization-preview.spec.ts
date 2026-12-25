@@ -25,6 +25,23 @@ describe('Full organization fixture boundary', () => {
       }),
     ).toThrow(/exact Render hostname/);
   });
+  it('accepts the managed relay name only with the same explicit Render and Auth origin', () => {
+    const managed = {
+      ...fixture,
+      RENDER_SERVICE_NAME: 'al-pr97-api-123456',
+      RENDER_EXTERNAL_HOSTNAME: 'al-pr97-api-123456.onrender.com',
+      NEON_AUTH_APP_ORIGIN: 'https://al-pr97-api-123456.onrender.com',
+    };
+    expect(() => checkFullOrganizationPreview(managed)).not.toThrow();
+    for (const mismatch of [
+      { NEON_AUTH_APP_ORIGIN: undefined },
+      { NEON_AUTH_APP_ORIGIN: 'https://al-pr97-api-123457.onrender.com' },
+      { RENDER_EXTERNAL_HOSTNAME: 'al-pr97-api-123457.onrender.com' },
+    ]) {
+      expect(() => checkFullOrganizationPreview({ ...managed, ...mismatch })).toThrow(/exact Render hostname/);
+    }
+    expect(() => checkFullOrganizationPreview({ ...managed, SMTP_URL: 'fixture-not-a-secret' })).toThrow(/must not have mail/);
+  });
   it('fails closed when any current mail transport, delivery allowlist or lab is configured', () => {
     for (const key of [
       'FAMILY_SMTP_HOST',

@@ -50,3 +50,12 @@ test('full preview opts in only for the exact approved HTTPS origin and a local 
     );
   }
 });
+
+test('managed preview uses the exact issued HTTPS origin', () => {
+  const managed = 'https://al-pr97-api-123456.onrender.com';
+  assert.deepEqual(readConfig('web', { WEB_ORGANIZATION_PREVIEW_ORIGIN: managed, WEB_API_URL: '/api' }),
+    { apiBaseUrl: '', organizationPreviewOrigin: managed });
+  for (const wrong of ['https://al-pr97-api.onrender.com', `${managed}/`, `${managed}.example`]) {
+    assert.throws(() => readConfig('web', { WEB_ORGANIZATION_PREVIEW_ORIGIN: wrong }), /preview origin/);
+  }
+});

@@ -2,7 +2,7 @@ import type { CanMatchFn } from '@angular/router';
 import { apiUrl, getOrganizationPreviewOrigin } from '../../core/runtime-config';
 
 const FULL_PREVIEW_ORIGIN =
-  /^https:\/\/al-pr[1-9][0-9]{0,5}-full-[1-9][0-9]{0,19}-[1-9][0-9]{0,5}\.onrender\.com$/;
+  /^https:\/\/al-pr[1-9][0-9]{0,5}-(?:full-[1-9][0-9]{0,19}-[1-9][0-9]{0,5}|api-[1-9][0-9]{0,18})\.onrender\.com$/;
 
 /** An exact build-time same-origin opt-in, or the existing paired Render preview sites. */
 export function isOrganizationPreview(

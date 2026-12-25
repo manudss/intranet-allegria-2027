@@ -73,4 +73,18 @@ run status | jq -e '.status == "healthy"'
 compose exec -T core python /opt/alegria-mailman/probe.py verify
 compose exec -T core python /opt/alegria-mailman/probe.py synthetic
 mem
+if [[ ${ALEGRIA_COEXISTENCE_FIXTURE:-} == yes ]]; then
+  # These are known synthetic projects on this same disposable runner, not a user inventory.
+  busybox=busybox@sha256:ab3c17bffe320906cb217e1ef8d840a2c188a4a133b53216f6f10acb6360981d
+  id=$(compose ps -q core)
+  docker inspect --format '{{json .HostConfig}}' "$id" | jq -e \
+    '.NetworkMode == "none" and (.PortBindings == null or .PortBindings == {})' >/dev/null
+  docker run --rm --network alegria-target-nextcloud_fixture "$busybox" wget -qO- http://web/status.php | jq -e '.installed'
+  docker run --rm --network alegria-target-mail-capture_fixture "$busybox" wget -qO- http://capture:8025/api/v1/messages | jq -e '.total == 0'
+  for port in 19100 19101 19102; do
+    curl --noproxy '*' -fsS "http://127.0.0.1:$port/" | grep -Fx 'v2'
+  done
+  printf '%s\n' 'Concurrent proofs passed; point-in-time docker memory usage, not an OVH sizing recommendation:'
+  docker stats --no-stream --format '{{.Name}} memory={{.MemUsage}}'
+fi
 printf '%s\n' 'Persistent Mailman: exact restricted image, healthy managed install, local-only synthetic delivery and unchanged roster after restart.'

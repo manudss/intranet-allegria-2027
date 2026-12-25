@@ -2,9 +2,9 @@ name: Alegria Ansible rehearsal (ephemeral)
 on:
   push:
     branches: [review/alegria-ansible-foundations]
-    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml']
+    paths: ['deploy/ansible/**', 'deploy/mailman/lab/**', '.github/workflows/alegria-ansible-rehearsal.yml']
   pull_request:
-    paths: ['deploy/ansible/**', '.github/workflows/alegria-ansible-rehearsal.yml']
+    paths: ['deploy/ansible/**', 'deploy/mailman/lab/**', '.github/workflows/alegria-ansible-rehearsal.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,3 +37,43 @@ jobs:
         run: bash deploy/ansible/tests/rehearse-ssh.sh
       - name: Render and check the three Alegria routes without activation
         run: bash deploy/ansible/tests/render-routing.sh
+      - name: Detect the Mailman source on the combined integration branch
+        id: mailman-source
+        run: |
+          if [[ -f deploy/mailman/lab/interactive/Dockerfile && -f deploy/mailman/lab/service.py && -f deploy/mailman/lab/requirements.txt ]]; then
+            echo 'present=yes' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::Mailman source not present yet. Runtime proof requires the combined #97 and Ansible branch.'
+          fi
+      - name: Run the real Mailman list rehearsal without network or published ports
+        if: steps.mailman-source.outputs.present == 'yes'
+        run: bash deploy/ansible/tests/rehearse-mailman.sh
+  mailman-ssh-admission:
+    name: Mailman-only SSH admission (throwaway)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      ALEGRIA_EPHEMERAL_CI: 'yes'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Exercise Mailman-only SSH admission on the throwaway runner
+        run: bash deploy/ansible/tests/rehearse-mailman-ssh.sh
+  mailman-persistent:
+    name: Persistent Mailman Docker lifecycle (throwaway)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      ALEGRIA_EPHEMERAL_CI: 'yes'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Prove the persistent Mailman component, local capture and restart
+        run: |
+          if [[ ! -f deploy/mailman/lab/service.py || ! -f deploy/mailman/lab/requirements.txt ]]; then
+            echo '::notice::Persistent Mailman proof not run: the combined source from PR #97 is not present.'
+            exit 0
+          fi
+          bash deploy/ansible/tests/rehearse-mailman-vps.sh

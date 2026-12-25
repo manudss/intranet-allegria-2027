@@ -1,0 +1,2 @@
+# The empty argument matcher means no args, not any args.
+alegria-mailman ALL=(root) NOPASSWD: /usr/local/libexec/alegria-mailman-apply ""

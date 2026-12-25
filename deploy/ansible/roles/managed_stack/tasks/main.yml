@@ -58,7 +58,7 @@
           - '{{ alegria_operation }}'
         stdin: '{{ alegria_catalog | to_json }}'
       register: alegria_result
-      changed_when: '(alegria_result.stdout | from_json).changed'
+      changed_when: 'alegria_result.rc == 0 and (alegria_result.stdout | from_json).changed'
       when: not ansible_check_mode
 
     - name: Record the result without configuration content

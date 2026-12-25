@@ -2,7 +2,7 @@
 # Test the established OpenSSH client on a loopback-only throwaway sshd.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ${ALEGRIA_EPHEMERAL_CI:-} == yes ]]
-work=$(mktemp -d)
+work=$(mktemp -d "$HOME/.alegria-ssh.XXXXXXXX")
 trap 'if [[ -f "$work/sshd.pid" ]]; then sudo kill "$(sudo cat "$work/sshd.pid")"; fi; rm -rf -- "$work"' EXIT
 port=24222
 ssh-keygen -q -t ed25519 -N '' -f "$work/host"
@@ -48,6 +48,6 @@ connect() {
     -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$1" \
     -p "$port" -i "$work/client" "$USER@127.0.0.1" true
 }
-connect "$work/known"
+if ! connect "$work/known"; then sudo tail -30 "$work/sshd.log"; exit 1; fi
 if connect "$work/wrong-known"; then echo 'Unexpected SSH success with wrong host pin'; exit 1; fi
 printf 'Pinned SSH accepted the expected host key and refused a different key.\n'

@@ -1,0 +1,26 @@
+---
+- name: Confirm local render and validate inventory
+  ansible.builtin.assert:
+    that:
+      - ansible_connection == 'local'
+      - alegria_front_hosts is mapping
+      - alegria_front_hosts.keys() | sort == ['intranet', 'mobile', 'site']
+      - alegria_front_hosts.values() | unique | length == 3
+      - alegria_upstream_port is integer
+      - alegria_upstream_port >= 1024 and alegria_upstream_port <= 65535
+      - alegria_public_tls is boolean
+      - alegria_render_path is match('^/tmp/[A-Za-z0-9/_.-]+/Caddyfile$')
+      - "'..' not in alegria_render_path.split('/')"
+
+- name: Validate every DNS name before templating
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - 'item is match("^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")'
+  loop: '{{ alegria_front_hosts.values() | list }}'
+
+- name: Render candidate without editing server config or DNS
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: '{{ alegria_render_path }}'
+    mode: '0600'

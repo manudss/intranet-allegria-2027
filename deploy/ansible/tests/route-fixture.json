@@ -1,0 +1,5 @@
+{
+  "alegria_front_hosts": {"site": "site.alegria.invalid", "mobile": "mobile.alegria.invalid", "intranet": "intranet.alegria.invalid"},
+  "alegria_upstream_port": 19100,
+  "alegria_public_tls": false
+}

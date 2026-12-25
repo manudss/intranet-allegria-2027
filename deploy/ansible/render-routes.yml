@@ -1,0 +1,7 @@
+---
+- name: Render routes for inspection without installing or activating
+  hosts: alegria
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - route_preview

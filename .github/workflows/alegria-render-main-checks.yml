@@ -1,0 +1,28 @@
+name: Alegria Render test main (compilation locale au runner)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/alegria-render-main-checks.yml'
+      - '.ci/alegria-render-main/**'
+      - 'docs/render-test-main.md'
+      - 'Dockerfile.preview'
+
+permissions:
+  contents: read
+
+jobs:
+  render-main-build-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate generation admission fixtures without provider access
+        run: node --test .ci/alegria-render-main/*.test.mjs
+      - name: Compile and test the Render candidate locally on this runner
+        run: bash .ci/alegria-render-main/check-render-image.sh

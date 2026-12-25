@@ -1,0 +1,28 @@
+name: Alegria OVH identity and image (read only)
+on:
+  workflow_dispatch:
+    inputs:
+      image_id:
+        description: Exact image ID to confirm in the OVH API catalog
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  inspect:
+    # Do not use the separate destructive/installation credentials here.
+    if: github.ref == 'refs/heads/main' && vars.ALEGRIA_OVH_INSPECT_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: alegria-ovh-readonly
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Inspect the one approved OVH VPS without writing to the server
+        env:
+          OVH_READONLY_SERVICE: ${{ vars.OVH_READONLY_SERVICE }}
+          OVH_READONLY_CLIENT_ID: ${{ secrets.OVH_READONLY_CLIENT_ID }}
+          OVH_READONLY_CLIENT_SECRET: ${{ secrets.OVH_READONLY_CLIENT_SECRET }}
+          REVIEWED_IMAGE: ${{ inputs.image_id }}
+        run: python3 -B deploy/ansible/ovh_plan.py --image "$REVIEWED_IMAGE"

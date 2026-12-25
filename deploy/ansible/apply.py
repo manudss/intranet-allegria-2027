@@ -58,10 +58,11 @@ def compose(catalog):
         'image': entry['image'], 'pull_policy': 'never', 'user': '65532:65532', 'read_only': True,
         'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'], 'init': True,
         'restart': 'unless-stopped', 'mem_limit': '128m', 'pids_limit': 32,
-        'networks': ['isolated'], 'ports': [f"127.0.0.1:{entry['port']}:8080"],
+        'networks': [f'net-{name}'], 'ports': [f"127.0.0.1:{entry['port']}:8080"],
         'healthcheck': {'test': ['CMD', '/bin/healthcheck'], 'interval': '2s', 'timeout': '2s', 'retries': 10},
         'logging': {'driver': 'local', 'options': {'max-size': '4m', 'max-file': '2'}},
-    } for name, entry in catalog.items()}, 'networks': {'isolated': {'internal': True}}}
+    } for name, entry in catalog.items()},
+            'networks': {f'net-{name}': {'driver': 'bridge'} for name in catalog}}
 
 
 def checked(*argv, capture=False):

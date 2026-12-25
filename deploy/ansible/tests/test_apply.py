@@ -43,8 +43,9 @@ class TestCatalog(unittest.TestCase):
 
     def test_only_loopback_and_no_builds(self):
         content = apply.compose(OLD)
-        self.assertTrue(content['networks']['isolated']['internal'])
-        for service in content['services'].values():
+        self.assertEqual(set(content['networks']), {'net-site', 'net-intranet', 'net-mobile'})
+        for name, service in content['services'].items():
+            self.assertEqual(service['networks'], [f'net-{name}'])
             self.assertEqual(service['pull_policy'], 'never')
             self.assertTrue(service['ports'][0].startswith('127.0.0.1:'))
             self.assertTrue(service['read_only'])

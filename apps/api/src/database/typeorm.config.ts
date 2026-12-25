@@ -49,7 +49,8 @@ export const createTypeOrmOptions = (configService: ConfigService): TypeOrmModul
     password: configService.get<string>('DB_PASSWORD', 'mej_password'),
     autoLoadEntities: true,
     synchronize: false,
-    ...(process.env.ALEGRIA_PREPROD_STRICT_DB === 'true' ? { installExtensions: false } : {}),
+    ...(process.env.ALEGRIA_PREPROD_STRICT_DB === 'true' || process.env.ALEGRIA_RENDER_MAIN_TEST !== undefined
+      ? { installExtensions: false } : {}),
     ...createConnectionOptions(databaseUrl),
   };
 };

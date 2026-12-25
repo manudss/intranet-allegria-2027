@@ -9,6 +9,11 @@ on:
       - '.ci/alegria-render-main/**'
       - 'docs/render-test-main.md'
       - 'Dockerfile.preview'
+      - 'apps/api/src/app/app.service.ts'
+      - 'apps/api/src/app/config/render-main-release.ts'
+      - 'apps/api/src/database/render-main-fixture-seed.ts'
+      - 'apps/api/src/database/typeorm.config.ts'
+      - 'apps/api/src/database/migrations/**'
 
 permissions:
   contents: read

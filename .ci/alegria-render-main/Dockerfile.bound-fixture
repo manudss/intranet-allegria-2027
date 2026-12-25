@@ -1,0 +1,7 @@
+# Runner-local proof layer only. No registry publication or hosted settings.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG SOURCE_SHA
+RUN printf '%s' "$SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$' \
+ && printf '%s\n' "$SOURCE_SHA" > /app/.alegria-render-main-revision \
+ && chmod 0444 /app/.alegria-render-main-revision

@@ -86,3 +86,66 @@ const login=await request('/api/auth/login',{method:'POST',headers:{'Content-Typ
 assert.ok([403,503].includes(login.status),'Expected login to fail closed.');
 assert.equal(login.headers.get('Set-Cookie'),null);
 NODE
+
+# Separate proof: no fixture Auth service, no managed identity configuration, no reset.
+docker rm -f "$app"
+app=
+fixture_db=alegria_render_main_fixture
+docker exec "$db" createdb -U fixture_user "$fixture_db"
+marker=$(docker run --rm --network "container:$db" --cap-drop ALL --security-opt no-new-privileges \
+  -e GITHUB_ACTIONS -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_SHA -e ALEGRIA_RENDER_FIXTURE_ONLY=docker-loopback-v1 \
+  --entrypoint /app/node_modules/.bin/tsx "$seed_image" .ci/alegria-render-main/prepare-loopback-fixture.ts)
+[[ "$marker" =~ ^sha256:[0-9a-f]{64}$ ]]
+# The runtime principal can inspect but not replace the receipt. No cloud credentials are used.
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U fixture_user -d "$fixture_db" <<'SQL'
+CREATE ROLE fixture_runtime LOGIN PASSWORD 'disposable_runtime';
+GRANT USAGE ON SCHEMA alegria_render_control TO fixture_runtime;
+GRANT SELECT ON alegria_render_control.release TO fixture_runtime;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO fixture_runtime;
+SQL
+docker exec "$db" psql -U fixture_user -d "$fixture_db" -v ON_ERROR_STOP=1 -Atc \
+  "SELECT has_table_privilege('fixture_runtime','alegria_render_control.release','SELECT') AND NOT has_table_privilege('fixture_runtime','alegria_render_control.release','INSERT,UPDATE,DELETE,TRUNCATE')" | grep -Fx t
+bound_image="$prefix-bound-runtime"
+docker build -f .ci/alegria-render-main/Dockerfile.bound-fixture --build-arg "BASE_IMAGE=$app_image" \
+  --build-arg "SOURCE_SHA=$GITHUB_SHA" -t "$bound_image" .
+run_bound() {
+  local expected_marker=$1 expected_source=$2
+  app=$(docker run -d --name "$prefix-bound" --network "container:$db" --memory 512m \
+    -e FAMILY_HEALTH_ENCRYPTION_KEY -e DB_SSL=false -e CORS_ORIGIN=http://127.0.0.1:3000 \
+    -e DATABASE_URL=postgresql://fixture_runtime:disposable_runtime@127.0.0.1:5432/alegria_render_main_fixture \
+    -e ALEGRIA_RENDER_MAIN_TEST=closed-auth-v1 -e ALEGRIA_RENDER_MAIN_DATABASE="$fixture_db" \
+    -e ALEGRIA_RENDER_MAIN_SOURCE="$expected_source" -e ALEGRIA_RENDER_MAIN_SEED_MARKER="$expected_marker" "$bound_image")
+}
+probe_bound() {
+  docker run --rm -i --network "container:$db" --cap-drop ALL --security-opt no-new-privileges \
+    --entrypoint node "$app_image" --input-type=module - "$1" "$2" "$3" <<'NODE'
+import assert from 'node:assert/strict';
+import { setTimeout } from 'node:timers/promises';
+const [status,source,marker]=process.argv.slice(2);
+let response;
+for (let i=0; i<35; i++) {
+  try { response = await fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(2500)}); break; } catch { /* boot */ }
+  await setTimeout(1000);
+}
+assert.equal(response?.status,Number(status));
+const report=await response.json();
+if (status==='200') {
+  assert.equal(report.revision,source);
+  assert.equal(report.seedMarker,marker);
+  const mail=await fetch('http://127.0.0.1:3000/api/auth/email-options',{signal:AbortSignal.timeout(2500)});
+  assert.ok(mail.ok);
+  assert.equal((await mail.json()).enabled,false);
+} else {
+  assert.equal(report.revision,undefined);
+  assert.equal(report.seedMarker,undefined);
+}
+NODE
+}
+run_bound "$marker" "$GITHUB_SHA"
+probe_bound 200 "$GITHUB_SHA" "$marker"
+docker rm -f "$app"
+app=
+wrong_marker=sha256:0000000000000000000000000000000000000000000000000000000000000000
+[[ "$marker" != "$wrong_marker" ]]
+run_bound "$wrong_marker" "$GITHUB_SHA"
+probe_bound 503 "$GITHUB_SHA" "$wrong_marker"

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { provisionPreview } from './provision-neon-auth-preview.mjs';
+import { previewProvisionDiagnostic, provisionPreview } from './provision-neon-auth-preview.mjs';
 
 const env = {
   GITHUB_REPOSITORY: 'manudss/intranet-allegria-2027', PR_NUMBER: '93', NEON_BRANCH_ID: 'br-pr93',
@@ -211,4 +211,37 @@ test('preview2 never writes on the wrong child, expiry or checkout and blocks un
     await assert.rejects(provisionPreview(relayEnv, { ...fixture, now: relayNow }));
     assert.ok(fixture.writes().every(({ path, method }) => !path.endsWith('/domains') && method !== 'DELETE'));
   }
+});
+
+test('preview2 reports only a fixed provision stage and HTTP status for provider failures', async () => {
+  const fixture = relayFixture();
+  const stages = [];
+  const messages = [];
+  await assert.rejects(provisionPreview(relayEnv, { ...fixture, now: relayNow,
+    observeStage: (stage) => stages.push(stage),
+    fetcher: async (url, options) => options.method === 'PATCH' && url.pathname.endsWith('/plugins/magic-link')
+      ? json({ message: 'private-provider-body and synthetic connection details' }, 422) : fixture.fetcher(url, options),
+  }).catch((error) => {
+    messages.push(previewProvisionDiagnostic(stages.at(-1), error));
+    throw error;
+  }));
+  assert.deepEqual(messages, ['Managed preview provision failed: magic-link-disable (http-422).']);
+  assert.equal(previewProvisionDiagnostic('private-stage', { status: 401, message: 'private-message' }),
+    'Managed preview provision failed: unknown (check-failed).');
+  assert.equal(previewProvisionDiagnostic('auth-create', new DOMException('private-response', 'TimeoutError')),
+    'Managed preview provision failed: auth-create (timeout-or-abort).');
+});
+
+test('preview2 closes signup on failure without obscuring the failed identity request', async () => {
+  const fixture = relayFixture();
+  let phase;
+  await assert.rejects(provisionPreview(relayEnv, { ...fixture, now: relayNow,
+    observeStage: (stage) => { phase = stage; },
+    fetcher: async (url, options) => url.pathname.endsWith('/sign-up/email')
+      ? json({ details: 'private synthetic values' }, 403) : fixture.fetcher(url, options),
+  }), (error) => {
+    assert.equal(previewProvisionDiagnostic(phase, error), 'Managed preview provision failed: fictional-identity (http-403).');
+    return true;
+  });
+  assert.equal(fixture.writes().filter(({ path }) => path.endsWith('/email_and_password')).at(-1).body.disable_sign_up, true);
 });

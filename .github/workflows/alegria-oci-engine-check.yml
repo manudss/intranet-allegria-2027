@@ -1,0 +1,60 @@
+# One-shot engine test. This workflow does not expose an image or publish an artifact.
+name: Alegria preprod OCI engine check
+on:
+  push:
+    branches: [review/ovh-auth-engine-check]
+permissions:
+  contents: read
+jobs:
+  engine-check:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.event_name == 'push' && github.event.created && github.run_attempt == '1' && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CANDIDATE_SHA: 4ec972bb84d9df6187565bf36346852930fd1842
+      CANDIDATE_TREE: 8266f911b3ecb6cf815b541eb056257e01d60ff7
+      CANDIDATE_PARENT: e23d6529ee534667e651d3c0f87c340e78867bb4
+      EXISTING_MEASURE_CARRIER: fdbab966a2e77455944f7eb03057ec0c9fec6318
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Check this approved minimal carrier and candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/review/ovh-auth-engine-check && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ $(git rev-list --parents -1 HEAD) == "$GITHUB_WORKFLOW_SHA $EXISTING_MEASURE_CARRIER" ]]
+          [[ $(git rev-list --parents -1 "$EXISTING_MEASURE_CARRIER") == "$EXISTING_MEASURE_CARRIER $CANDIDATE_SHA" ]]
+          [[ $(git rev-list --parents -1 "$CANDIDATE_SHA") == "$CANDIDATE_SHA $CANDIDATE_PARENT" ]]
+          [[ $(git rev-parse "$CANDIDATE_SHA^{tree}") == "$CANDIDATE_TREE" ]]
+      - name: Start isolated Docker daemon with OCI image store
+        uses: docker/setup-docker-action@b60f85385d03ac8acfca6d9996982511d8620a19
+        with:
+          version: v29.10.2
+          set-host: true
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - name: Build and test exactly the two exported OCI archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          worktree="$RUNNER_TEMP/alegria-reviewed-source"
+          git worktree add --detach "$worktree" "$CANDIDATE_SHA"
+          log=$(mktemp "$RUNNER_TEMP/alegria-export-log.XXXXXXXX")
+          bash .ci/alegria-oci/build-pinned.sh "$worktree" "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CANDIDATE_PARENT" "$GITHUB_WORKFLOW_SHA" engine-load-and-fixtures | tee "$log"
+          out=$(tail -1 "$log")
+          [[ $out == "$RUNNER_TEMP"/alegria-oci-build.*/out ]]
+          grep -Fx 'validation=engine-load-and-fixtures' "$out/BUILD-RECEIPT"
+          expected='BUILD-RECEIPT SHA256SUMS digests.jsonl inputs migration.metadata.json migration.oci.tar runtime.metadata.json runtime.oci.tar'
+          [[ $(find "$out" -maxdepth 1 -type f -printf '%f\n' | sort | paste -sd' ' -) == "$expected" ]]
+          total=$(find "$out" -maxdepth 1 -type f -printf '%s\n' | awk '{ s+=$1 } END {printf "%.0f",s}')
+          [[ $total -gt 0 && $total -le 1200000000 ]]
+          {
+            printf 'OCI engine qualification, no downloadable image retained.\n\n'
+            printf 'Pinned source: `%s`\n\n' "$CANDIDATE_SHA"
+            printf 'Evidence (runtime then migration):\n\n```jsonl\n'
+            cat "$out/digests.jsonl"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -rf -- "${out%/out}"

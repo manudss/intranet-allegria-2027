@@ -9,11 +9,17 @@ expected_parent=${4:?public base SHA required}
 expected_workflow_sha=${5:?independently approved build workflow revision required}
 mode=${6:-measure-only}
 case "$mode" in measure-only|engine-load-and-fixtures) ;; *) exit 1 ;; esac
-if [[ $mode == measure-only ]]; then [[ ${GITHUB_RUN_ATTEMPT-} == 1 ]]; fi
+[[ ${GITHUB_RUN_ATTEMPT-} == 1 ]]
+requested_ref=refs/heads/review/ovh-auth-fixture
+if [[ $mode == engine-load-and-fixtures ]]; then
+  requested_ref=refs/heads/review/ovh-auth-engine-check
+  [[ ${DOCKER_HOST-} == unix://* && -S ${DOCKER_HOST#unix://} ]]
+  [[ $(realpath "${DOCKER_HOST#unix://}") != /run/docker.sock ]]
+fi
 driver=$(cd -- "$(dirname -- "$0")" && pwd -P)
 for v in "$expected_sha" "$expected_tree" "$expected_parent" "$expected_workflow_sha"; do [[ $v =~ ^[0-9a-f]{40}$ ]]; done
 [[ ${GITHUB_ACTIONS-} == true && ${GITHUB_EVENT_NAME-} == push &&
-  ${GITHUB_REF-} == refs/heads/review/ovh-auth-fixture && ${GITHUB_WORKFLOW_SHA-} == "$expected_workflow_sha" ]]
+  ${GITHUB_REF-} == "$requested_ref" && ${GITHUB_WORKFLOW_SHA-} == "$expected_workflow_sha" ]]
 [[ $(git -C "$source_repo" rev-list --parents -1 HEAD) == "$expected_sha $expected_parent" ]]
 [[ $(git -C "$source_repo" rev-parse 'HEAD^{tree}') == "$expected_tree" ]]
 # Candidate bytes come only from the reviewed Git commit. The bootstrap workflow must be on a separately protected ref.
@@ -36,7 +42,10 @@ rm -f -- "$work/source.tar"
 printf 'revision=%s\nsource_sha=%s\nlock_sha=%s\nrecipe_sha=%s\n' "$expected_sha" "$source_hash" "$lock_hash" "$recipe_hash" > "$work/out/inputs"
 : > "$work/out/digests.jsonl"
 # Use the runner's local engine; no host/token override or registry credentials from job env.
-dkr() { env -i PATH="$PATH" HOME="$work" DOCKER_CONFIG="$work/docker" docker "$@"; }
+dkr() { env -i PATH="$PATH" HOME="$work" DOCKER_CONFIG="$work/docker" DOCKER_HOST="${DOCKER_HOST-}" docker "$@"; }
+if [[ $mode == engine-load-and-fixtures ]]; then
+  dkr info --format '{{json .DriverStatus}}' | jq -e 'any(.[]; .[0] == "driver-type" and (.[1]|startswith("io.containerd.snapshotter")))' > "$work/containerd-confirmed"
+fi
 dkr buildx create --name "$builder" --driver docker-container
 for component in runtime migration; do
   target=runtime; [[ $component != migration ]] || target=build

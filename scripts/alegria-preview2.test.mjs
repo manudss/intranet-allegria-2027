@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REPO, WORKSPACE, request, target, candidate, render, neon, verifyDbUri, smoke, publish } from './alegria-preview2.mjs';
+import { REPO, WORKSPACE, request, target, candidate, classify, render, neon, verifyDbUri, smoke, managedSmoke, managedDemoPassword, publish } from './alegria-preview2.mjs';
 
 const repo = { full_name: REPO, default_branch: 'main', owner: { id: 1046806 } };
 const envelope = { repository: repo, action: 'created', issue: { number: 97, state: 'open', pull_request: {} },
@@ -54,6 +54,80 @@ test('accepts the exact head of an internal stacked/draft PR, rejects an updated
   assert.throws(() => candidate({ ...pr, state: 'closed' }, '97'));
   assert.throws(() => candidate({ ...pr, head: { sha: SHA, repo: { ...repo, owner: { id: 2 } } } }, '97'));
   assert.throws(() => candidate({ ...pr, base: { ...pr.base, repo: { ...repo, full_name: 'fo/repo' } } }, '97'));
+});
+
+test('detects the actual managed migration and tool at the exact SHA independently of the annuaire', async () => {
+  for (const [pr, migration, tool, annuaire, want] of [
+    ['98', false, false, false, { profile: 'standard', auth: 'legacy' }],
+    ['98', true, true, false, { profile: 'standard', auth: 'managed' }],
+    ['97', true, true, true, { profile: 'annuaire', auth: 'managed' }],
+    ['97', false, false, true, { profile: 'annuaire', auth: 'legacy' }],
+    ['98', true, false, false, null], ['98', false, true, false, null], ['97', true, true, false, null],
+  ]) {
+    const call = async (method, url, body, absent) => {
+      assert.equal(method, 'GET'); assert.equal(body, undefined); assert.equal(absent, true);
+      assert.ok(url.endsWith(`?ref=${SHA}`));
+      const present = url.includes('NeonManagedIdentity.ts') ? migration : url.includes('provision-neon-auth-preview') ? tool : annuaire;
+      return present ? { type: 'file' } : null;
+    };
+    if (want) assert.deepEqual(await classify(pr, SHA, call), want);
+    else await assert.rejects(classify(pr, SHA, call), /Incomplete/);
+  }
+  await assert.rejects(classify('98', SHA, async () => ({ type: 'symlink' })), /named file/);
+  const mt = target('97', '123456', '1', 'managed');
+  assert.equal(mt.origin, 'https://al-pr97-api-123456.onrender.com');
+  assert.equal(mt.branch, 'preview/al-pr97-api-123456');
+  assert.notEqual(mt.branch, t.branch);
+});
+
+test('managed demo passwords are derived per exact SHA and run without returning the root', () => {
+  const mt = target('97', '123456', '1', 'managed');
+  const root = 'fixtureroot'.repeat(4);
+  const value = managedDemoPassword(root, mt, SHA);
+  assert.match(value, /^[a-f0-9]{64}$/);
+  assert.equal(managedDemoPassword(root, mt, SHA), value);
+  assert.notEqual(managedDemoPassword(root, target('97', '123457', '1', 'managed'), SHA), value);
+  assert.notEqual(managedDemoPassword(root, mt, 'a'.repeat(40)), value);
+  for (const [key, location, revision] of [['short', mt, SHA], [root, t, SHA], [root, mt, 'not-a-sha']]) {
+    assert.throws(() => managedDemoPassword(key, location, revision));
+  }
+});
+
+test('real managed smoke consumes only the per-run credential and verifies both roles and logout on that host', async () => {
+  const mt = target('97', '123456', '1', 'managed');
+  const password = 'abc123'.repeat(5);
+  let active = false;
+  let user = '';
+  const calls = [];
+  const fetcher = async (url, opts) => {
+    const u = new URL(url);
+    assert.equal(u.origin, mt.origin);
+    assert.equal(opts.redirect, 'error');
+    assert.equal(opts.headers.origin, mt.origin);
+    calls.push(u.pathname);
+    if (u.pathname === '/api/auth/login') {
+      const credential = JSON.parse(opts.body);
+      assert.equal(credential.password, password);
+      assert.equal(opts.method, 'POST');
+      user = credential.email.split('@')[0];
+      active = true;
+      return new Response('{}', { status: 201, headers: { 'set-cookie': '__Secure-neon-auth.session_token=fixture; Secure; HttpOnly' } });
+    }
+    assert.equal(opts.headers.cookie, '__Secure-neon-auth.session_token=fixture');
+    if (u.pathname === '/api/auth/logout') {
+      assert.equal(opts.method, 'POST');
+      active = false;
+      return new Response(null, { status: 204 });
+    }
+    if (u.pathname === '/api/users/me') return Response.json({ roles: [user === 'admin' ? 'ADMIN' : 'HEALTH'] }, {
+      status: active ? 200 : 401, headers: { 'cache-control': 'no-store' },
+    });
+    assert.equal(u.pathname, '/api/users/admin/people');
+    return new Response('', { status: user === 'admin' ? 200 : 403 });
+  };
+  await managedSmoke(mt, password, fetcher);
+  assert.equal(calls.filter((x) => x === '/api/auth/logout').length, 2);
+  await assert.rejects(managedSmoke({ origin: 'https://attacker.example' }, password, fetcher));
 });
 
 const renderEnv = { RENDER_API_KEY: 'second-key-test', PREVIEW2_PROFILE: 'annuaire', PREVIEW2_RUNTIME_IMAGE: `ghcr.io/${REPO}@sha256:${'c'.repeat(64)}` };
@@ -188,7 +262,7 @@ test('annuaire smoke checks same-origin config, private API and excludes the Mai
 
 const f = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const ignored = (w) => [...f(`.github/workflows/${w}.yml`).matchAll(/^\s+- '([^']+)'$/gm)].map((m) => m[1]);
-const onlyRelay = ['.github/workflows/alegria-preview2.yml', '.github/workflows/alegria-preview2-checks.yml', 'scripts/alegria-preview2.mjs', 'scripts/alegria-preview2.test.mjs', 'docs/alegria-preview2.md',
+const onlyRelay = ['.github/workflows/alegria-preview2.yml', '.github/workflows/alegria-preview2-checks.yml', 'scripts/alegria-preview2.mjs', 'scripts/alegria-preview2.test.mjs', 'scripts/provision-neon-auth-preview.mjs', 'scripts/provision-neon-auth-preview.test.mjs', 'docs/alegria-preview2.md',
   ...['ci', 'neon-db', 'oracle-demo-deploy', 'pr-previews', 'prod-image'].map((w) => `.github/workflows/${w}.yml`), 'scripts/render-pr-previews.test.mjs'].sort();
 
 test('only the exact relay change suppresses normal push deliveries, not a mixed change', () => {
@@ -224,6 +298,9 @@ test('issue_comment is the sole deployment entry, privileged job checks out trus
   const build = w.split('\n  build:')[1].split('\n  deploy:')[0];
   assert.doesNotMatch(build, /NEON_API_KEY|RENDER_LYAM_PREVIEW_API_KEY|SMTP/);
   const deploy = w.split('\n  deploy:')[1];
+  assert.match(deploy, /require-managed-inputs[\s\S]*neon-create[\s\S]*managed-create[\s\S]*docker run[\s\S]*managed-smoke[\s\S]*publish/);
+  assert.doesNotMatch(w, /PREVIEW2_CAPTURE|secrets\.ALEGRIA_PREVIEW2.*SMTP/);
+  assert.doesNotMatch(build, /ALEGRIA_PREVIEW2_DEMO_ROOT/);
   assert.match(deploy, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(deploy, /ref: \$\{\{ needs\.authorize/);
   assert.match(deploy, /neon-create[\s\S]*render-create[\s\S]*smoke[\s\S]*publish/);

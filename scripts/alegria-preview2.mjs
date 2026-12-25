@@ -1,7 +1,8 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { attestPreviewDatabase, provisionPreview } from './provision-neon-auth-preview.mjs';
 
 export const REPO = 'manudss/intranet-allegria-2027';
 const OWNER_USER = 1046806;
@@ -29,9 +30,10 @@ export function request(event, e) {
   return String(event.issue.number);
 }
 
-export function target(pr, run, attempt) {
+export function target(pr, run, attempt, auth = 'legacy') {
   if (![pr, run, attempt].every((x) => typeof x === 'string' && number.test(x)) || attempt !== '1') throw new Error('Invalid preview run identity.');
-  const name = `al-pr${pr}-full-${run}-${attempt}`;
+  if (!['legacy', 'managed'].includes(auth) || (auth === 'managed' && pr.length > 6)) throw new Error('Unexpected preview2 Auth profile.');
+  const name = auth === 'managed' ? `al-pr${pr}-api-${run}` : `al-pr${pr}-full-${run}-${attempt}`;
   if (name.length > 57) throw new Error('The preview service name exceeds its safe length.');
   return { name, origin: `https://${name}.onrender.com`, branch: `preview/${name}` };
 }
@@ -42,6 +44,25 @@ export function candidate(value, pr, expected) {
     throw new Error('The internal PR is closed, unavailable, or changed SHA. Request again on the current PR.');
   }
   return value.head.sha;
+}
+
+
+const managedMigration = 'apps/api/src/database/migrations/1792100000000-NeonManagedIdentity.ts';
+
+export async function classify(pr, sha, github) {
+  if (!number.test(pr) || !SHA.test(sha)) throw new Error('Expected one exact PR revision.');
+  const at = (path) => github('GET', `/repos/${REPO}/contents/${path}?ref=${sha}`, undefined, true);
+  const has = (entry) => {
+    if (entry === null) return false;
+    if (entry?.type !== 'file') throw new Error('Expected a named file at the exact PR revision.');
+    return true;
+  };
+  const [migration, provisioner, annuaire] = (await Promise.all([at(managedMigration),
+    at('scripts/provision-neon-auth-preview.mjs'), at('apps/api/src/app/config/full-organization-preview.ts')])).map(has);
+  if (migration !== provisioner || (pr === '96' && !migration) || (pr === '97' && !annuaire)) {
+    throw new Error('Incomplete managed Auth or annuaire profile at the exact PR revision.');
+  }
+  return { profile: annuaire ? 'annuaire' : 'standard', auth: migration ? 'managed' : 'legacy' };
 }
 
 class HttpFailure extends Error {
@@ -131,6 +152,7 @@ export async function neon(mode, t, e, { fetcher = fetch, now = Date.now, pause 
   if (usable.length !== 1) throw new Error('Could not identify one write endpoint for the child.');
   const ep = usable[0];
   // Never reveal or use the inherited secret. Request a reset on this exact child only.
+  if (e.PREVIEW2_AUTH === 'managed') return { expires: branch.expires_at, values: null };
   const { role } = await api('POST', `${p}/branches/${branch.id}/roles/neondb_owner/reset_password`);
   if (typeof role?.password !== 'string' || role.password.length < 12 || /[\r\n]/.test(role.password)) throw new Error('Child role password reset not verified.');
   const connection = async (pooled) => {
@@ -172,7 +194,12 @@ export async function render(mode, t, e, { fetcher = fetch, values = {}, remembe
   if (services.length >= 25 || services.some((s) => s.name === t.name)) throw new Error('Service ceiling or a name collision; no existing service will be adopted.');
   if (mode === 'preflight') return;
   if (!image.test(e.PREVIEW2_RUNTIME_IMAGE ?? '')) throw new Error('Expected the runtime image pinned by its GHCR digest.');
+  if (!['legacy', 'managed'].includes(e.PREVIEW2_AUTH ?? 'legacy')) throw new Error('Invalid preview2 Auth profile.');
   const keys = ['DATABASE_URL', 'DB_SSL', 'FAMILY_HEALTH_ENCRYPTION_KEY', 'PREVIEW_DEPLOYMENT', 'CORS_ORIGIN'];
+  if (e.PREVIEW2_AUTH === 'managed') {
+    keys.push('NEON_AUTH_BASE_URL', 'NEON_AUTH_APP_ORIGIN', 'NEON_AUTH_SERVICE_EMAIL', 'NEON_AUTH_SERVICE_PASSWORD');
+    if (values.NEON_AUTH_APP_ORIGIN !== t.origin) throw new Error('Managed runtime origin differs from this exact service.');
+  }
   if (e.PREVIEW2_PROFILE === 'annuaire') keys.push('ALEGRIA_FULL_ORGANIZATION_PREVIEW');
   if (keys.some((k) => typeof values[k] !== 'string' || !values[k]) || values.CORS_ORIGIN !== t.origin || values.PREVIEW_DEPLOYMENT !== 'true') throw new Error('Missing isolated runtime settings.');
   const created = await api('POST', '/services', {
@@ -223,7 +250,8 @@ export async function publish(t, pr, e, { fetcher = fetch, writeSummary, writeLi
   const github = http('https://api.github.com', e.GH_TOKEN, fetcher, 'GitHub');
   candidate(await github('GET', `/repos/${REPO}/pulls/${pr}`), pr, e.PREVIEW2_SHA);
   const ends = new Date(e.PREVIEW2_EXPIRES).toISOString();
-  const body = `### Preview Alegria, deuxième compte Render\n\nCommit \`${e.PREVIEW2_SHA}\` · données fictives · jusqu’au ${ends} (UTC).\n\n[Intranet](${t.origin}/) · [Jour J](${t.origin}/m/) · [Site](${t.origin}/site/)${profile === 'annuaire' ? ` · [Annuaire](${t.origin}/recette-annuaire)` : ''}\n\nAucun envoi de courriel ni banc Mailman. La recette est retirée si la PR change ou ferme.`;
+  const authNote = e.PREVIEW2_AUTH === 'managed' ? '\n\nConnexion : identités fictives et mot de passe de recette transmis séparément.' : '';
+  const body = `### Preview Alegria, deuxième compte Render\n\nCommit \`${e.PREVIEW2_SHA}\` · données fictives · jusqu’au ${ends} (UTC).\n\n[Intranet](${t.origin}/) · [Jour J](${t.origin}/m/) · [Site](${t.origin}/site/)${profile === 'annuaire' ? ` · [Annuaire](${t.origin}/recette-annuaire)` : ''}\n\nAucun envoi de courriel ni banc Mailman. La recette est retirée si la PR change ou ferme.${authNote}`;
   // The download must carry only viewer-facing links, never resource receipts.
   writeLiveLinks(`${body}\n`);
   // The PR notification is optional and must never discard a healthy lease.
@@ -247,11 +275,58 @@ function out(values, e) {
   appendFileSync(e.GITHUB_OUTPUT, Object.entries(values).map(([k, value]) => `${k}=${value}\n`).join(''));
 }
 
+export function managedDemoPassword(root, t, sha) {
+  if (!/^[A-Za-z0-9]{32,128}$/.test(root ?? '') || !SHA.test(sha ?? '') ||
+      !/^al-pr[1-9][0-9]{0,5}-api-[1-9][0-9]{0,18}$/.test(t.name)) throw new Error('Missing managed preview2 test credential scope.');
+  return createHmac('sha256', root).update(`alegria-preview2/v1:${t.name}:${sha}`).digest('hex');
+}
+
+function loadEnvironment(path) {
+  const entries = readFileSync(path, 'utf8').trimEnd().split('\n').map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]);
+  if (entries.some(([key]) => !/^[A-Z][A-Z0-9_]+$/.test(key)) || new Set(entries.map(([key]) => key)).size !== entries.length) throw new Error('Invalid runtime credentials file.');
+  return Object.fromEntries(entries);
+}
+
+function saveEnvironment(path, values) {
+  if (Object.values(values).some((value) => typeof value !== 'string' || /[\r\n]/.test(value))) throw new Error('Invalid runtime setting.');
+  writeFileSync(path, Object.entries(values).map(([k, value]) => `${k}=${value}\n`).join(''), { flag: 'wx', mode: 0o600 });
+}
+
+export async function managedSmoke(t, password, fetcher = fetch) {
+  if (!/^[A-Za-z0-9]{24,128}$/.test(password ?? '') || !/^https:\/\/al-pr[1-9][0-9]{0,5}-api-[1-9][0-9]{0,18}\.onrender\.com$/.test(t.origin)) {
+    throw new Error('Missing verified managed preview2 test target.');
+  }
+  const send = (path, options = {}) => fetcher(`${t.origin}${path}`, {
+    ...options, redirect: 'error', signal: AbortSignal.timeout(15_000),
+    headers: { origin: t.origin, ...(options.headers ?? {}) },
+  });
+  for (const [user, role, adminStatus] of [['admin', 'ADMIN', 200], ['sante', 'HEALTH', 403]]) {
+    const login = await send('/api/auth/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: `${user}@test.alegria2027.fr`, password }),
+    });
+    const cookie = login.headers.getSetCookie().filter((item) => item.startsWith('__Secure-neon-auth.session_token=')).map((item) => item.split(';')[0]);
+    if (![200, 201].includes(login.status) || cookie.length !== 1) throw new Error('Managed sign-in was not verified.');
+    const headers = { cookie: cookie[0] };
+    try {
+      const me = await send('/api/users/me', { headers });
+      if (!me.ok || !/\bno-store\b/.test(me.headers.get('cache-control') ?? '')) throw new Error('Managed session not verified.');
+      const { roles } = await me.json();
+      if (!Array.isArray(roles) || !roles.includes(role) || (role !== 'ADMIN' && roles.includes('ADMIN')) ||
+          (await send('/api/users/admin/people', { headers })).status !== adminStatus) throw new Error('Managed role access not verified.');
+    } finally {
+      if ((await send('/api/auth/logout', { method: 'POST', headers })).status !== 204 ||
+          (await send('/api/users/me', { headers })).status !== 401) throw new Error('Managed sign-out not verified.');
+    }
+  }
+}
+
 async function cli(e) {
   const event = JSON.parse(readFileSync(e.GITHUB_EVENT_PATH, 'utf8'));
   const pr = request(event, e);
-  const t = target(pr, e.GITHUB_RUN_ID, e.GITHUB_RUN_ATTEMPT);
   const mode = process.argv[2];
+  if (mode !== 'authorize' && !['legacy', 'managed'].includes(e.PREVIEW2_AUTH)) throw new Error('Unverified authentication profile.');
+  const t = target(pr, e.GITHUB_RUN_ID, e.GITHUB_RUN_ATTEMPT, e.PREVIEW2_AUTH);
   const profile = e.PREVIEW2_PROFILE;
   const permit = (x) => /^(standard|annuaire)$/.test(x ?? '') && (pr !== '97' || x === 'annuaire');
   const github = () => http('https://api.github.com', e.GH_TOKEN, fetch, 'GitHub');
@@ -260,33 +335,42 @@ async function cli(e) {
   const secrets = `${e.RUNNER_TEMP}/alegria-preview2-runtime.env`;
   if (mode === 'authorize') {
     const sha = await verify();
-    // The managed Better Auth profile needs a dedicated Neon Auth config and private seed handoff.
-    // Never try to seed that profile with standard preview credentials.
-    if (pr === '96' || await github()('GET', `/repos/${REPO}/contents/scripts/provision-neon-auth-preview.mjs?ref=${sha}`, undefined, true)) {
-      throw new Error('This PR requires the managed Better Auth rehearsal, which this command does not configure.');
-    }
-    const full = await github()('GET', `/repos/${REPO}/contents/apps/api/src/app/config/full-organization-preview.ts?ref=${sha}`, undefined, true);
-    const mode = full ? 'annuaire' : 'standard';
-    if (!permit(mode)) throw new Error('The requested Annuaire profile is not present at the exact PR SHA.');
-    out({ sha, name: t.name, origin: t.origin, profile: mode }, e);
+    const info = await classify(pr, sha, github());
+    const picked = target(pr, e.GITHUB_RUN_ID, e.GITHUB_RUN_ATTEMPT, info.auth);
+    out({ sha, name: picked.name, origin: picked.origin, ...info }, e);
   } else if (mode === 'recheck') {
     if (!SHA.test(e.PREVIEW2_SHA ?? '') || !permit(e.PREVIEW2_PROFILE)) throw new Error('Missing exact authorized candidate.');
     await verify(e.PREVIEW2_SHA);
+  } else if (mode === 'require-managed-inputs') {
+    if (e.PREVIEW2_AUTH !== 'managed') throw new Error('Unexpected Auth profile.');
+    managedDemoPassword(e.PREVIEW2_DEMO_ROOT, t, e.PREVIEW2_SHA);
   } else if (mode === 'neon-create') {
     const result = await neon('create', t, e, { remember: (id) => out({ id }, e) });
-    const runtime = Object.entries(result.values).map(([k, value]) => `${k}=${value}\n`).join('');
-    writeFileSync(secrets, runtime, { flag: 'wx', mode: 0o600 });
+    if (result.values) saveEnvironment(secrets, result.values);
     out({ expires: result.expires }, e);
+  } else if (mode === 'managed-create') {
+    if (e.PREVIEW2_AUTH !== 'managed' || !permit(profile)) throw new Error('Unexpected Auth profile.');
+    const demoPassword = managedDemoPassword(e.PREVIEW2_DEMO_ROOT, t, e.PREVIEW2_SHA);
+    const vars = await provisionPreview({ ...e, PR_NUMBER: pr, NEON_BRANCH_ID: e.PREVIEW2_CREATED_BRANCH,
+      NEON_AUTH_PREVIEW2_RUN: e.GITHUB_RUN_ID, NEON_AUTH_PREVIEW2_EXPIRY: e.PREVIEW2_EXPIRES,
+      NEON_AUTH_PROVISION_SCOPE: 'fictional-preview-only', NEON_AUTH_APP_ORIGIN: t.origin,
+    }, { attestDatabase: attestPreviewDatabase });
+    saveEnvironment(secrets, { ...vars, GITHUB_ACTIONS: 'true', NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD: demoPassword,
+      FAMILY_HEALTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'), PREVIEW_DEPLOYMENT: 'true',
+      ALEGRIA_FULL_ORGANIZATION_PREVIEW: 'true', CORS_ORIGIN: t.origin });
   } else if (mode === 'neon-cleanup') await neon('cleanup', t, e);
   else if (mode === 'render-preflight') await render('preflight', t, e);
   else if (mode === 'render-create') {
     if (!permit(e.PREVIEW2_PROFILE)) throw new Error('Unexpected preview profile.');
-    const values = Object.fromEntries(readFileSync(secrets, 'utf8').trimEnd().split('\n').map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+    const values = loadEnvironment(secrets);
     await render('create', t, e, { values, remember: (id) => out({ id }, e) });
   } else if (mode === 'render-cleanup') await render('cleanup', t, e);
   else if (mode === 'smoke') {
     if (!permit(e.PREVIEW2_PROFILE)) throw new Error('Unexpected preview profile.');
     await smoke(t, profile);
+  } else if (mode === 'managed-smoke') {
+    if (e.PREVIEW2_AUTH !== 'managed') throw new Error('Unexpected Auth profile.');
+    await managedSmoke(t, managedDemoPassword(e.PREVIEW2_DEMO_ROOT, t, e.PREVIEW2_SHA));
   } else if (mode === 'publish') {
     await publish(t, pr, e, {
       writeSummary: (markdown) => appendFileSync(e.GITHUB_STEP_SUMMARY, markdown),

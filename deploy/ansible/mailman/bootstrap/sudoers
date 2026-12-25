@@ -1,2 +1,3 @@
-# The empty argument matcher means no args, not any args.
-alegria-mailman ALL=(root) NOPASSWD: /usr/local/libexec/alegria-mailman-apply ""
+# Match the fixed helpers and exact arguments. Empty quotes mean no arguments at all.
+alegria-mailman ALL=(root) NOPASSWD: /usr/local/libexec/alegria-mailman-apply --deployment, /usr/local/libexec/alegria-mailman-import ""
+alegria-mailman-test ALL=(root) NOPASSWD: /usr/local/libexec/alegria-mailman-apply --test-only

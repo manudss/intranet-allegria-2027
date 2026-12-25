@@ -1,0 +1,125 @@
+name: Alegria Mailman VPS (private fixture)
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Preflight, approved install, or personal synthetic test
+        type: choice
+        options: [preflight, install, status, test]
+        required: true
+        default: status
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: alegria-mailman-vps-fixed-fixture
+  cancel-in-progress: false
+jobs:
+  deployment:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'preflight' || inputs.operation == 'install')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: alegria-mailman-install
+    env:
+      ALEGRIA_MAILMAN_PROTECTED: mailman-fixture-v1
+      ALEGRIA_MAILMAN_MODE: ${{ vars.ALEGRIA_MAILMAN_MODE }}
+      OPERATION: ${{ inputs.operation }}
+    steps:
+      - name: Stop before secrets or a network connection unless enrollment was independently confirmed
+        run: |
+          case "$OPERATION:$ALEGRIA_MAILMAN_MODE" in
+            preflight:preflight|preflight:ready|install:ready) ;;
+            *) echo 'Installation environment is not open for the selected operation.'; exit 1;;
+          esac
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require the exact current main release and a successful standard CI push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success&per_page=1" |
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '.workflow_runs | any(.head_sha == $sha and .head_repository.full_name == $repo and .conclusion == "success")'
+      - name: Prepare the Ansible client without VPS credentials
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+      - name: Build the immutable Linux amd64 fixture without VPS credentials
+        if: inputs.operation == 'install'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/mailman-release"
+          mkdir -m 0700 "$out"
+          tag="alegria-mailman-import:$GITHUB_SHA"
+          docker build --platform=linux/amd64 --iidfile "$out/id" --tag "$tag" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -f deploy/ansible/mailman/Dockerfile .
+          docker image save --platform=linux/amd64 --output "$out/image.tar" "$tag"
+          test "$(stat -c %s "$out/image.tar")" -le 402653184
+      - name: Rehearse the exact built image locally before the signing or SSH step
+        if: inputs.operation == 'install'
+        env:
+          ALEGRIA_EPHEMERAL_CI: 'yes'
+        run: |
+          set -euo pipefail
+          ALEGRIA_REHEARSAL_IMAGE_ID=$(<"$RUNNER_TEMP/mailman-release/id") \
+            bash deploy/ansible/tests/rehearse-mailman-vps.sh
+      - name: Check the isolated host after enrollment without allowing import
+        if: inputs.operation == 'preflight'
+        env:
+          OVH_HOST: ${{ secrets.ALEGRIA_MAILMAN_HOST }}
+          OVH_HOST_KEY: ${{ secrets.ALEGRIA_MAILMAN_KNOWN_HOSTS }}
+          OVH_KEY: ${{ secrets.ALEGRIA_MAILMAN_DEPLOY_SSH_KEY }}
+        run: bash deploy/ansible/mailman/release-client.sh preflight
+      - name: Sign and stream one verified archive, then apply through Ansible
+        if: inputs.operation == 'install'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVH_HOST: ${{ secrets.ALEGRIA_MAILMAN_HOST }}
+          OVH_HOST_KEY: ${{ secrets.ALEGRIA_MAILMAN_KNOWN_HOSTS }}
+          OVH_KEY: ${{ secrets.ALEGRIA_MAILMAN_DEPLOY_SSH_KEY }}
+          MAILMAN_RELEASE_SIGNING_KEY: ${{ secrets.ALEGRIA_MAILMAN_RELEASE_SIGNING_KEY }}
+        run: bash deploy/ansible/mailman/release-client.sh install
+  personal-test:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'status' || inputs.operation == 'test')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: alegria-mailman-test
+    permissions:
+      contents: read
+    env:
+      ALEGRIA_MAILMAN_PROTECTED: mailman-fixture-v1
+      ALEGRIA_MAILMAN_MODE: ${{ vars.ALEGRIA_MAILMAN_MODE }}
+      OPERATION: ${{ inputs.operation }}
+    steps:
+      - name: Stop before secrets or a network connection unless the test account was enrolled
+        run: |
+          case "$OPERATION:$ALEGRIA_MAILMAN_MODE" in
+            status:status|status:ready|test:ready) ;;
+            *) echo 'Test environment is not open for the selected operation.'; exit 1;;
+          esac
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prepare the Ansible client without VPS credentials
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+      - name: Run the selected test with a server-side test-only identity
+        env:
+          OVH_HOST: ${{ secrets.ALEGRIA_MAILMAN_HOST }}
+          OVH_HOST_KEY: ${{ secrets.ALEGRIA_MAILMAN_KNOWN_HOSTS }}
+          OVH_KEY: ${{ secrets.ALEGRIA_MAILMAN_TEST_SSH_KEY }}
+        run: bash deploy/ansible/mailman/release-client.sh "$OPERATION"
+      - name: Write only the result, no data or access links
+        run: |
+          case "$OPERATION" in
+            status) echo 'Installed Mailman fixture is healthy.' >> "$GITHUB_STEP_SUMMARY";;
+            test) echo 'Synthetic Mailman delivery captured locally on the VPS. No mail left the fixture.' >> "$GITHUB_STEP_SUMMARY";;
+          esac

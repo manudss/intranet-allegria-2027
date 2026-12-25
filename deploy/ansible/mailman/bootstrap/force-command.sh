@@ -1,5 +1,8 @@
 #!/bin/sh
-# Install this wrapper root-owned and not writable by the dedicated SSH user.
+# Root-owned, not writable by the dedicated SSH user. No caller-supplied arguments.
 set -eu
-[ "${SSH_ORIGINAL_COMMAND-}" = 'alegria-mailman-v1' ] || exit 126
-exec /usr/bin/sudo -n -- /usr/local/libexec/alegria-mailman-apply
+case "${SSH_ORIGINAL_COMMAND-}" in
+  alegria-mailman-v1) exec /usr/bin/sudo -n -- /usr/local/libexec/alegria-mailman-apply --deployment;;
+  alegria-mailman-import-v1) exec /usr/bin/sudo -n -- /usr/local/libexec/alegria-mailman-import;;
+  *) exit 126;;
+esac

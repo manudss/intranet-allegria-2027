@@ -13,15 +13,28 @@ def run(args, limit=30, **opts):
 def get(args, limit=20):
     return run(args,limit,capture_output=True).stdout.strip()
 
+def signed_ubuntu_origin(target):
+    if not re.fullmatch(r'[!-~]+',target) or '?' in target or '#' in target:
+        return None
+    try:
+        u=urllib.parse.urlsplit(target)
+    except ValueError:
+        return None
+    # The apt client emits %2b for a literal plus in package versions. Normalize only that byte.
+    path=re.sub(r'%2[bB]', '+', u.path)
+    if (u.scheme!='http' or u.netloc not in {'archive.ubuntu.com','security.ubuntu.com'} or u.query or u.fragment
+        or not re.fullmatch(r'/ubuntu/(?:dists|pool)/[A-Za-z0-9./+_~-]+',path)
+        or any(x in ('','.','..') for x in path.split('/')[1:])):
+        return None
+    return 'https://'+u.netloc+path
+
 class Packages(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
     def do_GET(self):
-        u=urllib.parse.urlsplit(self.path)
-        if (u.scheme!='http' or u.netloc not in {'archive.ubuntu.com','security.ubuntu.com'} or u.query or u.fragment
-            or not re.fullmatch(r'/ubuntu/(?:dists|pool)/[A-Za-z0-9./+_~-]+',u.path)
-            or any(x in ('.','..') for x in u.path.split('/'))):
+        origin=signed_ubuntu_origin(self.path)
+        if not origin:
             self.send_error(403); return
-        with sp.Popen(['curl','-sS','--max-time','120','--proto','=https','-D','-','https://'+u.netloc+u.path],stdout=sp.PIPE,stderr=sp.DEVNULL) as p:
+        with sp.Popen(['curl','-sS','--max-time','120','--proto','=https','-D','-',origin],stdout=sp.PIPE,stderr=sp.DEVNULL) as p:
             try:
                 status=p.stdout.readline().decode('ascii').split()
                 if len(status)<2 or not status[1].isdigit(): self.send_error(502); return

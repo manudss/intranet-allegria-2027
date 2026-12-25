@@ -11,7 +11,7 @@ jobs:
   coexistence:
     name: Application coexistence (no credentials or deploy)
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 30
     env:
       ALEGRIA_EPHEMERAL_CI: 'yes'
       ANSIBLE_HOST_KEY_CHECKING: 'true'
@@ -19,12 +19,21 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
           persist-credentials: false
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: 8452323f9ea1fa32fce78f4faed6f74d28d06cf6
+          path: .proof-prod-source
+          persist-credentials: false
       - name: Set up the isolated Ansible toolchain
         run: |
           python3 -m venv "$RUNNER_TEMP/ansible"
           "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
           echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+      - name: Build the exact production-shaped pair locally without publication
+        run: bash deploy/ansible/tests/rehearse-prod-shape.sh build
       - name: Check synthetic Compose contracts and start the disposable test
+        env:
+          ALEGRIA_COEXISTENCE_PROD_SHAPE: 'yes'
         run: |
           python3 -B -m unittest discover -s deploy/ansible/tests -v
           bash deploy/ansible/tests/rehearse-clean-host.sh

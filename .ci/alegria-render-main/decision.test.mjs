@@ -15,6 +15,10 @@ const change=(part,extra)=>({...input,[part]:{...input[part],...extra}});
 test('no cloud workflow trigger, credentials or publication; every main push has an independent build',()=>{
   const yaml=readFileSync(new URL('../../.github/workflows/alegria-render-main-checks.yml',import.meta.url),'utf8');
   assert.match(yaml,/push:\n    branches: \[main\]/); assert.match(yaml,/pull_request:/);
+  const smoke=readFileSync(new URL('./check-render-image.sh',import.meta.url),'utf8');
+  assert.doesNotMatch(smoke,/docker exec -i "\$app"/);
+  assert.match(smoke,/--memory 512m/);
+  assert.match(smoke,/OOMKilled/);
   assert.doesNotMatch(yaml,/workflow_dispatch|workflow_run|pull_request_target|secrets\.|packages: write|docker push|environment:|NEON_API_KEY|RENDER_API_KEY|fetch\(/);
 });
 test('exact source and target, only describes plans',()=>{

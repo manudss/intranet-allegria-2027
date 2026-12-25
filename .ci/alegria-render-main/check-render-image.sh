@@ -12,6 +12,12 @@ docker pull postgres:17
 network=$(docker network create --internal "$prefix")
 db= auth= app=
 cleanup() {
+  local rc=$?
+  if [[ "$rc" != 0 && -n "$app" ]]; then
+    printf '%s\n' 'Runtime diagnostics (local fictional Docker only):'
+    docker inspect --format 'Status={{.State.Status}} OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}}' "$app" || true
+    docker logs --tail 50 "$app" || true
+  fi
   for id in "$app" "$auth" "$db"; do
     if [[ -n "$id" ]]; then docker rm -f "$id" || true; fi
   done
@@ -51,7 +57,10 @@ docker rm -f "$auth"
 auth=
 app=$(docker run -d --name "$prefix-runtime" --network "container:$db" --memory 512m \
   "${db_env[@]}" -e FAMILY_HEALTH_ENCRYPTION_KEY "$app_image")
-docker exec -i "$app" node --input-type=module <<'NODE'
+# Render health checks are external to the process. Keep the probe outside the app's
+# 512 MiB memory group while still sharing only the isolated fixture network namespace.
+docker run --rm -i --network "container:$db" --cap-drop ALL --security-opt no-new-privileges \
+  --entrypoint node "$app_image" --input-type=module <<'NODE'
 import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
 const request = (path, init={}) => fetch(`http://127.0.0.1:3000${path}`, { ...init, redirect:'error', signal:AbortSignal.timeout(3000) });

@@ -1,3 +1,4 @@
+import { MAILMAN_FIXTURE_SOCKET, MAILMAN_FIXTURE_SOCKET_PATH, MailmanFixtureController } from './mailing-lists/mailman-fixture.controller';
 import { FamilyRegistrationModule } from './family-registration/family-registration.module';
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
@@ -34,6 +35,8 @@ import { DelegationsModule } from './delegations/delegations.module';
 import { GatheringTransportsModule } from './gathering-transports/gathering-transports.module';
 
 @Module({
+  controllers: [MailmanFixtureController],
+  providers: [{ provide: MAILMAN_FIXTURE_SOCKET, useValue: MAILMAN_FIXTURE_SOCKET_PATH }],
   imports: [
     AuthModule,
     HomeModule,

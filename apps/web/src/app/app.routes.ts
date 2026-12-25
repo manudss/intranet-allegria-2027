@@ -26,6 +26,13 @@ export const appRoutes: Route[] = [
     canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'accueil' },
+      {
+        path: 'recette-mailman',
+        title: 'Recette fictive des listes bénévoles',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/volunteer-organization/mailman-fixture').then(m => m.MailmanFixture),
+      },
       // Dans le shell : l'écran « Accès refusé » ne couvre que la zone de page, header et menu restent.
       {
         path: 'unauthorized',

@@ -1,0 +1,74 @@
+---
+- name: Check operator inputs
+  ansible.builtin.assert:
+    that:
+      - alegria_operation in ['fresh', 'service', 'interfaces']
+      - alegria_catalog is mapping
+      - alegria_root in ['/opt/alegria-managed', '/opt/alegria-ci-contract']
+      - (alegria_root == '/opt/alegria-ci-contract') == (ansible_connection == 'local')
+      - (ansible_connection != 'local') or (lookup('ansible.builtin.env', 'ALEGRIA_EPHEMERAL_CI') == 'yes')
+
+- name: Install Docker engine and Compose on new Ubuntu host
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2, ca-certificates]
+    update_cache: true
+    state: present
+  when: not ansible_check_mode and alegria_operation == 'fresh' and ansible_connection != 'local'
+
+- name: Enable Docker on the new host
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+  when: not ansible_check_mode and alegria_operation == 'fresh' and ansible_connection != 'local'
+
+- name: Prepare the dedicated root directory
+  ansible.builtin.file:
+    path: '{{ alegria_root }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  when: not ansible_check_mode
+
+- name: Make private scratch directory for this run
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: .ansible-
+    path: '{{ alegria_root }}'
+  register: alegria_scratch
+  when: not ansible_check_mode
+  changed_when: false
+
+- name: Reconcile only the named managed stack
+  block:
+    - name: Copy the reviewed local executor
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/apply.py'
+        dest: '{{ alegria_scratch.path }}/apply.py'
+        mode: '0600'
+      changed_when: false
+
+    - name: Execute the bounded operation and check health
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - '{{ alegria_scratch.path }}/apply.py'
+          - '{{ alegria_root }}'
+          - '{{ alegria_operation }}'
+        stdin: '{{ alegria_catalog | to_json }}'
+      register: alegria_result
+      changed_when: '(alegria_result.stdout | from_json).changed'
+      when: not ansible_check_mode
+
+    - name: Record the result without configuration content
+      ansible.builtin.debug:
+        msg: '{{ alegria_result.stdout | from_json }}'
+      when: not ansible_check_mode
+  always:
+    - name: Remove this run's executor copy
+      ansible.builtin.file:
+        path: '{{ alegria_scratch.path }}'
+        state: absent
+      changed_when: false
+  when: not ansible_check_mode

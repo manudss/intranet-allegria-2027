@@ -50,6 +50,11 @@ compose up --detach --pull never --wait --wait-timeout 100
 compose exec -T core python /opt/alegria-mailman/probe.py verify
 run status | jq -e '.status == "healthy"'
 run apply | jq -e '.status == "already-healthy"'
+mem() {
+  compose exec -T core cat /sys/fs/cgroup/memory.peak
+  compose exec -T core cat /sys/fs/cgroup/memory.events | awk '$1 == "oom_kill" { if ($2 == 0) clean=1 } END { exit !clean }'
+}
+mem
 docker tag "$image" alegria-mailman-fixture-ci:healthy
 cat > "$scratch/unhealthy.Dockerfile" <<'DOCKERFILE'
 FROM alegria-mailman-fixture-ci:healthy
@@ -63,4 +68,5 @@ image=$good_image
 run status | jq -e '.status == "healthy"'
 compose exec -T core python /opt/alegria-mailman/probe.py verify
 compose exec -T core python /opt/alegria-mailman/probe.py synthetic
+mem
 printf '%s\n' 'Persistent Mailman: exact restricted image, healthy managed install, local-only synthetic delivery and unchanged roster after restart.'

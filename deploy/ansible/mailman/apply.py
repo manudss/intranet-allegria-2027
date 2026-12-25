@@ -101,6 +101,11 @@ def private_file(path):
     return stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o077
 
 
+def create_private(path):
+    # Explicit mode also protects hosts with a directory default ACL that overrides umask.
+    return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'w')
+
+
 def installed():
     file = ROOT / 'active.json'
     if not (file.exists() or file.is_symlink()):
@@ -166,11 +171,11 @@ def apply(image, revision):
     if previous == image:
         prove_confinement(active)
         return 'already-healthy'
-    with pending.open('x') as f:
+    with create_private(pending) as f:
         f.write('reviewed install pending\n')
         f.flush()
         os.fsync(f.fileno())
-    with next_file.open('x') as f:
+    with create_private(next_file) as f:
         json.dump(render(image), f)
         f.flush()
         os.fsync(f.fileno())
@@ -185,6 +190,7 @@ def apply(image, revision):
         next_file.unlink()
         pending.unlink()
         raise ValueError('Candidate unhealthy; previous runtime restored or new runtime stopped; data retained') from None
+    require(private_file(next_file), 'Candidate config is not root-owned and private')
     next_file.replace(active)
     pending.unlink()
     return 'healthy'

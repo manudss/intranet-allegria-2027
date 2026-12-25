@@ -1,5 +1,7 @@
 import importlib.util
 import json
+import os
+import stat
 from pathlib import Path
 import subprocess
 import tempfile
@@ -64,6 +66,19 @@ class MailmanStack(unittest.TestCase):
                 core['Mounts'][0]['Type'] = 'bind'
                 with self.assertRaisesRegex(ValueError, 'volume'):
                     mod.prove_confinement(manifest)
+
+    def test_new_manifest_has_private_mode_even_with_permissive_umask(self):
+        with tempfile.TemporaryDirectory() as path:
+            manifest = Path(path) / 'next.json'
+            previous = os.umask(0)
+            try:
+                with mod.create_private(manifest) as f:
+                    f.write('{}')
+            finally:
+                os.umask(previous)
+            self.assertEqual(stat.S_IMODE(manifest.stat().st_mode), 0o600)
+            with self.assertRaises(FileExistsError):
+                mod.create_private(manifest)
 
     def test_failed_candidate_replays_only_previous_runtime(self):
         with tempfile.TemporaryDirectory() as path:

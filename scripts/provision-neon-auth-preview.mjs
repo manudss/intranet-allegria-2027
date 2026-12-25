@@ -7,24 +7,35 @@ import { pathToFileURL } from 'node:url';
 const DATABASE = 'allegria_auth_preview';
 const ROLE = 'allegria_auth_preview_owner';
 const REPO = 'manudss/intranet-allegria-2027';
+const PREVIEW2_PROJECT = 'noisy-wind-48690750';
+const FICTIONAL_TEMPLATE = 'br-winter-river-b2h8ysln';
 const apiOrigin = 'https://console.neon.tech';
 const branchId = /^br-[a-z0-9-]{1,59}$/;
 const projectId = /^[a-z0-9-]{1,60}$/;
 const noDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, attestDatabase, attestSmtp } = {}) {
+export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, attestDatabase, attestSmtp, now = Date.now } = {}) {
   const pr = env.PR_NUMBER ?? '';
   const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
+  const relayRun = env.NEON_AUTH_PREVIEW2_RUN;
+  const relay = relayRun !== undefined;
+  const relayName = `al-pr${pr}-api-${relayRun}`;
   const proof = env.GITHUB_ACTIONS === 'true' && /^[1-9][0-9]{0,23}$/.test(run) && !pr;
   const hosted = proof && env.NEON_AUTH_HOSTED_PILOT === 'true' && ['refs/heads/feat/neon-managed-auth', 'refs/heads/feat/neon-auth-review'].includes(env.GITHUB_REF);
   const localProof = proof && !hosted;
-  const expectedName = proof ? `preview/neon-auth-proof-${run}` : `preview/pr-${pr}`;
+  const expectedName = relay ? `preview/${relayName}` : proof ? `preview/neon-auth-proof-${run}` : `preview/pr-${pr}`;
   const branch = env.NEON_BRANCH_ID ?? '';
   const project = env.NEON_PROJECT_ID ?? '';
   const appOrigin = env.NEON_AUTH_APP_ORIGIN ?? '';
   const capture = env.NEON_AUTH_EMAIL_LINKS_MODE === 'capture';
   const receiver = env.NEON_AUTH_CAPTURE_SMTP_HOST ?? '';
   const mailPort = Number(env.NEON_AUTH_CAPTURE_SMTP_PORT);
+  if (relay && (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_EVENT_NAME !== 'issue_comment' ||
+      env.GITHUB_REF !== 'refs/heads/main' || env.GITHUB_ACTOR_ID !== '1046806' || env.GITHUB_RUN_ATTEMPT !== '1' ||
+      !/^[1-9][0-9]{0,18}$/.test(relayRun) || relayRun !== env.GITHUB_RUN_ID || run ||
+      project !== PREVIEW2_PROJECT || capture || env.NEON_AUTH_PREVIEW2_EXPIRY === undefined)) {
+    throw new Error('Requires the owner-triggered password-only preview2 scope.');
+  }
   if (env.NEON_AUTH_EMAIL_LINKS_MODE && !capture) throw new Error('Unsupported preview mail mode.');
   if (capture && (!(hosted || (!proof && pr)) ||
       receiver !== 'mailpit.alegria2027.fr' || ![465, 587].includes(mailPort) ||
@@ -33,7 +44,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   }
   if (env.GITHUB_REPOSITORY !== REPO || (!proof && !/^[1-9][0-9]{0,5}$/.test(pr)) || !branchId.test(branch) ||
       !projectId.test(project) || !env.NEON_API_KEY || env.NEON_AUTH_PROVISION_SCOPE !== 'fictional-preview-only' ||
-      (localProof ? appOrigin !== 'http://localhost:3000' : !new RegExp(`^https://${hosted ? `al-na-${run}` : `al-pr${pr}`}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin))) {
+      (relay ? appOrigin !== `https://${relayName}.onrender.com` : localProof ? appOrigin !== 'http://localhost:3000' : !new RegExp(`^https://${hosted ? `al-na-${run}` : `al-pr${pr}`}-api(?:-[a-z0-9]+)?\\.onrender\\.com$`).test(appOrigin))) {
     throw new Error('Requires a verified internal PR, exact preview Render URL and explicit fictional-preview-only scope.');
   }
   const projectPath = `/api/v2/projects/${project}`;
@@ -72,9 +83,17 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
       child.default !== false || child.protected !== false || !branchId.test(child.parent_id ?? '')) {
     throw new Error('Refusing a branch other than this exact disposable PR preview.');
   }
+  if (relay) {
+    const expires = Date.parse(child.expires_at);
+    const remaining = expires - now();
+    if (child.expires_at !== env.NEON_AUTH_PREVIEW2_EXPIRY || !Number.isFinite(remaining) ||
+        remaining < 20 * 60_000 || remaining > 121 * 60_000) {
+      throw new Error('Preview2 must have an exact fresh expiry on the attested child.');
+    }
+  }
   const { branch: parent } = await api('GET', `${projectPath}/branches/${child.parent_id}`);
   if (parent.id !== child.parent_id || parent.project_id !== project || parent.name !== 'preview/template' || parent.default !== false ||
-      (proof && parent.id !== 'br-winter-river-b2h8ysln')) {
+      ((proof || relay) && parent.id !== FICTIONAL_TEMPLATE) || (relay && (parent.protected !== false || parent.expires_at))) {
     throw new Error('Unverified preview/template parent. No Neon writes made.');
   }
   if (await api('GET', `${target}/auth`, undefined, { notFound: true })) {
@@ -108,6 +127,10 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
       !url.hostname.endsWith('.neon.tech') || url.hostname.split('.')[0] !== (pooled ? `${ep}-pooler` : ep)) {
       throw new Error('Connection URI does not match the verified isolated DB endpoint.');
     }
+    if (relay) {
+      if (!url.password || url.hash || (url.port && url.port !== '5432')) throw new Error('Incomplete preview2 connection URI.');
+      url.search = '?sslmode=verify-full';
+    }
     return url.href;
   };
   const direct = await conn(false);
@@ -119,10 +142,27 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
       !endpoint.hostname.endsWith('.neon.tech') || endpoint.pathname.replace(/\/$/, '') !== `/${DATABASE}/auth`) {
     throw new Error('Auth URL does not match the verified isolated DB endpoint.');
   }
+  if (relay) {
+    // The relay does not configure SMTP or exercise mail; bind only the password flow.
+    const hook = await api('GET', `${target}/auth/webhooks`);
+    if (hook.enabled !== false) throw new Error('Preview2 requires webhook delivery to be disabled.');
+    await api('PATCH', `${target}/auth/plugins/magic-link`, { enabled: false, disable_sign_up: true });
+    const plugins = await api('GET', `${target}/auth/plugins`);
+    if (plugins.magic_link?.enabled !== false) throw new Error('Preview2 password-only settings did not pass readback.');
+    const providers = await api('GET', `${target}/auth/oauth_providers`);
+    if (!Array.isArray(providers.providers) || providers.providers.length > 1 || providers.providers.some((provider) =>
+      provider.id !== 'google' || provider.type !== 'shared')) {
+      throw new Error('Unexpected Neon Auth OAuth provider on the disposable preview2 branch.');
+    }
+    for (const provider of providers.providers) await api('DELETE', `${target}/auth/oauth_providers/${provider.id}`);
+    if ((await api('GET', `${target}/auth/oauth_providers`)).providers?.length !== 0) {
+      throw new Error('Preview2 OAuth was not disabled.');
+    }
+  }
   const conf = {
     enabled: true, require_email_verification: false, send_verification_email_on_sign_up: false,
     send_verification_email_on_sign_in: false,
-    ...(capture ? { revoke_sessions_on_password_reset: true } : {}),
+    ...(capture || relay ? { revoke_sessions_on_password_reset: true } : {}),
   };
   await api('PATCH', `${target}/auth/email_and_password`, { ...conf, disable_sign_up: false });
   const email = `provision-${randomBytes(8).toString('hex')}@allegria.local`;
@@ -144,7 +184,8 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
     await api('PATCH', `${target}/auth/email_and_password`, { ...conf, disable_sign_up: true });
   }
   const settings = await api('GET', `${target}/auth/email_and_password`);
-  if (settings.disable_sign_up !== true || settings.enabled !== true || settings.require_email_verification !== false) {
+  if (settings.disable_sign_up !== true || settings.enabled !== true || settings.require_email_verification !== false ||
+      (relay && (settings.send_verification_email_on_sign_up !== false || settings.send_verification_email_on_sign_in !== false))) {
     throw new Error('Neon auth settings did not match the isolated preview policy.');
   }
   if (capture) {
@@ -186,39 +227,42 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   };
 }
 
+export async function attestPreviewSmtp({ host, port, user, pass }) {
+  const { createTransport } = await import('nodemailer');
+  const transport = createTransport({
+    host, port, secure: port === 465, requireTLS: port === 587,
+    auth: { user, pass }, tls: { servername: host, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
+    connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 8_000, logger: false, debug: false,
+  });
+  try {
+    // verify() negotiates certificate-checked TLS and SMTP AUTH without sending any mail.
+    await transport.verify();
+  } catch {
+    throw new Error('Could not attest trusted TLS and authenticated capture SMTP.');
+  } finally { transport.close(); }
+}
+
+export async function attestPreviewDatabase(connectionString) {
+  const { Client } = await import('pg');
+  const client = new Client({ connectionString, ssl: { rejectUnauthorized: true } });
+  await client.connect();
+  try {
+    const { rows: [{ name, existing }] } = await client.query(
+      "SELECT current_database() AS name, to_regclass('public.users') AS existing",
+    );
+    if (name !== DATABASE || existing !== null) throw new Error('Preview database is not fresh.');
+    await client.query('CREATE TABLE preview_neon_seed_safety (purpose text PRIMARY KEY)');
+    await client.query("INSERT INTO preview_neon_seed_safety(purpose) VALUES ('fictional-auth-preview')");
+  } finally { await client.end(); }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const out = process.env.NEON_AUTH_PREVIEW_ENV_FILE;
   if (!out || !out.startsWith('/')) throw new Error('An absolute private NEON_AUTH_PREVIEW_ENV_FILE is required.');
   // Reserve the output before any mutation; fail rather than overwrite an existing credential file.
   await writeFile(out, '', { flag: 'wx', mode: 0o600 });
   const variables = await provisionPreview(process.env, {
-    attestSmtp: async ({ host, port, user, pass }) => {
-      const { createTransport } = await import('nodemailer');
-      const transport = createTransport({
-        host, port, secure: port === 465, requireTLS: port === 587,
-        auth: { user, pass }, tls: { servername: host, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
-        connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 8_000, logger: false, debug: false,
-      });
-      try {
-        // verify() negotiates certificate-checked TLS and SMTP AUTH without sending any mail.
-        await transport.verify();
-      } catch {
-        throw new Error('Could not attest trusted TLS and authenticated capture SMTP.');
-      } finally { transport.close(); }
-    },
-    attestDatabase: async (connectionString) => {
-      const { Client } = await import('pg');
-      const client = new Client({ connectionString, ssl: { rejectUnauthorized: true } });
-      await client.connect();
-      try {
-        const { rows: [{ name, existing }] } = await client.query(
-          "SELECT current_database() AS name, to_regclass('public.users') AS existing",
-        );
-        if (name !== DATABASE || existing !== null) throw new Error('Preview database is not fresh.');
-        await client.query('CREATE TABLE preview_neon_seed_safety (purpose text PRIMARY KEY)');
-        await client.query("INSERT INTO preview_neon_seed_safety(purpose) VALUES ('fictional-auth-preview')");
-      } finally { await client.end(); }
-    },
+    attestSmtp: attestPreviewSmtp, attestDatabase: attestPreviewDatabase,
   });
   await writeFile(out, Object.entries(variables).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
   console.log('Verified branch-local Auth; credentials written to the private env file.');

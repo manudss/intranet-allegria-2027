@@ -3,8 +3,18 @@ import { Route } from '@angular/router';
 import { authGuard } from './core/auth.guard';
 import { roleGuard } from './core/role.guard';
 import { Layout } from './layout';
+import { volunteerOrganizationPreviewGuard } from './features/volunteer-organization/volunteer-organization-preview.guard';
 
 export const appRoutes: Route[] = [
+  {
+    path: 'recette-annuaire',
+    title: 'Recette fictive de l’annuaire',
+    canMatch: [volunteerOrganizationPreviewGuard],
+    loadComponent: () =>
+      import('./features/volunteer-organization/volunteer-organization-preview').then(
+        (m) => m.VolunteerOrganizationPreview,
+      ),
+  },
   {
     path: 'login',
     title: 'Connexion',

@@ -146,6 +146,26 @@ export interface VolunteerTeam {
   updatedAt?: string;
   memberships?: VolunteerTeamMembership[];
 }
+export type VolunteerOrganizationList = (
+  { kind: 'responsables' | 'commissions' | 'benevoles' } | { kind: 'other'; label: string }
+) &
+  ({ state: 'inactive' } | { state: 'active'; postingAddress: string; postingRule: string });
+
+/** View-only, authorized directory projection. No personal contact details. */
+export interface VolunteerOrganizationEntry {
+  id: number;
+  parentTeamId: number | null;
+  organizationKind: 'COPIL' | 'COMMISSION' | 'SUB_COMMISSION' | 'TEAM';
+  name: string;
+  description: string | null;
+  usefulInfo: string | null;
+  /** Null means the viewer cannot read the people in preparation. */
+  preparation: readonly { name: string; alsoInParent: boolean }[] | null;
+  /** Null rosters are withheld or unavailable, not empty. */
+  dayOfPeople: readonly string[] | null;
+  dayOfUnassignedCount: number | null;
+  lists: readonly VolunteerOrganizationList[];
+}
 export interface VolunteerTeamMembership {
   id: number;
   volunteerId: number;

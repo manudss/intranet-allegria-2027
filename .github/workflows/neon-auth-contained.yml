@@ -1,0 +1,94 @@
+name: Confiner Better Auth en préproduction (manuel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan_run_id:
+        description: Run du plan Neon en lecture seule déjà vérifié
+        type: string
+        required: true
+      console_proof_utc:
+        description: 'Contrôle Console indépendant exact et daté (UTC yyyy-mm-ddThh:mm:ssZ)'
+        type: string
+        required: true
+      console_ready:
+        description: 'Opérateur Console connecté, cible vide confirmée, procédure de secours préparée'
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  initial-contained:
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository == 'manudss/intranet-allegria-2027' &&
+      github.run_attempt == '1' && inputs.console_ready
+    concurrency:
+      group: alegria-preproduction
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: preproduction
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+      APPROVED_PLAN_RUN_ID: ${{ vars.OVH_PREPROD_AUTH_APPROVED_PLAN_RUN_ID }}
+      CONSOLE_PROOF_UTC: ${{ inputs.console_proof_utc }}
+      ARM_ACTION: ${{ vars.OVH_PREPROD_AUTH_MANUAL_ARM }}
+    steps:
+      - name: Check reviewed commit, exact successful plan and exclusive attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$CONSOLE_PROOF_UTC" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
+          now=$(date -u +%s)
+          proof=$(date -u -d "$CONSOLE_PROOF_UTC" +%s)
+          ((now>=proof && now-proof<=300))
+          [[ "$ARM_ACTION" == dedicated-preprod-auth-v1 && "$PLAN_RUN_ID" =~ ^[1-9][0-9]{0,20}$ && "$PLAN_RUN_ID" == "$APPROVED_PLAN_RUN_ID" ]]
+          [[ "$GITHUB_ACTOR" == "$GITHUB_TRIGGERING_ACTOR" ]]
+          [[ "$GITHUB_ACTOR_ID" == "$(gh api "repos/$GITHUB_REPOSITORY" --jq .owner.id)" ]]
+          [[ "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" && $(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
+          plan="repos/$GITHUB_REPOSITORY/actions/runs/$PLAN_RUN_ID"
+          kill_after=1200
+          gh api "$plan" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --argjson ttl "$kill_after" \
+            '.workflow_id==465832883 and .run_attempt==1 and .path==".github/workflows/preproduction-deploy.yml" and .event=="workflow_dispatch" and .head_branch=="main" and .head_sha==$sha and .head_repository.full_name==$repo and .conclusion=="success" and ((now-(.updated_at|fromdateiso8601))>=0 and (now-(.updated_at|fromdateiso8601))<=$ttl)' >/dev/null
+          gh api "$plan/jobs?per_page=30" | jq -e '[.jobs[]|select(.conclusion=="success")]|length==1 and .[0].name=="neon_preflight" and (.[0].steps|any(.name=="Relire le projet et le rôle de la clé existante, sans mutation" and .conclusion=="success"))' >/dev/null
+          artifact="alegria-neon-auth-intent-$PLAN_RUN_ID"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$artifact&per_page=2" | jq -e '.total_count==0' >/dev/null
+          printf 'plan_run=%s\nsource=%s\nmanual_run=%s\n' "$PLAN_RUN_ID" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/neon-auth-intent.txt"
+      - id: claim
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: alegria-neon-auth-intent-${{ inputs.plan_run_id }}
+          path: ${{ runner.temp }}/neon-auth-intent.txt
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Confirm the non-secret claim before loading the provider key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLAIM_ARTIFACT_ID: ${{ steps.claim.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          [[ "$CLAIM_ARTIFACT_ID" =~ ^[1-9][0-9]{0,20}$ ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CLAIM_ARTIFACT_ID" | \
+            jq -e --arg name "alegria-neon-auth-intent-$PLAN_RUN_ID" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" \
+              '.name==$name and .expired==false and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha' >/dev/null
+      - name: Single create and immediate branch-only containment
+        env:
+          CLAIMED_ATTEMPT: 'yes'
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          PREPROD_NEON_BRANCH_ID: ${{ vars.PREPROD_NEON_BRANCH_ID }}
+          PREPROD_NEON_ENDPOINT_ID: ${{ vars.PREPROD_NEON_ENDPOINT_ID }}
+          PREPROD_NEON_DATABASE: ${{ vars.PREPROD_NEON_DATABASE }}
+          PROD_NEON_BRANCH_ID: ${{ vars.PROD_NEON_BRANCH_ID }}
+          NEON_PREVIEW_TEMPLATE_BRANCH_ID: ${{ vars.NEON_PREVIEW_TEMPLATE_BRANCH_ID }}
+        run: node .ci/alegria-release/neon-auth-contained.mjs

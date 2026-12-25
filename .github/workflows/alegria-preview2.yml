@@ -11,6 +11,8 @@ jobs:
     if: >-
       github.repository == 'manudss/intranet-allegria-2027' &&
       github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'manudss/intranet-allegria-2027/.github/workflows/alegria-preview2.yml@refs/heads/main' &&
+      github.workflow_sha == github.sha &&
       github.event.issue.pull_request &&
       github.event.comment.author_association == 'OWNER' &&
       github.event.comment.body == '/preview2' &&
@@ -18,12 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       sha: ${{ steps.target.outputs.sha }}
       origin: ${{ steps.target.outputs.origin }}
       profile: ${{ steps.target.outputs.profile }}
+      auth: ${{ steps.target.outputs.auth }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -94,6 +98,9 @@ jobs:
 
   deploy:
     needs: [authorize, build]
+    environment:
+      name: alegria-preview2
+      deployment: false
     concurrency:
       group: alegria-preview2-${{ github.event.issue.number }}
       cancel-in-progress: false
@@ -106,6 +113,7 @@ jobs:
     env:
       PREVIEW2_SHA: ${{ needs.authorize.outputs.sha }}
       PREVIEW2_PROFILE: ${{ needs.authorize.outputs.profile }}
+      PREVIEW2_AUTH: ${{ needs.authorize.outputs.auth }}
       PREVIEW2_RUNTIME_IMAGE: ghcr.io/manudss/intranet-allegria-2027@${{ needs.build.outputs.runtime }}
       PREVIEW2_SEED_IMAGE: ghcr.io/manudss/intranet-allegria-2027@${{ needs.build.outputs.seed }}
       NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
@@ -133,11 +141,31 @@ jobs:
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
         run: node scripts/alegria-preview2.mjs render-preflight
-      - name: Allocate and rotate only the exact fictional Neon child
+      - name: Install attestation dependencies from the trusted workflow SHA, without lifecycle scripts
+        if: env.PREVIEW2_AUTH == 'managed'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Require the private managed Auth settings before any Neon changes
+        if: env.PREVIEW2_AUTH == 'managed'
+        env:
+          PREVIEW2_DEMO_ROOT: ${{ secrets.ALEGRIA_PREVIEW2_DEMO_ROOT }}
+        run: node scripts/alegria-preview2.mjs require-managed-inputs
+      - name: Recheck the live PR after preflight and before allocation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/alegria-preview2.mjs recheck
+      - name: Allocate the exact fictional Neon child and verify its TTL
         id: neon
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: node scripts/alegria-preview2.mjs neon-create
+      - name: Provision Better Auth in a fresh, dedicated database on that exact child
+        if: env.PREVIEW2_AUTH == 'managed'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PREVIEW2_CREATED_BRANCH: ${{ steps.neon.outputs.id }}
+          PREVIEW2_EXPIRES: ${{ steps.neon.outputs.expires }}
+          PREVIEW2_DEMO_ROOT: ${{ secrets.ALEGRIA_PREVIEW2_DEMO_ROOT }}
+        run: node scripts/alegria-preview2.mjs managed-create
       - name: Migrate and seed in a container with only disposable runtime credentials
         run: |
           set -euo pipefail
@@ -161,8 +189,13 @@ jobs:
       - name: Remove local branch credentials and untrusted seed logs
         if: always()
         run: rm -f -- "$RUNNER_TEMP/alegria-preview2-runtime.env" "$RUNNER_TEMP/alegria-preview2-seed.log"
-      - name: Verify the real HTTPS routes and no Mailman bench
+      - name: Verify HTTPS routes and no Mailman bench
         run: node scripts/alegria-preview2.mjs smoke
+      - name: Verify real managed sign-in, role restrictions and logout
+        if: env.PREVIEW2_AUTH == 'managed'
+        env:
+          PREVIEW2_DEMO_ROOT: ${{ secrets.ALEGRIA_PREVIEW2_DEMO_ROOT }}
+        run: node scripts/alegria-preview2.mjs managed-smoke
       - name: Publish verified links in the Actions summary and notify the PR
         env:
           GH_TOKEN: ${{ github.token }}
@@ -170,6 +203,15 @@ jobs:
           PREVIEW2_CREATED_BRANCH: ${{ steps.neon.outputs.id }}
           PREVIEW2_EXPIRES: ${{ steps.neon.outputs.expires }}
         run: node scripts/alegria-preview2.mjs publish
+      - name: Make the verified links downloadable before the lease ends
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: alegria-preview2-verified-links
+          path: ${{ runner.temp }}/alegria-preview2-verified-links.md
+          if-no-files-found: error
+          retention-days: 1
       - name: Keep the service until the PR changes, closes or the verified TTL expires
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,272 @@
+<app-page-layout
+  title="Annuaire des commissions"
+  description="Le COPIL, les commissions de préparation et les équipes du Jour J."
+>
+  @if (loading()) {
+  <app-loading-skeleton />
+  } @else if (error() || !tree()) {
+  <p class="panel" role="status">Impossible de charger l’organigramme pour le moment.</p>
+  } @else if (tree()?.root; as copil) {
+  <tui-textfield class="org-search" iconStart="@tui.search">
+    <label tuiLabel for="recherche-organigramme">Commission ou équipe</label>
+    <input
+      tuiInput
+      id="recherche-organigramme"
+      [value]="query()"
+      (input)="query.set($any($event.target).value)"
+    />
+  </tui-textfield>
+  @if (query().trim()) {
+  <section aria-label="Résultats de recherche" class="panel search-results">
+    <p role="status">{{ results().length }} résultat(s)</p>
+    @for (item of results(); track item.id) {
+    <button tuiButton type="button" size="s" appearance="secondary" (click)="select(item)">
+      {{ item.name }}
+    </button>
+    }
+  </section>
+  }
+
+  <nav class="org-visual" aria-label="Organigramme des commissions">
+    <div class="org-root">
+      <button
+        tuiButton
+        type="button"
+        [appearance]="selected()?.id === copil.id ? 'primary' : 'secondary'"
+        [attr.aria-current]="selected()?.id === copil.id ? 'true' : null"
+        (click)="select(copil)"
+      >
+        {{ copil.name }}
+      </button>
+    </div>
+    <div class="org-branches" [style.--count]="commissions().length || 1">
+      @for (item of commissions(); track item.id) {
+      <div class="org-column">
+        <button
+          tuiButton
+          type="button"
+          [appearance]="commission()?.id === item.id ? 'primary' : 'secondary'"
+          [attr.aria-current]="selected()?.id === item.id ? 'true' : null"
+          (click)="select(item)"
+        >
+          {{ item.name }}
+        </button>
+      </div>
+      }
+    </div>
+    @if (sousCommissions().length) {
+    <section class="org-subpanel" aria-labelledby="organigramme-sous-commissions">
+      <h3 id="organigramme-sous-commissions">Sous-commissions · {{ commission()?.name }}</h3>
+      <div class="org-leaves">
+        @for (item of sousCommissions(); track item.id) {
+        <button
+          tuiButton
+          type="button"
+          size="s"
+          [appearance]="path().includes(item) ? 'primary' : 'secondary'"
+          [attr.aria-current]="selected()?.id === item.id ? 'true' : null"
+          (click)="select(item)"
+        >
+          {{ item.name }}
+        </button>
+        }
+      </div>
+    </section>
+    }
+  </nav>
+
+  <nav class="org-mobile panel" aria-label="Organigramme des commissions sur mobile">
+    <button
+      tuiButton
+      type="button"
+      appearance="secondary"
+      size="m"
+      [attr.aria-expanded]="mobileBranchesOpen()"
+      aria-controls="branches-mobiles"
+      (click)="toggleMobileBranches()"
+    >
+      {{ mobileBranchesOpen() ? 'Replier l’organigramme' : 'Voir les autres commissions' }}
+    </button>
+    <div id="branches-mobiles" [hidden]="!mobileBranchesOpen()">
+      <button tuiButton type="button" size="m" appearance="flat" (click)="select(copil)">
+        {{ copil.name }}
+      </button>
+      <ul class="org-mobile-list">
+        @for (item of commissions(); track item.id) {
+        <li>
+          <button
+            tuiButton
+            type="button"
+            size="m"
+            appearance="flat"
+            (click)="select(item, false)"
+            [attr.aria-current]="selected()?.id === item.id ? 'true' : null"
+          >
+            {{ item.name }}
+          </button>
+          @if (commission()?.id === item.id && sousCommissions().length) {
+          <ul class="org-mobile-list">
+            @for (child of sousCommissions(); track child.id) {
+            <li>
+              <button
+                tuiButton
+                type="button"
+                size="m"
+                appearance="flat"
+                (click)="select(child)"
+                [attr.aria-current]="selected()?.id === child.id ? 'true' : null"
+              >
+                {{ child.name }}
+              </button>
+            </li>
+            }
+          </ul>
+          }
+        </li>
+        }
+      </ul>
+    </div>
+  </nav>
+
+  @if (selected(); as entry) {
+  <article class="panel org-detail" aria-labelledby="commission-fiche-titre">
+    <nav aria-label="Fil d’Ariane de la fiche" class="breadcrumbs">
+      @for (item of path(); track item.id; let last = $last) { @if (last) {
+      <span aria-current="page">{{ item.name }}</span>
+      } @else {
+      <button tuiButton type="button" size="s" appearance="flat" (click)="select(item)">
+        {{ item.name }}
+      </button>
+      <span aria-hidden="true">›</span>
+      } }
+    </nav>
+    <div class="org-detail-title">
+      <h2 id="commission-fiche-titre">{{ entry.name }}</h2>
+      <span tuiBadge appearance="neutral">{{ labels[entry.organizationKind] }}</span>
+    </div>
+    <p class="description">{{ entry.description?.trim() || 'Description à compléter.' }}</p>
+    <div class="org-detail-grid">
+      @if (entry.organizationKind !== 'TEAM') {
+      <section class="panel detail-card" aria-label="Préparation">
+        <h3>Préparation</h3>
+        @if (entry.preparation === null) {
+        <p>La liste des responsables n’est pas visible dans votre périmètre.</p>
+        } @else if (entry.preparation.length) {
+        <p>Responsables</p>
+        <ul class="people">
+          @for (person of entry.preparation; track $index) {
+          <li>
+            {{ person.name }} @if (person.alsoInParent && path().length > 1) {
+            <span tuiBadge appearance="neutral"
+              >Également membre de {{ path()[path().length - 2]?.name }}</span
+            >
+            }
+          </li>
+          }
+        </ul>
+        } @else {
+        <p>Aucun responsable renseigné.</p>
+        }
+      </section>
+      }
+      <section class="panel detail-card" aria-label="Jour J">
+        <h3>Jour J</h3>
+        @if (entry.organizationKind === 'TEAM') {
+        <p>Rattachée à {{ path()[path().length - 2]?.name }}.</p>
+        <ng-container
+          [ngTemplateOutlet]="dayOfRoster"
+          [ngTemplateOutletContext]="{ $implicit: entry.dayOfPeople }"
+        />
+        } @else { @for (group of dayOfSections(); track group.section.id) { @if
+        (entry.organizationKind === 'COMMISSION') {
+        <h4>
+          {{ group.section.id === entry.id ? 'Rattachés à la commission' : group.section.name }}
+        </h4>
+        } @if (group.teams.length) {
+        <ul class="teams">
+          @for (team of group.teams; track team.id) {
+          <li>
+            <button tuiButton type="button" size="m" appearance="flat" (click)="select(team)">
+              {{ team.name }}
+            </button>
+            <ng-container
+              [ngTemplateOutlet]="dayOfRoster"
+              [ngTemplateOutletContext]="{ $implicit: team.dayOfPeople }"
+            />
+          </li>
+          }
+        </ul>
+        } @else {
+        <p>Aucune équipe Jour J affichée.</p>
+        } @if (group.section.dayOfUnassignedCount !== null && group.section.dayOfUnassignedCount >
+        0) {
+        <p>
+          {{ group.section.dayOfUnassignedCount }} {{ group.section.dayOfUnassignedCount === 1 ?
+          'bénévole sans équipe' : 'bénévoles sans équipe' }}.
+        </p>
+        } @if (group.section.dayOfPeople?.length) {
+        <p>Rattachés sans équipe</p>
+        <ng-container
+          [ngTemplateOutlet]="dayOfRoster"
+          [ngTemplateOutletContext]="{ $implicit: group.section.dayOfPeople }"
+        />
+        } } @empty {
+        <p>Aucune équipe ni aucun bénévole Jour J affiché.</p>
+        } }
+        <ng-template #dayOfRoster let-people>
+          @if (people === null) {
+          <p>Liste nominative non affichée.</p>
+          } @else if (people.length) {
+          <ul class="people">
+            @for (person of people; track $index) {
+            <li>{{ person }}</li>
+            }
+          </ul>
+          } @else {
+          <p>Aucun bénévole rattaché.</p>
+          }
+        </ng-template>
+      </section>
+      <section class="panel detail-card" aria-label="Contact de groupe">
+        <h3>Écrire à {{ entry.name }}</h3>
+        @for (list of entry.lists; track $index) {
+        <div class="org-list-contact">
+          <h4>{{ listTitle(list, entry) }}</h4>
+          @if (addressForList(list); as groupAddress) {
+          <p class="mail-address">{{ groupAddress }}</p>
+          @if (list.state === 'active') {
+          <p>{{ list.postingRule }}</p>
+          }
+          <div class="org-leaves">
+            <a tuiButton size="s" [href]="'mailto:' + groupAddress">Écrire à la liste</a>
+            <button
+              tuiButton
+              size="s"
+              appearance="secondary"
+              type="button"
+              (click)="copyAddress(groupAddress)"
+            >
+              Copier l’adresse
+            </button>
+          </div>
+          } @else {
+          <p>Aucune adresse de groupe active affichée.</p>
+          }
+        </div>
+        } @empty {
+        <p>Aucune liste de diffusion affichée.</p>
+        }
+        <p role="status">{{ copyFeedback() }}</p>
+      </section>
+      <section class="panel detail-card" aria-label="Infos utiles">
+        <h3>Infos utiles</h3>
+        <p class="description">
+          {{ entry.usefulInfo?.trim() || 'Aucune information complémentaire renseignée.' }}
+        </p>
+      </section>
+    </div>
+  </article>
+  } } @else {
+  <p class="panel" role="status">Aucune commission visible dans votre périmètre.</p>
+  }
+</app-page-layout>

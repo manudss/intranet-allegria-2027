@@ -28,6 +28,7 @@ import {
   UpdateVolunteerTeamMembershipDto,
 } from './volunteer-teams.types';
 import { VolunteerTeamsService } from './volunteer-teams.service';
+import { NotifyVolunteerMailingMutation } from '../mailing-lists/volunteer-mailing-mutation.interceptor';
 
 const READ_ROLES = ['ADMIN', 'COORDINATOR', 'HEALTH', 'VOLUNTEERS', 'LOGISTICS', 'VIEWER'];
 const WRITE_ROLES = ['ADMIN', 'COORDINATOR'];
@@ -71,6 +72,7 @@ export class VolunteerTeamsController {
   @ApiOperation({ summary: 'Creer une equipe operationnelle' })
   @AccessModule('OPERATIONAL_TEAMS')
   @AccessLevelRequired('MANAGE')
+  @NotifyVolunteerMailingMutation('team-structure')
   @Post('volunteer-teams')
   createTeam(@Body() dto: CreateVolunteerTeamDto) {
     return this.volunteerTeamsService.createTeam(dto);
@@ -95,6 +97,7 @@ export class VolunteerTeamsController {
   @ApiOperation({ summary: 'Mettre a jour une equipe operationnelle' })
   @AccessModule('OPERATIONAL_TEAMS')
   @AccessLevelRequired('MANAGE')
+  @NotifyVolunteerMailingMutation('team-structure')
   @Patch('volunteer-teams/:id')
   updateTeam(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateVolunteerTeamDto) {
     return this.volunteerTeamsService.updateTeam(id, dto);
@@ -103,6 +106,7 @@ export class VolunteerTeamsController {
   @ApiOperation({ summary: 'Supprimer une equipe operationnelle' })
   @AccessModule('OPERATIONAL_TEAMS')
   @AccessLevelRequired('MANAGE')
+  @NotifyVolunteerMailingMutation('team-structure')
   @Delete('volunteer-teams/:id')
   async removeTeam(@Param('id', ParseIntPipe) id: number) {
     await this.volunteerTeamsService.removeTeam(id);
@@ -123,6 +127,7 @@ export class VolunteerTeamsController {
   @ApiOperation({ summary: 'Creer un rattachement d un benevole a une equipe operationnelle' })
   @AccessModule('OPERATIONAL_TEAMS')
   @AccessLevelRequired('MANAGE')
+  @NotifyVolunteerMailingMutation('membership')
   @Post('volunteers/:volunteerId/team-memberships')
   createVolunteerMembership(
     @Param('volunteerId', ParseIntPipe) volunteerId: number,
@@ -134,6 +139,7 @@ export class VolunteerTeamsController {
   @ApiOperation({ summary: 'Mettre a jour un rattachement de benevole' })
   @AccessModule('OPERATIONAL_TEAMS')
   @AccessLevelRequired('MANAGE')
+  @NotifyVolunteerMailingMutation('membership')
   @Patch('volunteers/:volunteerId/team-memberships/:membershipId')
   updateVolunteerMembership(
     @Param('volunteerId', ParseIntPipe) volunteerId: number,
@@ -146,6 +152,7 @@ export class VolunteerTeamsController {
   @ApiOperation({ summary: 'Supprimer un rattachement de benevole' })
   @AccessModule('OPERATIONAL_TEAMS')
   @AccessLevelRequired('MANAGE')
+  @NotifyVolunteerMailingMutation('membership')
   @Delete('volunteers/:volunteerId/team-memberships/:membershipId')
   async removeVolunteerMembership(
     @Param('volunteerId', ParseIntPipe) volunteerId: number,

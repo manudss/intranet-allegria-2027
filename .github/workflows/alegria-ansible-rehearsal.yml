@@ -77,3 +77,16 @@ jobs:
             exit 0
           fi
           bash deploy/ansible/tests/rehearse-mailman-vps.sh
+  mailman-import-proof:
+    name: Signed private Mailman import (throwaway keys)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/review/alegria-mailman-ansible-rehearsal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ALEGRIA_EPHEMERAL_CI: 'yes'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Require exact fixture-only admission code and exercise signed import
+        run: bash deploy/ansible/tests/rehearse-mailman-import.sh

@@ -1,7 +1,7 @@
 name: Alegria Ansible rehearsal (ephemeral)
 on:
   push:
-    branches: [review/alegria-ovh-ansible]
+    branches: [review/alegria-ovh-ansible, review/alegria-mailman-ansible-rehearsal]
     paths: ['deploy/ansible/**', 'deploy/mailman/lab/**', '.github/workflows/alegria-ansible-rehearsal.yml', '.github/workflows/alegria-ovh-inspect.yml']
   pull_request:
     paths: ['deploy/ansible/**', 'deploy/mailman/lab/**', '.github/workflows/alegria-ansible-rehearsal.yml', '.github/workflows/alegria-ovh-inspect.yml']

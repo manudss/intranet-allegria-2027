@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
   push:
+    branches-ignore: [review/alegria-mailman-ansible-rehearsal]
     # Relay-only maintenance must not trigger existing deployments (see docs/alegria-preview2.md).
     paths-ignore:
       - '.github/workflows/ci.yml'

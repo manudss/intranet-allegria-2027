@@ -76,9 +76,6 @@ jobs:
           OVH_TEST_LOCAL_POSTGRES="postgresql://postgres@$address/postgres" \
             node --test scripts/ovh-persistent-release.test.mjs
 
-      - name: Check the disabled Mailman preproduction deploy hook
-        run: bash deploy/preproduction/mailman-rehearsal-hook.test.sh
-
       - name: Build public site and mobile PWA
         run: |
           npm run build:site

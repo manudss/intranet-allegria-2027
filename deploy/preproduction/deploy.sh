@@ -55,10 +55,4 @@ if ! docker compose --env-file hosts.env up -d --wait --wait-timeout 120 api; th
   echo 'Health check failed. Review database compatibility before any rollback.' >&2
   exit 1
 fi
-# Do not start Mailman from a normal Alegria deploy. Only the exact approved,
-# fictitious preproduction candidate can request a separate startup/recovery unit.
-if [[ -e .mailman-rehearsal-commit || -L .mailman-rehearsal-commit ]]; then
-  /usr/local/libexec/alegria-mailman-rehearsal-hook \
-    .mailman-rehearsal-commit "$sha" /usr/bin/systemctl 0
-fi
 printf 'Preproduction running: %s\n' "$sha"

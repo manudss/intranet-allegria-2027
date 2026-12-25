@@ -23,6 +23,6 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Validate generation admission fixtures without provider access
-        run: node --test .ci/alegria-render-main/decision.test.mjs
+        run: node --test .ci/alegria-render-main/*.test.mjs
       - name: Compile and test the Render candidate locally on this runner
         run: bash .ci/alegria-render-main/check-render-image.sh

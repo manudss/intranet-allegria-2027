@@ -1,0 +1,54 @@
+name: Alegria OVH admission preflight (no client authentication)
+on: workflow_dispatch
+permissions: {}
+concurrency:
+  group: alegria-ovh-admission-preflight
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    environment: alegria-ovh-admission-preflight
+    steps:
+      - name: Verify the one reviewed server key without signing in
+        env:
+          OVH_PREFLIGHT_HOST: ${{ secrets.OVH_PREFLIGHT_HOST }}
+          OVH_PREFLIGHT_IPV4: ${{ secrets.OVH_PREFLIGHT_IPV4 }}
+          OVH_PREFLIGHT_ED25519_PIN: ${{ secrets.OVH_PREFLIGHT_ED25519_PIN }}
+        run: |
+          python3 -I - <<'PY'
+          import base64, hashlib, hmac, ipaddress, os, re, socket, subprocess
+
+          def verify():
+              host = os.environ['OVH_PREFLIGHT_HOST']
+              ip = str(ipaddress.IPv4Address(os.environ['OVH_PREFLIGHT_IPV4']))
+              pin = os.environ['OVH_PREFLIGHT_ED25519_PIN']
+              if not re.fullmatch(r'vps-[a-z0-9-]{4,40}\.vps\.ovh\.net', host):
+                  return False
+              if not ipaddress.ip_address(ip).is_global or not re.fullmatch(r'SHA256:[A-Za-z0-9+/]{43}', pin):
+                  return False
+              addrs = {row[4][0] for row in socket.getaddrinfo(host, 22, socket.AF_INET, socket.SOCK_STREAM)}
+              if addrs != {ip}:
+                  return False
+              probe = subprocess.run(['/usr/bin/ssh-keyscan', '-4', '-T', '5', '-p', '22', '-t', 'ed25519', ip],
+                                     capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=8)
+              lines = [line.split() for line in probe.stdout.splitlines() if line and not line.startswith('#')]
+              if probe.returncode != 0 or len(lines) != 1 or len(lines[0]) != 3:
+                  return False
+              peer, algo, key = lines[0]
+              if peer != ip or algo != 'ssh-ed25519' or len(key) > 128:
+                  return False
+              blob = base64.b64decode(key, validate=True)
+              if len(blob) != 51 or blob[:19] != b'\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20':
+                  return False
+              observed = 'SHA256:' + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')
+              return hmac.compare_digest(observed, pin)
+
+          try:
+              ok = verify()
+          except (KeyError, ValueError, OSError, subprocess.SubprocessError):
+              ok = False
+          print('OVH admission preflight: verified' if ok else 'OVH admission preflight: not verified')
+          raise SystemExit(0 if ok else 1)
+          PY

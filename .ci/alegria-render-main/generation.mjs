@@ -17,16 +17,17 @@ export function databaseGate({ phase, target, observed, direct, marker, inventor
   if (!target || !observed || !direct || !marker || !inventory || !proof) return 'deny-missing-evidence';
   if (phase !== 'before-migration' && phase !== 'before-seed') return 'deny-phase';
   if (!id(target.project, '[a-z]+-[a-z]+-') || !id(target.branch, 'br-') || !id(target.endpoint, 'ep-') ||
-      !id(target.baseline, 'br-') || target.branch === target.baseline || !Array.isArray(target.protectedProjects) ||
+      !id(target.baseline, 'br-') || (target.baselineEndpoint !== null && !id(target.baselineEndpoint, 'ep-')) ||
+      target.branch === target.baseline || target.endpoint === target.baselineEndpoint || !Array.isArray(target.protectedProjects) ||
       !target.protectedProjects.includes('noisy-wind-48690750') || target.protectedProjects.includes(target.project) ||
       !Array.isArray(target.retainedBranches) || target.retainedBranches.includes(target.branch) ||
       !Array.isArray(target.retainedEndpoints) || target.retainedEndpoints.includes(target.endpoint) ||
       target.database !== database || !sha(target.source) || !integer(target.lease) || !integer(target.intent) ||
       !role(target.migrationRole) || !role(target.runtimeRole) || target.migrationRole === target.runtimeRole) return 'deny-target';
-  if (!row(target, observed, ['project', 'branch', 'endpoint', 'baseline']) || observed.endpointBranch !== target.branch ||
+  if (!row(target, observed, ['project', 'branch', 'endpoint', 'baseline', 'baselineEndpoint']) || observed.endpointBranch !== target.branch ||
       observed.readWrite !== true || observed.freshGeneration !== true || observed.dedicatedProject !== true ||
       observed.auth !== 'off' || observed.mailRoute !== 'none' || observed.attachedServices !== 0) return 'deny-control-plane';
-  if (!row(target, direct, ['database', 'endpoint']) || direct.login !== target.migrationRole ||
+  if (!row(target, direct, ['database', 'branch', 'endpoint']) || direct.login !== target.migrationRole ||
       direct.tlsVerified !== true || direct.pooled !== false || direct.readWrite !== true ||
       direct.effectiveRole !== target.migrationRole || direct.runtimeCanMigrate !== false || direct.runtimeCanChangeMarker !== false ||
       direct.superuser !== false || direct.canCreateDatabase !== false || direct.canCreateRole !== false) return 'deny-database-binding';
@@ -36,17 +37,18 @@ export function databaseGate({ phase, target, observed, direct, marker, inventor
       proof.currentMain !== target.source || proof.seedNeverStarted !== true || proof.seedProfile !== 'medium-fictional-no-auth' ||
       proof.externalMail !== false || proof.legacyPreviewMode !== false || proof.fixtureIssuer !== false ||
       proof.truncate !== false || proof.liveOrRetainedBranch !== false) return 'deny-intent';
-  if (!blank(inventory.unexpectedSchemas) || !blank(inventory.nonMigrationNonControlRows) ||
+  if (!blank(inventory.unexpectedSchemas) || !blank(inventory.unexpectedDataRelations) ||
       !blank(inventory.authSchemas) || inventory.aclChecked !== true || inventory.inventoryComplete !== true ||
       inventory.seedMarker !== null) return 'deny-existing-data';
   if (phase === 'before-migration') {
-    return blank(inventory.userRelations) && blank(inventory.migrationIds) && proof.migrationNeverStarted === true
-      ? 'plan-migrate-fresh-database' : 'deny-not-empty';
+    return blank(inventory.userRelations) && blank(inventory.migrationIds) && inventory.referenceRowsFingerprint === null &&
+      proof.migrationNeverStarted === true ? 'plan-migrate-fresh-database' : 'deny-not-empty';
   }
   if (!digest(proof.expectedMigrationManifest) || inventory.migrationManifest !== proof.expectedMigrationManifest ||
       !Array.isArray(inventory.userRelations) || inventory.userRelations.length === 0 ||
       !Array.isArray(inventory.migrationIds) || inventory.migrationIds.length === 0 ||
-      !digest(proof.expectedSchemaFingerprint) || inventory.schemaFingerprint !== proof.expectedSchemaFingerprint) return 'deny-migration-receipt';
+      !digest(proof.expectedSchemaFingerprint) || inventory.schemaFingerprint !== proof.expectedSchemaFingerprint ||
+      !digest(proof.expectedReferenceRowsFingerprint) || inventory.referenceRowsFingerprint !== proof.expectedReferenceRowsFingerprint) return 'deny-migration-receipt';
   return 'plan-seed-empty-schema';
 }
 

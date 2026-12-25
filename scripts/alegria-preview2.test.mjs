@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REPO, WORKSPACE, request, target, candidate, classify, render, neon, verifyDbUri, smoke, managedSmoke, managedDemoPassword, publish } from './alegria-preview2.mjs';
+import { REPO, WORKSPACE, request, target, candidate, classify, requirePreviewEnvironment, render, neon, verifyDbUri, smoke, managedSmoke, managedDemoPassword, publish } from './alegria-preview2.mjs';
 
 const repo = { full_name: REPO, default_branch: 'main', owner: { id: 1046806 } };
 const envelope = { repository: repo, action: 'created', issue: { number: 97, state: 'open', pull_request: {} },
@@ -78,6 +78,25 @@ test('detects the actual managed migration and tool at the exact SHA independent
   assert.equal(mt.origin, 'https://al-pr97-api-123456.onrender.com');
   assert.equal(mt.branch, 'preview/al-pr97-api-123456');
   assert.notEqual(mt.branch, t.branch);
+});
+
+test('the environment must have a single exact main branch rule, not a tag or a PR selector', async () => {
+  const env = { name: 'alegria-preview2', deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
+  const main = { name: 'main', type: 'branch' };
+  const check = (policy, environment = env) => requirePreviewEnvironment(async (verb, path) => {
+    assert.equal(verb, 'GET');
+    const expected = `/repos/${REPO}/environments/alegria-preview2`;
+    if (path === expected) return environment;
+    assert.equal(path, `${expected}/deployment-branch-policies`);
+    return policy;
+  });
+  await check({ total_count: 1, branch_policies: [main] });
+  for (const rule of [{ name: 'main', type: 'tag' }, { name: '*', type: 'branch' }, { name: 'refs/pull/*/merge', type: 'branch' }]) {
+    await assert.rejects(check({ total_count: 1, branch_policies: [rule] }));
+  }
+  await assert.rejects(check({ total_count: 2, branch_policies: [main] }));
+  await assert.rejects(check({ total_count: 1, branch_policies: [main] }, { ...env, name: 'preproduction' }));
+  await assert.rejects(check({ total_count: 1, branch_policies: [main] }, { ...env, deployment_branch_policy: null }));
 });
 
 test('managed demo passwords are derived per exact SHA and run without returning the root', () => {
@@ -296,8 +315,11 @@ test('issue_comment is the sole deployment entry, privileged job checks out trus
   assert.doesNotMatch(w, /^  (push|pull_request_target|workflow_dispatch|workflow_run):/m);
   assert.doesNotMatch(w, /pr-preview-lyam\.yml|secrets\.RENDER_API_KEY|ALLEG(?:R|L)IA_PROD|FAMILY_RESEND/);
   const build = w.split('\n  build:')[1].split('\n  deploy:')[0];
-  assert.doesNotMatch(build, /NEON_API_KEY|RENDER_LYAM_PREVIEW_API_KEY|SMTP/);
+  assert.match(w, /github\.workflow_ref == 'manudss\/intranet-allegria-2027\/\.github\/workflows\/alegria-preview2\.yml@refs\/heads\/main'/);
+  assert.match(w, /github\.workflow_sha == github\.sha/);
+  assert.doesNotMatch(build, /environment:|NEON_API_KEY|RENDER_LYAM_PREVIEW_API_KEY|SMTP/);
   const deploy = w.split('\n  deploy:')[1];
+  assert.match(deploy, /environment:\n      name: alegria-preview2\n      deployment: false/);
   assert.match(deploy, /require-managed-inputs[\s\S]*neon-create[\s\S]*managed-create[\s\S]*docker run[\s\S]*managed-smoke[\s\S]*publish/);
   assert.doesNotMatch(w, /PREVIEW2_CAPTURE|secrets\.ALEGRIA_PREVIEW2.*SMTP/);
   assert.doesNotMatch(build, /ALEGRIA_PREVIEW2_DEMO_ROOT/);

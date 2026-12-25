@@ -34,14 +34,14 @@ jobs:
         run: node --test scripts/alegria-preview2.test.mjs scripts/render-pr-previews.test.mjs scripts/provision-neon-auth-preview.test.mjs
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.25'
           cache: false
       - name: Validate GitHub Actions syntax
         run: |
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 \
             .github/workflows/alegria-preview2.yml .github/workflows/alegria-preview2-checks.yml
           # Validate the established preview workflow syntax without changing its dispatch.
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= \
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= \
             .github/workflows/ci.yml .github/workflows/neon-db.yml .github/workflows/oracle-demo-deploy.yml \
             .github/workflows/pr-previews.yml
 

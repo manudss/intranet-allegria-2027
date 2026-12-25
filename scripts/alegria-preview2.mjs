@@ -6,6 +6,7 @@ import { attestPreviewDatabase, provisionPreview } from './provision-neon-auth-p
 
 export const REPO = 'manudss/intranet-allegria-2027';
 const OWNER_USER = 1046806;
+const PREVIEW_ENVIRONMENT = 'alegria-preview2';
 export const WORKSPACE = 'tea-dbppb5d9fdbs73f1fqf0';
 const PROJECT = 'noisy-wind-48690750';
 const TEMPLATE = 'br-winter-river-b2h8ysln';
@@ -63,6 +64,17 @@ export async function classify(pr, sha, github) {
     throw new Error('Incomplete managed Auth or annuaire profile at the exact PR revision.');
   }
   return { profile: annuaire ? 'annuaire' : 'standard', auth: migration ? 'managed' : 'legacy' };
+}
+
+export async function requirePreviewEnvironment(github) {
+  const envPath = `/repos/${REPO}/environments/${PREVIEW_ENVIRONMENT}`;
+  const [env, policy] = await Promise.all([github('GET', envPath), github('GET', `${envPath}/deployment-branch-policies`)]);
+  const selectors = policy.branch_policies;
+  if (env.name !== PREVIEW_ENVIRONMENT || env.deployment_branch_policy?.custom_branch_policies !== true ||
+      env.deployment_branch_policy.protected_branches !== false || policy.total_count !== 1 ||
+      !Array.isArray(selectors) || selectors.length !== 1 || selectors[0]?.name !== 'main' || selectors[0]?.type !== 'branch') {
+    throw new Error('The preview2 environment must allow only the exact main branch, never tags or PR refs.');
+  }
 }
 
 class HttpFailure extends Error {
@@ -334,6 +346,7 @@ async function cli(e) {
   const verify = async (expected) => candidate(await github()('GET', path), pr, expected);
   const secrets = `${e.RUNNER_TEMP}/alegria-preview2-runtime.env`;
   if (mode === 'authorize') {
+    await requirePreviewEnvironment(github());
     const sha = await verify();
     const info = await classify(pr, sha, github());
     const picked = target(pr, e.GITHUB_RUN_ID, e.GITHUB_RUN_ATTEMPT, info.auth);

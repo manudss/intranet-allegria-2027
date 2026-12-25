@@ -12,7 +12,39 @@ volume=${project}_state
 if docker volume ls --format '{{.Name}}' | grep -Fxq "$volume"; then exit 1; fi
 scratch=$(mktemp -d)
 sudo -n install -d -m 0700 "$base"
+compose() {
+  sudo -n docker compose --project-directory "$base" -p "$project" -f "$base/active.json" "$@"
+}
+counters() {
+  local label=$1 id pid scope
+  id=$(compose ps --all -q core) || return 1
+  [[ $id =~ ^[a-f0-9]{64}$ ]] || return 1
+  pid=$(docker inspect --format '{{.State.Pid}}' "$id")
+  printf 'Mailman fixture cgroup checkpoint: %s\n' "$label"
+  docker inspect --format 'OOMKilled={{.State.OOMKilled}} exit={{.State.ExitCode}} bytesLimit={{.HostConfig.Memory}}' "$id"
+  if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
+    scope=$(sudo -n awk -F: '$1==0 && $2=="" { print $3 }' "/proc/$pid/cgroup")
+    if [[ $scope == "/system.slice/docker-$id.scope" || $scope == "/docker/$id" ]]; then
+      for fn in memory.current memory.peak memory.events; do
+        printf '%s\n' "$fn"; sudo -n cat "/sys/fs/cgroup$scope/$fn"
+      done
+      sudo -n awk '$1=="oom_kill" { ok=($2==0); found=1 } END { exit !(found&&ok) }' "/sys/fs/cgroup$scope/memory.events"
+      return
+    fi
+  fi
+  printf '%s\n' 'Live cgroup could not be read from the runner; no memory proof.' >&2
+  return 1
+}
 clean() {
+  result=$?
+  if (( result != 0 )) && sudo -n test -f "$base/active.json"; then
+    counters 'before cleaning a failed test' || true
+    cid=$(compose ps --all -q core) || cid=''
+    if [[ $cid =~ ^[a-f0-9]{64}$ ]]; then
+      timeout 8s docker events --since "$started" --until "$(date +%s)" --filter "container=$cid" \
+        --filter event=oom --format '{{.Action}} {{.Actor.ID}}' || true
+    fi
+  fi
   if sudo -n test -f "$base/active.json"; then
     sudo -n docker compose --project-directory "$base" -p "$project" -f "$base/active.json" down -v
   elif sudo -n test -f "$base/next.json"; then
@@ -21,6 +53,7 @@ clean() {
   sudo -n rm -rf -- "$base"
   rm -rf -- "$scratch"
 }
+started=$(date +%s)
 trap clean EXIT
 revision=$(git rev-parse HEAD)
 [[ $revision =~ ^[a-f0-9]{40}$ ]]
@@ -45,10 +78,9 @@ PY
 run preflight | jq -e '.protocol == "mailman-fixture-v1" and .status == "preflight-ok"'
 run plan | jq -e '.status == "plan-ok"'
 run apply | jq -e '.status == "healthy"'
+counters 'before first synthetic delivery'
 run test | jq -e '.status == "synthetic-delivery-local"'
-compose() {
-  sudo -n docker compose --project-directory "$base" -p "$project" -f "$base/active.json" "$@"
-}
+counters 'after first synthetic delivery'
 compose restart --timeout 45 core
 compose up --detach --pull never --wait --wait-timeout 100
 compose exec -T core python /opt/alegria-mailman/probe.py verify
@@ -73,6 +105,7 @@ run status | jq -e '.status == "healthy"'
 compose exec -T core python /opt/alegria-mailman/probe.py verify
 compose exec -T core python /opt/alegria-mailman/probe.py synthetic
 mem
+counters 'after rollback and final synthetic delivery'
 if [[ ${ALEGRIA_COEXISTENCE_FIXTURE:-} == yes ]]; then
   # These are known synthetic projects on this same disposable runner, not a user inventory.
   busybox=busybox@sha256:ab3c17bffe320906cb217e1ef8d840a2c188a4a133b53216f6f10acb6360981d

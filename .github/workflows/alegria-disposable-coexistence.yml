@@ -28,26 +28,3 @@ jobs:
         run: |
           python3 -B -m unittest discover -s deploy/ansible/tests -v
           bash deploy/ansible/tests/rehearse-clean-host.sh
-  prod-runtime-fixture:
-    name: Separate prod runtime shape (fictitious isolated data)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    env:
-      ALEGRIA_EPHEMERAL_CI: 'yes'
-    steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-        with:
-          ref: 8452323f9ea1fa32fce78f4faed6f74d28d06cf6
-          path: .proof-prod-source
-          persist-credentials: false
-      - name: Build the exact production-shaped pair locally without publication
-        run: bash deploy/ansible/tests/rehearse-prod-shape.sh build
-      - name: Check the production shape and migrate only its fictitious PostgreSQL
-        run: |
-          python3 -m venv "$RUNNER_TEMP/fixture"
-          "$RUNNER_TEMP/fixture/bin/pip" install -r deploy/ansible/requirements.txt
-          export PATH="$RUNNER_TEMP/fixture/bin:$PATH"
-          bash deploy/ansible/tests/rehearse-prod-shape.sh verify

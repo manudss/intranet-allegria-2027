@@ -1,0 +1,98 @@
+---
+- name: Run the isolated Mailman recipe only when selected
+  when: alegria_mailman_fixture_enabled is sameas true
+  block:
+    - name: Refuse non-ephemeral execution and mutable images
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - inventory_hostname == 'localhost'
+          - ansible_connection == 'local'
+          - lookup('ansible.builtin.env', 'GITHUB_ACTIONS') == 'true'
+          - lookup('ansible.builtin.env', 'RUNNER_ENVIRONMENT') == 'github-hosted'
+          - lookup('ansible.builtin.env', 'ALEGRIA_EPHEMERAL_CI') == 'yes'
+          - alegria_mailman_fixture_image | default('') is match('^sha256:[a-f0-9]{64}$')
+
+    - name: Read only the local image identity and platform
+      ansible.builtin.command:
+        argv: [docker, image, inspect, '{{ alegria_mailman_fixture_image }}']
+      changed_when: false
+      register: mailman_fixture_inspect
+      no_log: true
+
+    - name: Require the exact Linux amd64 fixture image built for this workflow
+      ansible.builtin.assert:
+        that:
+          - inspection | length == 1
+          - inspection[0].Id == alegria_mailman_fixture_image
+          - inspection[0].Os == 'linux'
+          - inspection[0].Architecture == 'amd64'
+          - inspection[0].Config.Labels['org.alegria.purpose'] == 'mailman-synthetic-fixture'
+          - inspection[0].Config.User == 'node'
+      vars:
+        inspection: '{{ mailman_fixture_inspect.stdout | from_json }}'
+
+    - name: Run one contained Mailman scenario and remove the exact container
+      block:
+        - name: Start the existing fixture with no network, ports, credentials or persistent data
+          ansible.builtin.command:
+            argv:
+              - docker
+              - run
+              - --detach
+              - --pull=never
+              - --network=none
+              - --cap-drop=ALL
+              - --security-opt=no-new-privileges
+              - --read-only
+              - --tmpfs=/tmp:rw,nosuid,size=512m,mode=1777
+              - --memory=1024m
+              - --memory-swap=1024m
+              - --pids-limit=256
+              - --env=ALEGRIA_REHEARSAL_CI_DIAGNOSTICS=1
+              - '{{ alegria_mailman_fixture_image }}'
+          register: mailman_fixture_started
+
+        - name: Verify runtime confinement before triggering lists
+          ansible.builtin.command:
+            argv: [docker, inspect, '{{ mailman_fixture_started.stdout }}']
+          changed_when: false
+          register: mailman_fixture_container
+          no_log: true
+
+        - name: Refuse unexpected mounts, networks or publish bindings
+          ansible.builtin.assert:
+            that:
+              - observed.Id == mailman_fixture_started.stdout
+              - observed.HostConfig.NetworkMode == 'none'
+              - not observed.HostConfig.PortBindings
+              - not observed.HostConfig.Binds
+              - observed.Mounts | map(attribute='Type') | difference(['tmpfs']) | length == 0
+              - observed.HostConfig.Tmpfs.keys() | list == ['/tmp']
+          vars:
+            observed: '{{ (mailman_fixture_container.stdout | from_json)[0] }}'
+
+        - name: Run UI checks and prove synthetic delivery, removal, and reconstruction
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - '{{ mailman_fixture_started.stdout }}'
+              - /opt/rehearsal-python/bin/python
+              - deploy/mailman/lab/interactive/verify-http.py
+          changed_when: false
+          register: mailman_fixture_proof
+
+        - name: Confirm only the synthetic proof passed
+          ansible.builtin.assert:
+            that:
+              - "'returned only three green checks' in mailman_fixture_proof.stdout"
+            success_msg: 'Mailman: livraison fictive capturée localement, retrait et retour depuis un Core vide vérifiés.'
+      always:
+        - name: Remove only the container returned by this run
+          when:
+            - mailman_fixture_started is defined
+            - mailman_fixture_started.rc | default(1) == 0
+            - mailman_fixture_started.stdout | default('') is match('^[a-f0-9]{64}$')
+          ansible.builtin.command:
+            argv: [docker, rm, --force, --volumes, '{{ mailman_fixture_started.stdout }}']

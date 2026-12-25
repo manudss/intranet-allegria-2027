@@ -29,3 +29,65 @@ Documentation OVH : [images](https://developers.eu.ovhcloud.com/reference/bare-m
 - Mail capture (separate persistent store and authenticated UI and TLS SMTP inputs; no MX port, SMTP publishing or relay configured). This is not an egress proof or a substitute for confirming actual Neon delivery against an approved test address.
 
 The plans are not currently runnable against production. Validate each on a controlled target using the reviewed digest, approved new private inputs, routes and ports. Explicitly decide what comes back on the fresh host. The old MX, local SQL pilots, historical Alegria runtimes and Render production do not come back through these profiles. The staged Alegria runtime uses the existing `deploy/ovh` source-bound GitHub receipt workflow separately; it must not be brought up or migrated by this renderer. The actual OVH inventory and receipt values are deliberately outside this public branch.
+
+## Ajouter Mailman : valider par une recette privée et isolée
+
+Après intégration de la #97, le job de recette construit le Dockerfile de son banc existant sur
+GitHub, puis `mailman-fixture.yml` joue une fois le scénario via Ansible sur le runner jetable.
+Le test démarre le vrai Mailman Core, réconcilie des membres fictifs, observe un témoin dans
+une capture SMTP locale, prouve le retrait et reconstruit la liste sur un Core vide. L'annuaire
+`/preview2` ne commande pas ce banc. Les seules données montrées sont trois constats de test.
+
+Ce rôle est opt-in, séparé des trois commandes et du hook de préproduction. Il refuse les hôtes
+hors recette et une image connue seulement par un tag. Le scénario tourne sans réseau externe,
+sans ports publiés et sans montage hôte. Il efface le conteneur exact après le test. Il ne prépare
+pas une base de bénévoles, un domaine, des listes réelles ou une activation de messagerie.
+
+Un essai par un testeur via le web demanderait une fenêtre séparée, privée, à fermeture vérifiable,
+avec une URL et une authentification dédiées au seul écran de test. Ne pas ouvrir un port du banc
+ci-dessus ou réutiliser les réglages de l'annuaire. Avant toute installation persistante, définir
+l'image OCI Linux/amd64 à examiner, les volumes dédiés, les secrets privés, le raccordement
+explicitement activé au seul environnement voulu et la politique de reprise. Le domaine, les
+destinataires réels, la modération et tout acheminement SMTP/DNS sont des décisions séparées.
+
+### Composant persistant de recette VPS (non activé)
+
+Le composant `alegria-mailman-fixture` est distinct du banc jetable. Son état Mailman/SQLite,
+ses identifiants Core générés localement et sa configuration résident dans le seul volume
+`alegria-mailman-fixture_state`. Les ports 18191 (REST), 18024 (LMTP) et 18252 (capture) écoutent
+exclusivement sur la boucle locale **dans** le conteneur. Aucun port hôte, aucune route Caddy,
+aucun réseau externe, SMTP relai, certificat public, MX, ressource Neon ou autre application.
+La capture locale accepte deux adresses réservées `.example`, n'achemine rien et ne garde
+qu'un témoin de recette en mémoire temporaire. Aucun destinataire n'est transmis par l'utilisateur.
+Les commandes normales Ansible et le déploiement de préproduction ne le démarrent pas.
+
+1. GitHub construit et teste l'image Linux/amd64 (512 Mio max, 0,5 CPU) sur un runner jetable.
+   Les deux recettes Docker requièrent la branche combinant #97 et ce patch ; l'absence des
+   sources s'affiche comme recette non exécutée, jamais comme preuve. L'hôte ne construit rien. `apply.py` exige une image déjà chargée, avec son digest ou ID,
+   ses labels de version Core/révision et les permissions non privilégiées attendues. La voie
+   d'import privé reste une étape distincte à qualifier : reçu du build exact + archive/image
+   vérifiée avant utilisation. Aucun package publié par la recette de cette branche.
+2. Après accord séparé, chez OVH, initialiser une seule fois la racine root privée
+   `/opt/alegria-mailman-managed` et les deux exécutables root (`apply.py` en
+   `/usr/local/libexec/alegria-mailman-apply`, et le garde `bootstrap/force-command.sh`).
+   Valider `bootstrap/sudoers` par `visudo`, droits `0440` et aucune autre commande déléguée.
+   Le compte `alegria-mailman` n'appartient ni à Docker, ni à sudo, ni aux comptes du stage.
+   Sa clé autorisée n'a que la commande forcée et les restrictions OpenSSH (`restrict`), et
+   aucun login par mot de passe. Conserver un shell utilisable par `sshd` pour la commande
+   forcée : un shell `nologin` peut la bloquer aussi. Tester cette configuration sur un hôte jetable avant une
+   session de console OVH. Obtenir l'empreinte de l'hôte indépendamment et garder le compte,
+   l'adresse et les secrets GitHub sous l'environnement séparé et protégé, `main` uniquement.
+3. `mailman-vps.yml` est inactif par défaut et ne s'exécute que via un futur dispatch GitHub
+   protégé. Le récepteur n'accepte que du JSON court avec `protocol: mailman-fixture-v1`.
+   `preflight` (après enrôlement, sans image encore), `status` et `test` n'acceptent rien
+   d'autre ; `plan` et `apply` demandent l'image déjà importée et la révision. Le prévol exige 768 Mio disponibles et 2 Gio libres après import. Si la santé de la
+   nouvelle image échoue, retour à l'ancienne dans le **même contrat de version Core** (pas de
+   rollback SQL, pas de modification du volume). Un échec du retour garde l'intention et
+   interdit le rejeu sans revue. Une première installation échouée conserve le volume arrêté
+   pour examen. Ne jamais reprendre un répertoire/volume dont l'identité ne correspond pas.
+4. Après installation confirmée, le dispatch `test` crée/réconcilie **uniquement** un alias de
+   recette et deux membres fictifs, puis vérifie un vrai message capturé localement. Une interface
+   utilisable par Emmanuel (par exemple un dispatch GitHub autorisé d'abord) est une livraison
+   séparée ; aucun écran d'accès n'est exposé par le service. Aucun contact, liste réelle, transfert
+   SMTP ou routage mail ne découle de ce test. Ne pas ouvrir l'API, ne pas réutiliser le récepteur
+   de préproduction, ne pas réinitialiser le VPS.

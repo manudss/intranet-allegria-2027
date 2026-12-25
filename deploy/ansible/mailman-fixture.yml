@@ -1,0 +1,8 @@
+---
+- name: Prove Mailman's synthetic workflow on a disposable runner
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - mailman_fixture

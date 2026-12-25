@@ -90,3 +90,27 @@ jobs:
           persist-credentials: false
       - name: Require exact fixture-only admission code and exercise signed import
         run: bash deploy/ansible/tests/rehearse-mailman-import.sh
+  mailman-intranet-shell-proof:
+    name: Built Intranet and private Mailman shell (throwaway)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/review/alegria-mailman-ansible-rehearsal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      NX_DAEMON: 'false'
+      NX_NO_CLOUD: 'true'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version-file: .nvmrc
+      - name: Install locked dependencies and build the production Intranet
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Verify the actual Angular route and shell with a fake private session
+        run: |
+          google-chrome --version
+          node deploy/mailman/lab/intranet-gate/probe-browser.mjs dist/apps/web/browser "$RUNNER_TEMP/alegria-mailman-shell"
+          test -s "$RUNNER_TEMP/alegria-mailman-shell/mailman-intranet-shell-resultat.png"

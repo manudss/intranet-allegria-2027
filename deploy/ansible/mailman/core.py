@@ -94,10 +94,11 @@ def serve():
 
 def health():
     core_ready()
-    with socket.create_connection((HOST, CAPTURE), timeout=1) as smtp:
-        if not smtp.recv(512).startswith(b'220'):
-            raise RuntimeError('Local capture is not ready')
-        smtp.sendall(b'QUIT\r\n')
+    for port, label in ((LMTP, 'Local LMTP'), (CAPTURE, 'Local capture')):
+        with socket.create_connection((HOST, port), timeout=1) as smtp:
+            if not smtp.recv(512).startswith(b'220'):
+                raise RuntimeError(f'{label} is not ready')
+            smtp.sendall(b'QUIT\r\n')
 
 
 if __name__ == '__main__':

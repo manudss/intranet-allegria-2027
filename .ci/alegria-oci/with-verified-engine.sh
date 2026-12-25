@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 [[ ${GITHUB_ACTIONS-} == true && ${RUNNER_ENVIRONMENT-} == github-hosted &&
   ${GITHUB_REPOSITORY-} == manudss/intranet-allegria-2027 && ${GITHUB_EVENT_NAME-} == push && ${GITHUB_RUN_ATTEMPT-} == 1 &&
-  ${GITHUB_REF-} == refs/heads/review/ovh-auth-engine-check-v2 && $(uname -s):$(uname -m) == Linux:x86_64 ]]
+  ${GITHUB_REF-} == refs/heads/review/ovh-auth-engine-check-v3 && $(uname -s):$(uname -m) == Linux:x86_64 ]]
 [[ ${GITHUB_RUN_ID:?} =~ ^[0-9]+$ ]]
 work=$(mktemp -d "${RUNNER_TEMP:?}/alegria-engine.XXXXXXXX")
 unit="alegria-oci-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.service"
@@ -36,9 +36,14 @@ PY
 # systemd and all elevated lifecycle operations are isolated to this job's one disposable engine.
 existing_unit=$(systemctl list-units --all --plain --no-legend "$unit")
 [[ -z $existing_unit ]]
-sudo -n systemd-run --quiet --unit="$unit" --property=KillMode=control-group \
+sudo -n systemd-run --quiet --unit="$unit" --property=Type=exec --property=KillMode=control-group --property=PrivateNetwork=yes \
   --setenv="PATH=$work/docker:/usr/sbin:/usr/bin:/sbin:/bin" "$work/docker/dockerd" --config-file "$work/daemon.json"
 started=true
+main_pid=$(systemctl show --property=MainPID --value "$unit")
+[[ $main_pid =~ ^[1-9][0-9]*$ ]]
+runner_net=$(readlink /proc/self/ns/net)
+engine_net=$(sudo -n readlink "/proc/$main_pid/ns/net")
+[[ $runner_net == net:* && $engine_net == net:* && $runner_net != "$engine_net" ]]
 export ALEGRIA_TEST_ENGINE_PATH="$work"
 for _ in $(seq 1 30); do
   if [[ -S "$work/engine.sock" ]] && "$work/docker/docker" --host "unix://$work/engine.sock" --config "$work/cli" info > "$work/ready.log" 2>&1; then break; fi

@@ -2,7 +2,7 @@
 name: Alegria preprod OCI engine check
 on:
   push:
-    branches: [review/ovh-auth-engine-check-v2]
+    branches: [review/ovh-auth-engine-check-v3]
 permissions:
   contents: read
 jobs:
@@ -15,42 +15,50 @@ jobs:
       CANDIDATE_TREE: 8266f911b3ecb6cf815b541eb056257e01d60ff7
       CANDIDATE_PARENT: e23d6529ee534667e651d3c0f87c340e78867bb4
       EXISTING_MEASURE_CARRIER: fdbab966a2e77455944f7eb03057ec0c9fec6318
+      V2_TEST_CARRIER: d5d35d2cdc527ab3bcd4a674aee4ad7a8d3f3c5d
       PREVIOUS_TEST_CARRIER: d662272c56c48650d048edf599f48806647050bc
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
           persist-credentials: false
-          fetch-depth: 5
+          fetch-depth: 6
       - name: Check this approved minimal carrier and candidate
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" == refs/heads/review/ovh-auth-engine-check-v2 && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
-          [[ $(git rev-list --parents -1 HEAD) == "$GITHUB_WORKFLOW_SHA $PREVIOUS_TEST_CARRIER" ]]
+          [[ "$GITHUB_REF" == refs/heads/review/ovh-auth-engine-check-v3 && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ $(git rev-list --parents -1 HEAD) == "$GITHUB_WORKFLOW_SHA $V2_TEST_CARRIER" ]]
+          [[ $(git rev-list --parents -1 "$V2_TEST_CARRIER") == "$V2_TEST_CARRIER $PREVIOUS_TEST_CARRIER" ]]
           [[ $(git rev-list --parents -1 "$PREVIOUS_TEST_CARRIER") == "$PREVIOUS_TEST_CARRIER $EXISTING_MEASURE_CARRIER" ]]
           [[ $(git rev-list --parents -1 "$EXISTING_MEASURE_CARRIER") == "$EXISTING_MEASURE_CARRIER $CANDIDATE_SHA" ]]
           [[ $(git rev-list --parents -1 "$CANDIDATE_SHA") == "$CANDIDATE_SHA $CANDIDATE_PARENT" ]]
           [[ $(git rev-parse "$CANDIDATE_SHA^{tree}") == "$CANDIDATE_TREE" ]]
-      - name: Build and test exactly the two exported OCI archives
+      - name: Build and verify both archives with the stock runner engine
+        id: build
         shell: bash
         run: |
           set -euo pipefail
           worktree="$RUNNER_TEMP/alegria-reviewed-source"
           git worktree add --detach "$worktree" "$CANDIDATE_SHA"
           log=$(mktemp "$RUNNER_TEMP/alegria-export-log.XXXXXXXX")
-          bash .ci/alegria-oci/with-verified-engine.sh bash .ci/alegria-oci/build-pinned.sh "$worktree" "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CANDIDATE_PARENT" "$GITHUB_WORKFLOW_SHA" engine-load-and-fixtures | tee "$log"
+          bash .ci/alegria-oci/build-pinned.sh "$worktree" "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CANDIDATE_PARENT" "$GITHUB_WORKFLOW_SHA" engine-build-only | tee "$log"
           out=$(tail -1 "$log")
-          [[ $out == "$RUNNER_TEMP"/alegria-oci-build.*/out ]]
-          grep -Fx 'validation=engine-load-and-fixtures' "$out/BUILD-RECEIPT"
-          expected='BUILD-RECEIPT SHA256SUMS digests.jsonl inputs migration.metadata.json migration.oci.tar runtime.metadata.json runtime.oci.tar'
-          [[ $(find "$out" -maxdepth 1 -type f -printf '%f\n' | sort | paste -sd' ' -) == "$expected" ]]
-          total=$(find "$out" -maxdepth 1 -type f -printf '%s\n' | awk '{ s+=$1 } END {printf "%.0f",s}')
-          [[ $total -gt 0 && $total -le 1200000000 ]]
-          {
-            printf 'OCI engine qualification, no downloadable image retained.\n\n'
-            printf 'Pinned source: `%s`\n\n' "$CANDIDATE_SHA"
-            printf 'Evidence (runtime then migration):\n\n```jsonl\n'
-            cat "$out/digests.jsonl"
-            printf '```\n'
-          } >> "$GITHUB_STEP_SUMMARY"
-          rm -rf -- "${out%/out}"
+          [[ $out == "$(realpath "$RUNNER_TEMP")"/alegria-oci-build.*/out && $(realpath "$out") == "$out" ]]
+          grep -Fx 'validation=engine-build-only' "$out/BUILD-RECEIPT"
+          printf 'out=%s\n' "$out" >> "$GITHUB_OUTPUT"
+      - name: Import into a separate network namespace and run offline tests
+        env:
+          BUILT_OCI: ${{ steps.build.outputs.out }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .ci/alegria-oci/with-verified-engine.sh bash .ci/alegria-oci/test-built-oci.sh "$BUILT_OCI" "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CANDIDATE_PARENT" "$GITHUB_WORKFLOW_SHA"
+      - name: Remove local OCI archives
+        if: always() && steps.build.outputs.out != ''
+        env:
+          BUILT_OCI: ${{ steps.build.outputs.out }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $BUILT_OCI == "$(realpath "$RUNNER_TEMP")"/alegria-oci-build.*/out && $(realpath "$BUILT_OCI") == "$BUILT_OCI" ]]
+          rm -rf -- "${BUILT_OCI%/out}"

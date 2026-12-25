@@ -8,14 +8,11 @@ expected_tree=${3:?independently approved candidate tree required}
 expected_parent=${4:?public base SHA required}
 expected_workflow_sha=${5:?independently approved build workflow revision required}
 mode=${6:-measure-only}
-case "$mode" in measure-only|engine-load-and-fixtures) ;; *) exit 1 ;; esac
+case "$mode" in measure-only|engine-build-only) ;; *) exit 1 ;; esac
 [[ ${GITHUB_RUN_ATTEMPT-} == 1 ]]
 requested_ref=refs/heads/review/ovh-auth-fixture
-if [[ $mode == engine-load-and-fixtures ]]; then
-  requested_ref=refs/heads/review/ovh-auth-engine-check-v2
-  engine=${ALEGRIA_TEST_ENGINE_PATH:?dedicated OCI daemon required}
-  [[ $engine == "$RUNNER_TEMP"/alegria-engine.* && -d $engine && -x "$engine/docker/docker" && -S "$engine/engine.sock" ]]
-  [[ $(realpath "$engine/engine.sock") == "$engine/engine.sock" ]]
+if [[ $mode == engine-build-only ]]; then
+  requested_ref=refs/heads/review/ovh-auth-engine-check-v3
 fi
 driver=$(cd -- "$(dirname -- "$0")" && pwd -P)
 for v in "$expected_sha" "$expected_tree" "$expected_parent" "$expected_workflow_sha"; do [[ $v =~ ^[0-9a-f]{40}$ ]]; done
@@ -27,8 +24,9 @@ for v in "$expected_sha" "$expected_tree" "$expected_parent" "$expected_workflow
 work=$(mktemp -d "${RUNNER_TEMP:?}/alegria-oci-build.XXXXXXXX")
 mkdir -m 700 "$work/source" "$work/docker" "$work/out"
 builder="alegria-fixture-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
+builder_created=false
 cleanup() {
-  dkr buildx rm --force "$builder" >/tmp/alegria-buildx-cleanup.log 2>&1 || true
+  if [[ $builder_created == true ]]; then dkr buildx rm --force "$builder" >/tmp/alegria-buildx-cleanup.log 2>&1 || true; fi
   rm -rf -- "$work/source" "$work/source.tar" "$work/docker"
   if [[ ! -f "$work/out/BUILD-RECEIPT" ]]; then rm -rf -- "$work"; fi
 }
@@ -44,11 +42,8 @@ printf 'revision=%s\nsource_sha=%s\nlock_sha=%s\nrecipe_sha=%s\n' "$expected_sha
 : > "$work/out/digests.jsonl"
 # Use the runner's local engine; no host/token override or registry credentials from job env.
 dkr() { env -i PATH="$PATH" HOME="$work" DOCKER_CONFIG="$work/docker" docker "$@"; }
-oci() { env -i PATH="$PATH" HOME="$work" "$engine/docker/docker" --host "unix://$engine/engine.sock" --config "$engine/cli" "$@"; }
-if [[ $mode == engine-load-and-fixtures ]]; then
-  oci info --format '{{json .DriverStatus}}' | jq -e 'any(.[]; .[0] == "driver-type" and (.[1]|startswith("io.containerd.snapshotter")))' > "$work/containerd-confirmed"
-fi
 dkr buildx create --name "$builder" --driver docker-container
+builder_created=true
 for component in runtime migration; do
   target=runtime; [[ $component != migration ]] || target=build
   dkr buildx build --builder "$builder" --platform linux/amd64 --file "$work/source/Dockerfile.preview" --target "$target" \
@@ -64,24 +59,15 @@ for component in runtime migration; do
     "$work/out/inputs" "$work/out/$component.metadata.json" > "$work/$component.json"
   printf '%s archive bytes: ' "$component"; wc -c < "$work/$component.oci.tar"
   df -PB1 "$work"
-  if [[ $mode == engine-load-and-fixtures ]]; then
-    # No fallback dialect. Only an engine confirmed to load OCI directly is acceptable here.
-    oci image load --input "$work/$component.oci.tar"
-    id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$work/$component.json")
-    [[ $(oci image inspect "$id" --format '{{.Id}}') == "$id" ]]
-    if [[ $component == migration ]]; then
-      oci run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node scripts/ovh-auth-signup-fixture.mjs
-      oci run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node node_modules/vitest/vitest.mjs run \
-        --config apps/api/vitest.config.mts ovh-test-signup auth-email public-routes
-    else
-      oci run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node -e \
-        'for (const p of ["dist/apps/api/main.js", "dist/apps/web/browser/index.html", "dist/apps/mobile/browser/index.html"]) require("node:fs").accessSync(p)'
-    fi
-  fi
   cat "$work/$component.json" >> "$work/out/digests.jsonl"
   mv -- "$work/$component.oci.tar" "$work/out/$component.oci.tar"
 done
-# Only this marker makes the pair eligible for separate staging review; no upload, no credential, no OVH call.
+if [[ $mode == engine-build-only ]]; then
+  dkr buildx rm --force "$builder"
+  test -z "$(dkr ps --all --filter "name=buildx_buildkit_${builder}" --format '{{.Names}}')"
+  builder_created=false
+fi
+# The engine-build-only marker permits only a local handoff within this disposable runner.
 (cd "$work/out"; sha256sum migration.oci.tar runtime.oci.tar > SHA256SUMS)
 printf 'sha=%s\ntree=%s\nparent=%s\nworkflow_sha=%s\nrun_id=%s\nrun_attempt=%s\nvalidation=%s\n' "$expected_sha" "$expected_tree" "$expected_parent" "$expected_workflow_sha" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}" "$mode" > "$work/out/BUILD-RECEIPT"
 printf '%s\n' "$work/out"

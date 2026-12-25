@@ -12,9 +12,10 @@ case "$mode" in measure-only|engine-load-and-fixtures) ;; *) exit 1 ;; esac
 [[ ${GITHUB_RUN_ATTEMPT-} == 1 ]]
 requested_ref=refs/heads/review/ovh-auth-fixture
 if [[ $mode == engine-load-and-fixtures ]]; then
-  requested_ref=refs/heads/review/ovh-auth-engine-check
-  [[ ${DOCKER_HOST-} == unix://* && -S ${DOCKER_HOST#unix://} ]]
-  [[ $(realpath "${DOCKER_HOST#unix://}") != /run/docker.sock ]]
+  requested_ref=refs/heads/review/ovh-auth-engine-check-v2
+  engine=${ALEGRIA_TEST_ENGINE_PATH:?dedicated OCI daemon required}
+  [[ $engine == "$RUNNER_TEMP"/alegria-engine.* && -d $engine && -x "$engine/docker/docker" && -S "$engine/engine.sock" ]]
+  [[ $(realpath "$engine/engine.sock") == "$engine/engine.sock" ]]
 fi
 driver=$(cd -- "$(dirname -- "$0")" && pwd -P)
 for v in "$expected_sha" "$expected_tree" "$expected_parent" "$expected_workflow_sha"; do [[ $v =~ ^[0-9a-f]{40}$ ]]; done
@@ -42,9 +43,10 @@ rm -f -- "$work/source.tar"
 printf 'revision=%s\nsource_sha=%s\nlock_sha=%s\nrecipe_sha=%s\n' "$expected_sha" "$source_hash" "$lock_hash" "$recipe_hash" > "$work/out/inputs"
 : > "$work/out/digests.jsonl"
 # Use the runner's local engine; no host/token override or registry credentials from job env.
-dkr() { env -i PATH="$PATH" HOME="$work" DOCKER_CONFIG="$work/docker" DOCKER_HOST="${DOCKER_HOST-}" docker "$@"; }
+dkr() { env -i PATH="$PATH" HOME="$work" DOCKER_CONFIG="$work/docker" docker "$@"; }
+oci() { env -i PATH="$PATH" HOME="$work" "$engine/docker/docker" --host "unix://$engine/engine.sock" --config "$engine/cli" "$@"; }
 if [[ $mode == engine-load-and-fixtures ]]; then
-  dkr info --format '{{json .DriverStatus}}' | jq -e 'any(.[]; .[0] == "driver-type" and (.[1]|startswith("io.containerd.snapshotter")))' > "$work/containerd-confirmed"
+  oci info --format '{{json .DriverStatus}}' | jq -e 'any(.[]; .[0] == "driver-type" and (.[1]|startswith("io.containerd.snapshotter")))' > "$work/containerd-confirmed"
 fi
 dkr buildx create --name "$builder" --driver docker-container
 for component in runtime migration; do
@@ -64,15 +66,15 @@ for component in runtime migration; do
   df -PB1 "$work"
   if [[ $mode == engine-load-and-fixtures ]]; then
     # No fallback dialect. Only an engine confirmed to load OCI directly is acceptable here.
-    dkr image load --input "$work/$component.oci.tar"
+    oci image load --input "$work/$component.oci.tar"
     id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config"])' "$work/$component.json")
-    [[ $(dkr image inspect "$id" --format '{{.Id}}') == "$id" ]]
+    [[ $(oci image inspect "$id" --format '{{.Id}}') == "$id" ]]
     if [[ $component == migration ]]; then
-      dkr run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node scripts/ovh-auth-signup-fixture.mjs
-      dkr run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node node_modules/vitest/vitest.mjs run \
+      oci run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node scripts/ovh-auth-signup-fixture.mjs
+      oci run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node node_modules/vitest/vitest.mjs run \
         --config apps/api/vitest.config.mts ovh-test-signup auth-email public-routes
     else
-      dkr run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node -e \
+      oci run --rm --network none --cap-drop ALL --security-opt no-new-privileges "$id" node -e \
         'for (const p of ["dist/apps/api/main.js", "dist/apps/web/browser/index.html", "dist/apps/mobile/browser/index.html"]) require("node:fs").accessSync(p)'
     fi
   fi

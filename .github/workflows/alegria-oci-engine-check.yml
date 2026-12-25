@@ -2,7 +2,7 @@
 name: Alegria preprod OCI engine check
 on:
   push:
-    branches: [review/ovh-auth-engine-check]
+    branches: [review/ovh-auth-engine-check-v2]
 permissions:
   contents: read
 jobs:
@@ -15,26 +15,22 @@ jobs:
       CANDIDATE_TREE: 8266f911b3ecb6cf815b541eb056257e01d60ff7
       CANDIDATE_PARENT: e23d6529ee534667e651d3c0f87c340e78867bb4
       EXISTING_MEASURE_CARRIER: fdbab966a2e77455944f7eb03057ec0c9fec6318
+      PREVIOUS_TEST_CARRIER: d662272c56c48650d048edf599f48806647050bc
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
       - name: Check this approved minimal carrier and candidate
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" == refs/heads/review/ovh-auth-engine-check && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
-          [[ $(git rev-list --parents -1 HEAD) == "$GITHUB_WORKFLOW_SHA $EXISTING_MEASURE_CARRIER" ]]
+          [[ "$GITHUB_REF" == refs/heads/review/ovh-auth-engine-check-v2 && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ $(git rev-list --parents -1 HEAD) == "$GITHUB_WORKFLOW_SHA $PREVIOUS_TEST_CARRIER" ]]
+          [[ $(git rev-list --parents -1 "$PREVIOUS_TEST_CARRIER") == "$PREVIOUS_TEST_CARRIER $EXISTING_MEASURE_CARRIER" ]]
           [[ $(git rev-list --parents -1 "$EXISTING_MEASURE_CARRIER") == "$EXISTING_MEASURE_CARRIER $CANDIDATE_SHA" ]]
           [[ $(git rev-list --parents -1 "$CANDIDATE_SHA") == "$CANDIDATE_SHA $CANDIDATE_PARENT" ]]
           [[ $(git rev-parse "$CANDIDATE_SHA^{tree}") == "$CANDIDATE_TREE" ]]
-      - name: Start isolated Docker daemon with OCI image store
-        uses: docker/setup-docker-action@b60f85385d03ac8acfca6d9996982511d8620a19
-        with:
-          version: v29.10.2
-          set-host: true
-          daemon-config: '{"features":{"containerd-snapshotter":true}}'
       - name: Build and test exactly the two exported OCI archives
         shell: bash
         run: |
@@ -42,7 +38,7 @@ jobs:
           worktree="$RUNNER_TEMP/alegria-reviewed-source"
           git worktree add --detach "$worktree" "$CANDIDATE_SHA"
           log=$(mktemp "$RUNNER_TEMP/alegria-export-log.XXXXXXXX")
-          bash .ci/alegria-oci/build-pinned.sh "$worktree" "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CANDIDATE_PARENT" "$GITHUB_WORKFLOW_SHA" engine-load-and-fixtures | tee "$log"
+          bash .ci/alegria-oci/with-verified-engine.sh bash .ci/alegria-oci/build-pinned.sh "$worktree" "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CANDIDATE_PARENT" "$GITHUB_WORKFLOW_SHA" engine-load-and-fixtures | tee "$log"
           out=$(tail -1 "$log")
           [[ $out == "$RUNNER_TEMP"/alegria-oci-build.*/out ]]
           grep -Fx 'validation=engine-load-and-fixtures' "$out/BUILD-RECEIPT"

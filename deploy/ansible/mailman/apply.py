@@ -122,14 +122,17 @@ def prove_confinement(file):
     require(info['Config']['Labels']['com.docker.compose.project'] == PROJECT and
             info['Config']['Labels']['com.docker.compose.service'] == SERVICE and
             info['Image'] == expected_id and info['Config']['User'] == '12021:12021' and
-            conf['NetworkMode'] == 'none' and not conf['PortBindings'] and not conf['Binds'] and
+            conf['NetworkMode'] == 'none' and not conf['PortBindings'] and
+            (conf['Binds'] or []) in ([], [f'{VOLUME}:/var/lib/alegria-mailman:rw']) and
             conf['CapDrop'] == ['ALL'] and 'no-new-privileges:true' in conf['SecurityOpt'] and
             conf['Memory'] == 512 * 1024 ** 2 and conf['MemorySwap'] == 512 * 1024 ** 2 and
             conf['NanoCpus'] == 500_000_000 and conf['PidsLimit'] == 128 and
             not conf['Privileged'] and conf['ReadonlyRootfs'], 'Container escaped the fixed isolation contract')
     (mount,) = [m for m in info['Mounts'] if m['Type'] != 'tmpfs']
-    require(mount['Type'] == 'volume' and mount['Name'] == VOLUME and
+    require(mount['Type'] == 'volume' and mount['Name'] == VOLUME and mount['RW'] is True and
             mount['Destination'] == '/var/lib/alegria-mailman', 'Unexpected container volume')
+    (storage,) = json.loads(docker('volume', 'inspect', VOLUME).stdout)
+    require(storage['Driver'] == 'local' and not storage['Options'], 'Mailman state is not a normal local volume')
     require(info['State']['Health']['Status'] == 'healthy', 'Mailman did not report healthy')
 
 

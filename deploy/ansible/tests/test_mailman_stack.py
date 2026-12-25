@@ -37,6 +37,34 @@ class MailmanStack(unittest.TestCase):
         self.assertTrue(core['read_only'])
         self.assertTrue({'ports', 'env_file', 'build', 'privileged', 'secrets', 'command'}.isdisjoint(core))
 
+    def test_compose_named_volume_legacy_bind_metadata_is_not_an_external_mount(self):
+        core = {'Image': IMAGE,
+                'Config': {'User': '12021:12021', 'Labels': {
+                    'com.docker.compose.project': mod.PROJECT, 'com.docker.compose.service': mod.SERVICE}},
+                'HostConfig': {'NetworkMode': 'none', 'PortBindings': {},
+                               'Binds': [mod.VOLUME + ':/var/lib/alegria-mailman:rw'],
+                               'CapDrop': ['ALL'], 'SecurityOpt': ['no-new-privileges:true'],
+                               'Memory': 512 << 20, 'MemorySwap': 512 << 20, 'NanoCpus': 500_000_000,
+                               'PidsLimit': 128, 'Privileged': False, 'ReadonlyRootfs': True},
+                'Mounts': [{'Type': 'volume', 'Name': mod.VOLUME, 'Destination': '/var/lib/alegria-mailman', 'RW': True}],
+                'State': {'Health': {'Status': 'healthy'}}}
+        def docker(*args):
+            data = core if args[0] == 'inspect' else {'Driver': 'local', 'Options': None}
+            return subprocess.CompletedProcess([], 0, json.dumps([data]), '')
+        with tempfile.TemporaryDirectory() as path:
+            manifest = Path(path) / 'active.json'
+            manifest.write_text(json.dumps(mod.render(IMAGE)))
+            with (patch.object(mod, 'compose', return_value=subprocess.CompletedProcess([], 0, 'c' * 64, '')),
+                  patch.object(mod, 'validate_image', return_value=IMAGE), patch.object(mod, 'docker', side_effect=docker)):
+                mod.prove_confinement(manifest)
+                core['HostConfig']['Binds'] = ['/opt/external:/var/lib/alegria-mailman:rw']
+                with self.assertRaisesRegex(ValueError, 'isolation'):
+                    mod.prove_confinement(manifest)
+                core['HostConfig']['Binds'] = []
+                core['Mounts'][0]['Type'] = 'bind'
+                with self.assertRaisesRegex(ValueError, 'volume'):
+                    mod.prove_confinement(manifest)
+
     def test_failed_candidate_replays_only_previous_runtime(self):
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)

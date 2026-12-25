@@ -91,7 +91,10 @@ write_files:
         threading.Thread(target=mirror.serve_forever,daemon=True).start()
         try:
             with process(args, stdout=sp.DEVNULL) as vm:
-                timed={}; mark=lambda name: timed.update({name:round(time.monotonic()-start,2)})
+                timed={}
+                def mark(name):
+                    timed[name]=round(time.monotonic()-start,2)
+                    print(f'milestone {name} {timed[name]}s',flush=True)
                 while time.monotonic()-start<200:
                     assert vm.poll() is None, 'guest failed to boot'
                     m=re.search(r'-----BEGIN SSH HOST KEY KEYS-----[\r\n]+(ssh-ed25519 [A-Za-z0-9+/=]+) root@remote-alegria-ci-fixture',serial.read_text(errors='replace') if serial.exists() else '')
@@ -104,11 +107,19 @@ write_files:
                 common=['-F','/dev/null','-o','StrictHostKeyChecking=yes','-o','HostKeyAlgorithms=ssh-ed25519','-o','GlobalKnownHostsFile=/dev/null','-o','IdentitiesOnly=yes','-o','BatchMode=yes']
                 ssh=['ssh',*common,'-o','ConnectTimeout=4','-p',port,'-i',p/'client']
                 target='fixture@127.0.0.1'; good=['-o',f'UserKnownHostsFile={p}/known']; remote=ssh+good+[target]
-                for _ in range(20):
-                    attempt=sp.run(list(map(str,remote+['true'])),capture_output=True,timeout=7)
+                ready_by=time.monotonic()+105
+                while time.monotonic()<ready_by:
+                    try:
+                        attempt=sp.run(list(map(str,remote+['true'])),capture_output=True,timeout=13)
+                    except sp.TimeoutExpired:
+                        time.sleep(1); continue
                     if attempt.returncode==0: break
-                    time.sleep(0.5)
-                else: raise RuntimeError('independent pinned SSH unavailable')
+                    if b'Host key verification failed' in attempt.stderr or b'REMOTE HOST IDENTIFICATION HAS CHANGED' in attempt.stderr:
+                        raise RuntimeError('wrong host key for actual disposable guest; never retry identity mismatch')
+                    if b'Permission denied (publickey)' in attempt.stderr:
+                        raise RuntimeError('verified host rejected the disposable client key')
+                    time.sleep(1)
+                else: raise RuntimeError('independently pinned SSH did not become responsive within 105 seconds')
                 bad=sp.run(list(map(str,ssh+['-o',f'UserKnownHostsFile={p}/bad',target,'true'])),capture_output=True,timeout=8)
                 assert bad.returncode==255 and b'Host key verification failed' in bad.stderr and not bad.stdout
                 assert get(remote+['. /etc/os-release; printf "%s\n" "$VERSION_ID"; sudo -n cat /var/lib/cloud/data/instance-id; if command -v docker >/dev/null; then exit 1; fi']).splitlines()==['26.04','remote-alegria-ci-fixture']

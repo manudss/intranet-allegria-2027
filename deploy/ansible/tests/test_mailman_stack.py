@@ -1,10 +1,13 @@
 import importlib.util
+import io
 import json
 import os
 import stat
 from pathlib import Path
 import subprocess
 import tempfile
+from contextlib import nullcontext, redirect_stdout
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +29,59 @@ class MailmanStack(unittest.TestCase):
                      dict(valid, image='ghcr.io/unrelated/image@' + IMAGE), dict(valid, protocol='other')):
             with self.subTest(item=item), self.assertRaises(ValueError):
                 mod.request(json.dumps(item))
+
+    @staticmethod
+    def request_to_main(action):
+        data = {'protocol': 'mailman-fixture-v1', 'action': action}
+        if action in ('plan', 'apply'):
+            data.update(image=IMAGE, revision=REV)
+        return SimpleNamespace(buffer=io.BytesIO(json.dumps(data).encode()))
+
+    def test_forced_identities_reject_other_actions_before_touching_state(self):
+        forbidden = [('test-only', v) for v in ('preflight', 'plan', 'apply')]
+        forbidden.extend(('deployment', v) for v in ('status', 'test'))
+        for mode, action in forbidden:
+            with (self.subTest(mode=mode, action=action),
+                  patch.object(mod.os, 'umask'), patch.object(mod.os, 'geteuid', return_value=0),
+                  patch.object(mod.sys, 'stdin', self.request_to_main(action)),
+                  patch.object(mod, 'lock_root') as lock,
+                  self.assertRaises(ValueError)):
+                mod.main(mode)
+            lock.assert_not_called()
+
+    def test_operator_reads_health_or_runs_only_the_fixed_synthetic_probe(self):
+        for action, expected in [('status', 'healthy'), ('test', 'synthetic-delivery-local')]:
+            with (self.subTest(action=action), tempfile.TemporaryDirectory() as path,
+                  patch.object(mod, 'ROOT', Path(path)),
+                  patch.object(mod.os, 'umask'), patch.object(mod.os, 'geteuid', return_value=0),
+                  patch.object(mod.sys, 'stdin', self.request_to_main(action)),
+                  patch.object(mod, 'lock_root', return_value=nullcontext()),
+                  patch.object(mod, 'installed', return_value=IMAGE),
+                  patch.object(mod, 'prove_confinement') as confinement,
+                  patch.object(mod, 'verified_import') as admission,
+                  patch.object(mod, 'apply') as apply,
+                  patch.object(mod, 'compose') as compose, redirect_stdout(io.StringIO()) as out):
+                mod.main('test-only')
+                self.assertEqual(json.loads(out.getvalue())['status'], expected)
+                confinement.assert_called_once_with(Path(path) / 'active.json')
+                if action == 'test':
+                    compose.assert_called_once_with(Path(path) / 'active.json', 'exec', '-T', mod.SERVICE,
+                        'python', '/opt/alegria-mailman/probe.py', 'synthetic', timeout=60)
+                else:
+                    compose.assert_not_called()
+                admission.assert_not_called()
+                apply.assert_not_called()
+
+    def test_protected_apply_never_reaches_docker_on_failed_image_admission(self):
+        with (patch.object(mod.os, 'umask'), patch.object(mod.os, 'geteuid', return_value=0),
+              patch.object(mod.sys, 'stdin', self.request_to_main('apply')),
+              patch.object(mod, 'lock_root', return_value=nullcontext()),
+              patch.object(mod, 'verified_import', side_effect=ValueError('not admitted')) as verify,
+              patch.object(mod, 'apply') as apply):
+            with self.assertRaisesRegex(ValueError, 'not admitted'):
+                mod.main('deployment')
+            verify.assert_called_once_with(IMAGE, REV)
+            apply.assert_not_called()
 
     def test_render_has_no_listener_outside_the_private_runtime(self):
         compose = mod.render(IMAGE)

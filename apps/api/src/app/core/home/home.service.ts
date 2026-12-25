@@ -4,6 +4,7 @@ import { AccessRightsService } from '../access-rights/access-rights.service';
 import { LEVEL_RANK } from '../access-rights/access-modules';
 
 import { HOME_CONFIG, daysUntil } from './home.config';
+import { isDurableAuthCanary, isDurableSignupAddress } from '../auth/ovh-durable-auth';
 
 export type HomeTask = { key: string; label: string; count: number; path: string };
 export type HomeKpi = { key: string; label: string; value: number; target?: number; hint?: string; path: string };
@@ -68,7 +69,6 @@ export class HomeService {
   }
 
   async forUser(user: { id: number; email: string; roles: string[] }): Promise<HomeData> {
-    const grants = await this.accessRights.effective(user.id, user.roles);
     const data: HomeData = {
       name: null,
       event: { openDate: HOME_CONFIG.eventOpenDate, daysLeft: daysUntil(HOME_CONFIG.eventOpenDate) },
@@ -82,6 +82,10 @@ export class HomeService {
       events: [],
     };
 
+    // The reserved signup lane can open the real page, but never loads linked
+    // volunteers, role grants or business data, even if populated later.
+    if (isDurableAuthCanary() && isDurableSignupAddress(user.email)) return data;
+    const grants = await this.accessRights.effective(user.id, user.roles);
     const [vol] = await this.dataSource.query(
       `SELECT id, "firstName" FROM volunteers WHERE user_id = $1 ORDER BY id LIMIT 1`,
       [user.id],

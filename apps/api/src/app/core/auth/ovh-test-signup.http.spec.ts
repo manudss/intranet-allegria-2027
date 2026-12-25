@@ -1,0 +1,205 @@
+import { Controller, Get, type INestApplication } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import { HomeController } from '../home/home.controller';
+import { HomeService } from '../home/home.service';
+import { AccessRightsService } from '../access-rights/access-rights.service';
+import { RoleGuard } from './role.guard';
+import { UsersController } from './users.controller';
+import { UsersService } from './users.service';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { User, UserRole } from '../entities';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
+import { AuthTokenGuard } from './auth-token.guard';
+import { GlobalAuthGuard } from './global-auth.guard';
+import { MagicMailAttempt } from './magic-mail-attempt';
+import { NeonAuth } from './neon-auth';
+
+@Controller('test-business')
+class TestBusinessController {
+  @Get()
+  business() { return { syntheticBusinessData: true }; }
+}
+
+const origin = 'https://app.example.invalid';
+const DURABLE_DB = 'fixture_auth';
+const DURABLE_ENDPOINT = 'ep-fictional-fixture';
+const DURABLE_RUNTIME_ROLE = 'fixture_runtime';
+const captureDomain = 'capture.example.invalid';
+const base = '/api/auth/test-account';
+const suffix = '.eu-central-1.aws.neon.tech';
+const issuer = `https://${DURABLE_ENDPOINT}.neonauth${suffix}/${DURABLE_DB}/auth`;
+const mail = `recette-http-fixture@${captureDomain}`;
+const pwd = 'fixture-only-passphrase';
+const cookie = '__Secure-neon-auth.session_token=fixture-test-cookie';
+const fetchLocal = globalThis.fetch;
+const response = (value: unknown, status = 200, headers?: HeadersInit) => new Response(JSON.stringify(value), { status, headers });
+
+// Services run through actual Nest HTTP routes and the default app guard. Only
+// the external provider, mailbox transport and data repositories are fixtures.
+describe('OVH test signup', () => {
+  let app: INestApplication;
+  const capturedMail: { to: string; continueAt: string }[] = [];
+  const provider = vi.fn<typeof fetch>();
+  const businessLookup = vi.fn();
+  let signup: boolean, verified: boolean, session: boolean, autoSignIn: boolean, linked: boolean;
+  const rolelessBinding = vi.fn();
+  const usersList = vi.fn();
+
+  beforeEach(async () => {
+    signup = verified = session = autoSignIn = linked = false;
+    usersList.mockReset().mockResolvedValue([{ email: 'fixture-business-record@example.invalid' }]);
+    rolelessBinding.mockReset().mockImplementation(async (sql: string, params: string[]) => {
+      if (sql.startsWith('SELECT public.ovh_create_test_signup')) {
+        expect(params).toEqual([mail, 'fixture-subject']);
+        expect(verified).toBe(true);
+        linked = true;
+      } else {
+        expect(sql).toContain('public.ovh_test_signup_bindings');
+        expect(params).toEqual(['fixture-subject', mail]);
+      }
+      return linked ? [{ id: 42 }] : [];
+    });
+    capturedMail.length = 0;
+    businessLookup.mockReset().mockResolvedValue(null);
+    vi.stubEnv('NEON_AUTH_DURABLE_CANARY', 'true');
+    vi.stubEnv('OVH_AUTH_TARGET_BRANCH', 'br-fixture-isolated');
+    vi.stubEnv('OVH_AUTH_TARGET_ENDPOINT', DURABLE_ENDPOINT);
+    vi.stubEnv('OVH_AUTH_TARGET_DATABASE', DURABLE_DB);
+    vi.stubEnv('OVH_AUTH_TARGET_ORIGIN', origin);
+    vi.stubEnv('OVH_AUTH_TARGET_RUNTIME_ROLE', DURABLE_RUNTIME_ROLE);
+    vi.stubEnv('OVH_AUTH_TARGET_MIGRATION_ROLE', 'fixture_migration');
+    vi.stubEnv('OVH_AUTH_TARGET_CAPTURE_DOMAIN', captureDomain);
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP', 'capture-only');
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT', new Date(Date.now() + 90_000).toISOString());
+    vi.stubEnv('ALEGRIA_PREPROD_STRICT_DB', 'true');
+    vi.stubEnv('NEON_AUTH_APP_ORIGIN', origin);
+    vi.stubEnv('NEON_AUTH_BASE_URL', issuer);
+    vi.stubEnv('DATABASE_URL', `postgresql://${DURABLE_RUNTIME_ROLE}:fixture@${DURABLE_ENDPOINT}-pooler${suffix}/${DURABLE_DB}?sslmode=verify-full`);
+    const user = () => ({ id: 'fixture-subject', email: mail, emailVerified: verified });
+    provider.mockReset().mockImplementation(async (input, init) => {
+      expect(String(input).startsWith(`${issuer}/`)).toBe(true);
+      expect(new Headers(init?.headers).get('origin')).toBe(origin);
+      const path = String(input).slice(issuer.length + 1);
+      if (path === 'sign-up/email') {
+        expect(JSON.parse(String(init?.body))).toEqual({ email: mail, password: pwd, name: 'Compte de recette', callbackURL: `${origin}${base}` });
+        signup = true;
+        capturedMail.push({ to: mail, continueAt: `${origin}${base}` });
+        session = autoSignIn;
+        return response({ user: user() }, 200, autoSignIn ? { 'set-cookie': `${cookie}; Secure; HttpOnly; Path=/` } : undefined);
+      }
+      if (path === 'sign-in/email') {
+        if (!signup) return response(null, 401);
+        session = true;
+        return response({ user: user() }, 200, { 'set-cookie': `${cookie}; Secure; HttpOnly; Path=/` });
+      }
+      if (path === 'get-session?disableCookieCache=true') {
+        if (!session || new Headers(init?.headers).get('cookie') !== cookie) return response(null, 401);
+        return response({ user: user(), session: { userId: 'fixture-subject' } });
+      }
+      if (path === 'sign-out') {
+        expect(new Headers(init?.headers).get('cookie')).toBe(cookie);
+        session = false;
+        return response({ success: true });
+      }
+      throw new Error('Unexpected outbound request');
+    });
+    vi.stubGlobal('fetch', provider);
+    const mod = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([{ name: 'auth-mail', ttl: 600000, limit: 8 }])],
+      controllers: [AuthController, TestBusinessController, UsersController, HomeController],
+      providers: [AuthService, NeonAuth, AuthTokenGuard, HomeService, RoleGuard,
+        { provide: AccessRightsService, useValue: { effective: businessLookup } },
+        { provide: DataSource, useValue: { query: businessLookup } },
+        { provide: UsersService, useValue: { findAll: usersList } }, { provide: APP_GUARD, useClass: GlobalAuthGuard },
+        { provide: MagicMailAttempt, useValue: {} },
+        { provide: getRepositoryToken(User), useValue: { findOneBy: businessLookup, query: rolelessBinding } },
+        { provide: getRepositoryToken(UserRole), useValue: { find: businessLookup } }],
+    }).compile();
+    app = mod.createNestApplication();
+    app.setGlobalPrefix('api');
+    await app.listen(0, '127.0.0.1');
+  });
+
+  afterEach(async () => {
+    await app?.close();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  async function call(path: string, form?: Record<string, string>, token?: string, from = origin) {
+    return fetchLocal(`${await app.getUrl()}${path}`, { redirect: 'manual', method: form ? 'POST' : 'GET',
+      headers: { ...(form ? { origin: from } : {}), ...(token ? { cookie: token } : {}) },
+      body: form ? new URLSearchParams(form) : undefined });
+  }
+
+  it('captures the verification, isolates business access, and logs a test session out', async () => {
+    const page = await call(base);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    expect(await page.text()).toContain('Créer un compte de test');
+    const setup = await call(`${base}/signup`, { email: mail, password: pwd });
+    expect(setup.status).toBe(303);
+    expect(setup.headers.get('location')).toBe(`${base}?status=check`);
+    expect(setup.headers.has('set-cookie')).toBe(false);
+    expect(capturedMail).toEqual([{ to: mail, continueAt: `${origin}${base}` }]);
+    expect(await (await call(`${base}?status=check`)).text()).toContain('boîte de capture');
+    const beforeVerification = await call(`${base}/login`, { email: mail, password: pwd });
+    expect(beforeVerification.status).toBe(401);
+    expect(beforeVerification.headers.has('set-cookie')).toBe(false);
+    expect(session).toBe(false);
+    // Model the verification confirmed by the provider, not a local flag or app write.
+    verified = true;
+    const login = await call(`${base}/login`, { email: mail, password: pwd });
+    expect(login.status).toBe(303);
+    expect(login.headers.get('location')).toBe('/accueil');
+    expect(login.headers.get('set-cookie')).toContain(`${cookie}; Path=/; HttpOnly; Secure; SameSite=Strict`);
+    expect(login.headers.get('set-cookie')).not.toContain('Domain=');
+    expect(await (await call(base, undefined, cookie)).text()).toContain('Connecté avec un compte de test vérifié');
+    expect(await (await call('/api/users/me', undefined, cookie)).json()).toEqual({ id: 42, email: mail, roles: [] });
+    const home = await call('/api/home', undefined, cookie);
+    expect(home.status).toBe(200);
+    expect(await home.json()).toMatchObject({ tasks: [], events: [], name: null, gathering: null });
+    expect((await call('/api/users', undefined, cookie)).status).toBe(403);
+    expect(usersList).not.toHaveBeenCalled();
+    expect((await call('/api/test-business', undefined, cookie)).status).toBe(403);
+    expect(businessLookup).not.toHaveBeenCalled();
+    const logout = await call(`${base}/logout`, {}, cookie);
+    expect(logout.status).toBe(303);
+    expect(logout.headers.get('set-cookie')).toContain('Max-Age=0');
+    expect(await (await call(base, undefined, cookie)).text()).not.toContain('Connecté avec un compte');
+    expect((await call('/api/users/me', undefined, cookie)).status).toBe(401);
+  });
+
+  it('fails closed on wrong address, origin, target, unapproved fields and expiry', async () => {
+    expect((await call(`${base}/signup`, { email: mail, password: pwd }, undefined, 'https://other.invalid')).status).toBe(403);
+    expect((await call(`${base}/signup`, { email: 'actual@example.invalid', password: pwd })).status).toBe(401);
+    expect((await call(`${base}/signup`, { email: mail, password: pwd, role: 'ADMIN' })).status).toBe(400);
+    vi.stubEnv('NEON_AUTH_BASE_URL', issuer.replace(`/${DURABLE_DB}/`, '/neondb/'));
+    expect((await call(base)).status).toBe(404);
+    vi.stubEnv('NEON_AUTH_BASE_URL', issuer);
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT', new Date(Date.now() - 1000).toISOString());
+    expect((await call(`${base}/signup`, { email: mail, password: pwd })).status).toBe(404);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it('closes an already issued application session after expiry', async () => {
+    await call(`${base}/signup`, { email: mail, password: pwd });
+    verified = true;
+    expect((await call(`${base}/login`, { email: mail, password: pwd })).status).toBe(303);
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT', new Date(Date.now() - 1000).toISOString());
+    expect((await call('/api/users/me', undefined, cookie)).status).toBe(401);
+    expect((await call(base, undefined, cookie)).status).toBe(404);
+  });
+
+  it('rejects and revokes an automatically issued signup session', async () => {
+    autoSignIn = true;
+    const result = await call(`${base}/signup`, { email: mail, password: pwd });
+    expect(result.status).toBe(503);
+    expect(result.headers.has('set-cookie')).toBe(false);
+    expect(session).toBe(false);
+  });
+});

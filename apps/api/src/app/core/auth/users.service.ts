@@ -1,3 +1,4 @@
+import { assertIdentityWritesEnabled } from './ovh-durable-auth';
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -42,6 +43,7 @@ export class UsersService {
   ) {}
 
   async create(dto: CreateUserDto): Promise<User> {
+    assertIdentityWritesEnabled();
     const email = dto.email.trim().toLowerCase();
     if (await this.usersRepository.findOneBy({ email })) {
       throw new ConflictException('Cet email possède déjà un compte Alegria.');
@@ -56,6 +58,7 @@ export class UsersService {
   }
 
   private async withNeonAdmin<T>(action: (admin: Awaited<ReturnType<NeonAuth['administrator']>>) => Promise<T>): Promise<T> {
+    assertIdentityWritesEnabled();
     const admin = await this.neon.administrator();
     try { return await action(admin); }
     finally { await admin.close().catch(() => undefined); }
@@ -248,6 +251,7 @@ export class UsersService {
     volunteerId: number,
     email: string,
   ): Promise<{ userId: number; provisionalPassword: string | null }> {
+    assertIdentityWritesEnabled();
     const mail = email.toLowerCase().trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) throw new BadRequestException("L'adresse email est invalide");
     let provisional: string | null = null;
@@ -278,6 +282,7 @@ export class UsersService {
 
   /** Crée le compte d'une fiche existante (rôle ANIMATOR par défaut, comme les bénévoles validés). */
   async createAccountFor(volunteerId: number, email?: string) {
+    assertIdentityWritesEnabled();
     return this.usersRepository.manager.transaction(async (manager) => {
       const [vol] = await manager.query(`SELECT id, email, user_id FROM volunteers WHERE id = $1 FOR UPDATE`, [volunteerId]);
       if (!vol) throw new NotFoundException(`Fiche bénévole ${volunteerId} introuvable`);
@@ -294,6 +299,7 @@ export class UsersService {
     const lastName = String(input.lastName ?? '').trim().slice(0, 120);
     if (!firstName || !lastName) throw new BadRequestException('Prénom et nom obligatoires.');
     const email = String(input.email ?? '').trim() || null;
+    if (input.createAccount) assertIdentityWritesEnabled();
     const phone = String(input.phone ?? '').trim().slice(0, 40) || null;
     return this.usersRepository.manager.transaction(async (manager) => {
       const [row] = await manager.query(
@@ -319,6 +325,7 @@ export class UsersService {
 
   /** Valide une candidature : fiche bénévole + compte + rôle ANIMATOR. Aucun email envoyé. */
   async approveApplication(id: number) {
+    assertIdentityWritesEnabled();
     return this.usersRepository.manager.transaction(async (manager) => {
       const [app] = await manager.query(`SELECT * FROM volunteer_applications WHERE id = $1 FOR UPDATE`, [id]);
       if (!app) throw new NotFoundException('Candidature introuvable.');
@@ -358,6 +365,7 @@ export class UsersService {
 
   /** Lie (ou délie avec null) le compte à une fiche bénévole. Une fiche ne sert qu'à un compte. */
   async linkVolunteer(userId: number, volunteerId: number | null) {
+    assertIdentityWritesEnabled();
     await this.findOne(userId);
     await this.usersRepository.query(`UPDATE volunteers SET user_id = NULL WHERE user_id = $1`, [userId]);
     if (volunteerId === null) return { ok: true };
@@ -380,6 +388,7 @@ export class UsersService {
   }
 
   async update(id: number, dto: UpdateUserDto): Promise<User> {
+    assertIdentityWritesEnabled();
     const user = await this.findOne(id);
 
     const changeActive = typeof dto.isActive === 'boolean';

@@ -7,6 +7,8 @@ import { AuthMailRequestDto, LoginDto, PasswordResetDto } from './auth.types';
 import { Public } from './public.decorator';
 import { assertAuthOrigin } from './auth-token.guard';
 import { authMailEnabled, validMailValue } from './neon-auth';
+import { durableSignupEnabled } from './ovh-durable-auth';
+import { testAccountPage } from './ovh-test-account-page';
 import { clearMagicAttempt, type MailSurface } from './magic-mail-attempt';
 
 const dtoValidation = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, validationError: { target: false, value: false } });
@@ -34,6 +36,50 @@ function resetContext(cookie: string | undefined) {
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
+
+  @Public()
+  @Get('test-account')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  async testAccount(@Req() req: Request) {
+    if (!durableSignupEnabled()) throw new NotFoundException();
+    return testAccountPage(await this.authService.hasTestSession(req.headers.cookie), req.query['status'] === 'check');
+  }
+
+  @Public()
+  @Post('test-account/signup')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'auth-mail': { limit: 5, ttl: 600000 } })
+  async signupTestAccount(@Body(dtoValidation) dto: LoginDto, @Req() req: Request, @Res() res: Response) {
+    if (!durableSignupEnabled()) throw new NotFoundException();
+    assertAuthOrigin(req);
+    await this.authService.requestTestSignup(dto.email.trim().toLowerCase(), dto.password);
+    res.redirect(303, '/api/auth/test-account?status=check');
+  }
+
+  @Public()
+  @Post('test-account/login')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'auth-mail': { limit: 8, ttl: 600000 } })
+  async loginTestAccount(@Body(dtoValidation) dto: LoginDto, @Req() req: Request, @Res() res: Response) {
+    if (!durableSignupEnabled()) throw new NotFoundException();
+    assertAuthOrigin(req);
+    res.setHeader('Set-Cookie', await this.authService.loginTestAccount(dto.email.trim().toLowerCase(), dto.password));
+    res.redirect(303, '/accueil');
+  }
+
+  @Public()
+  @Post('test-account/logout')
+  @Header('Cache-Control', 'private, no-store')
+  async logoutTestAccount(@Req() req: Request, @Res() res: Response) {
+    if (!durableSignupEnabled()) throw new NotFoundException();
+    assertAuthOrigin(req);
+    res.setHeader('Set-Cookie', await this.authService.logout(req.headers.cookie));
+    res.redirect(303, '/api/auth/test-account');
+  }
 
   @Public()
   @Post('login')

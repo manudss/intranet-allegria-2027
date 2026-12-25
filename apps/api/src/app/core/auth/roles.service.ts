@@ -1,3 +1,4 @@
+import { assertIdentityWritesEnabled } from './ovh-durable-auth';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -16,6 +17,7 @@ export class RolesService {
   ) {}
 
   create(dto: CreateRoleDto): Promise<Role> {
+    assertIdentityWritesEnabled();
     const role = this.rolesRepository.create({
       code: dto.code.trim().toUpperCase(),
       label: dto.label,
@@ -29,6 +31,7 @@ export class RolesService {
   }
 
   async assignRole(userId: number, roleId: number): Promise<UserRole> {
+    assertIdentityWritesEnabled();
     const user = await this.usersRepository.findOneBy({ id: userId });
     const role = await this.rolesRepository.findOneBy({ id: roleId });
 
@@ -51,6 +54,7 @@ export class RolesService {
   }
 
   async unassignRole(userId: number, roleId: number): Promise<void> {
+    assertIdentityWritesEnabled();
     const link = await this.userRolesRepository.findOneBy({ userId, roleId });
 
     if (!link) {

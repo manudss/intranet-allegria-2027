@@ -1,0 +1,72 @@
+import { ServiceUnavailableException } from '@nestjs/common';
+
+export const DURABLE_MODE = 'durable-ovh-preprod';
+
+export function isDurableAuthCanary(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NEON_AUTH_DURABLE_CANARY !== undefined || env.NEON_AUTH_SEED_TARGET === DURABLE_MODE ||
+    env.NEON_AUTH_OVH_TEST_SIGNUP !== undefined || env.NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT !== undefined;
+}
+
+export function assertIdentityWritesEnabled(env: NodeJS.ProcessEnv = process.env): void {
+  if (isDurableAuthCanary(env)) {
+    throw new ServiceUnavailableException('La gestion des comptes est désactivée pendant la recette.');
+  }
+}
+
+const identifier = /^[a-z][a-z0-9_]{0,62}$/;
+const dnsName = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export function durableEndpointPair(env: NodeJS.ProcessEnv, migration: boolean) {
+  const branch = env.OVH_AUTH_TARGET_BRANCH ?? '';
+  const endpoint = env.OVH_AUTH_TARGET_ENDPOINT ?? '';
+  const database = env.OVH_AUTH_TARGET_DATABASE ?? '';
+  const origin = env.OVH_AUTH_TARGET_ORIGIN ?? '';
+  const runtimeRole = env.OVH_AUTH_TARGET_RUNTIME_ROLE ?? '';
+  const migrationRole = env.OVH_AUTH_TARGET_MIGRATION_ROLE ?? '';
+  const captureDomain = env.OVH_AUTH_TARGET_CAPTURE_DOMAIN ?? '';
+  if (!/^br-[a-z0-9-]{1,60}$/.test(branch) || !/^ep-[a-z0-9-]{1,60}$/.test(endpoint) ||
+      ![database, runtimeRole, migrationRole].every(value => identifier.test(value)) ||
+      ['postgres', 'neondb', 'template0', 'template1'].includes(database) ||
+      [runtimeRole, migrationRole].some(role => role === 'postgres' || role === 'neondb_owner' || /^(neon_|pg_)/.test(role)) ||
+      runtimeRole === migrationRole || !dnsName.test(captureDomain) ||
+      env.NEON_AUTH_DURABLE_CANARY !== 'true' || env.ALEGRIA_PREPROD_STRICT_DB !== 'true' ||
+      env.NEON_AUTH_APP_ORIGIN !== origin || env.NEON_DATABASE_URL !== undefined || env.PREVIEW_DEPLOYMENT === 'true' ||
+      env.NEON_AUTH_EMAIL_LINKS_MODE !== undefined || env.NEON_AUTH_SERVICE_EMAIL !== undefined ||
+      env.NEON_AUTH_SERVICE_PASSWORD !== undefined ||
+      (!migration && (env.DATABASE_URL_DIRECT !== undefined || env.NEON_AUTH_SEED_TARGET !== undefined))) return null;
+  try {
+    const app = new URL(origin);
+    if (app.origin !== origin || app.protocol !== 'https:' || app.port || !dnsName.test(app.hostname)) return null;
+    const issuer = new URL(env.NEON_AUTH_BASE_URL ?? '');
+    const prefix = `${endpoint}.neonauth`;
+    const suffix = issuer.hostname.startsWith(prefix) ? issuer.hostname.slice(prefix.length) : '';
+    if (!/^(?:\.c-[0-9]+)?\.[a-z0-9-]+\.[a-z0-9-]+\.neon\.tech$/.test(suffix) ||
+        issuer.protocol !== 'https:' || issuer.port || issuer.username || issuer.password || issuer.search || issuer.hash ||
+        ![`/${database}/auth`, `/${database}/auth/`].includes(issuer.pathname)) return null;
+    function validDsn(input: string | undefined, role: string, pooled = false) {
+      const url = new URL(input ?? '');
+      return url.protocol === 'postgresql:' && url.hostname === `${endpoint}${pooled ? '-pooler' : ''}${suffix}` &&
+        url.username === role && !!url.password && (!url.port || url.port === '5432') &&
+        url.pathname === `/${database}` && url.search === '?sslmode=verify-full' && !url.hash;
+    }
+    if (!validDsn(env.DATABASE_URL, runtimeRole, true) ||
+        (migration && !validDsn(env.DATABASE_URL_DIRECT, migrationRole))) return null;
+    return { issuer: issuer.href.replace(/\/$/, ''), origin, branch, endpoint, database, runtimeRole, migrationRole, captureDomain };
+  } catch { return null; }
+}
+
+// Activate only after independent readback of the verified-email and capture-only provider settings.
+export function durableSignupEnabled(env: NodeJS.ProcessEnv = process.env, now = Date.now()): boolean {
+  const expiresAt = env.NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT ?? '';
+  const expires = Date.parse(expiresAt);
+  return env.NEON_AUTH_OVH_TEST_SIGNUP === 'capture-only' &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(expiresAt) &&
+    expires > now && expires <= now + 4 * 60 * 60_000 && !!durableEndpointPair(env, false);
+}
+
+export function isDurableSignupAddress(email: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const [local, domain, ...extra] = email.split('@');
+  const captureDomain = env.OVH_AUTH_TARGET_CAPTURE_DOMAIN ?? '';
+  return email.length <= 254 && extra.length === 0 && /^recette-[a-z0-9-]{1,42}$/.test(local) &&
+    dnsName.test(captureDomain) && domain === captureDomain;
+}

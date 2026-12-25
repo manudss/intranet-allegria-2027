@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { User, UserRole } from '../entities';
 import { NeonAuth, neonConfig, neonCookie, validMailValue, type NeonIdentity } from './neon-auth';
 import { MagicMailAttempt, newMagicAttempt, type MailSurface } from './magic-mail-attempt';
+import { isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
 
 @Injectable()
 export class AuthService {
@@ -23,6 +24,30 @@ export class AuthService {
       throw new UnauthorizedException('Ce compte n’a pas accès à Alegria.');
     }
     return { user, cookies: session.cookies };
+  }
+
+  requestTestSignup(email: string, password: string) {
+    return this.neon.beginTestSignup(email, password);
+  }
+
+  async loginTestAccount(email: string, password: string) {
+    const session = await this.neon.signInTestAccount(email, password);
+    try {
+      const [created] = await this.users.query('SELECT public.ovh_create_test_signup($1,$2) AS id', [session.user.email, session.user.id]);
+      if (!Number.isSafeInteger(created?.id) || created.id <= 0 || !await this.findApplicationUser(session.user)) {
+        throw new UnauthorizedException('Compte de recette indisponible.');
+      }
+      return session.cookies;
+    } catch (error) {
+      await this.neon.signOut(session.cookie);
+      throw error;
+    }
+  }
+
+  async hasTestSession(header: string | undefined) {
+    if (!durableSignupEnabled()) return false;
+    const identity = await this.neon.getSession(neonCookie(header));
+    return !!identity && isDurableSignupAddress(identity.email) && !!await this.findApplicationUser(identity);
   }
 
   async requestAuthMail(email: string, surface: MailSurface, kind: 'reset' | 'magic'): Promise<string[]> {
@@ -77,6 +102,13 @@ export class AuthService {
   }
 
   private async findApplicationUser(identity: NeonIdentity) {
+    if (isDurableAuthCanary()) {
+      if (!durableSignupEnabled() || identity.emailVerified !== true || !isDurableSignupAddress(identity.email)) return null;
+      const [binding] = await this.users.query(`SELECT u.id FROM public.ovh_test_signup_bindings b
+        JOIN public.users u ON u.id=b.user_id WHERE b.subject=$1 AND b.email=$2 AND u.neon_auth_id=$1
+          AND u.email=$2 AND u."isActive"`, [identity.id, identity.email]);
+      return Number.isSafeInteger(binding?.id) && binding.id > 0 ? { id: binding.id, email: identity.email, roles: [] } : null;
+    }
     const user = await this.users.findOneBy({ neonAuthId: identity.id, isActive: true });
     if (!user) return null;
     const roles = await this.userRoles.find({ where: { userId: user.id }, relations: { role: true } });

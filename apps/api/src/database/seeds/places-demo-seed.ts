@@ -124,7 +124,7 @@ export async function loadPlaceIndex(dataSource: Pick<DataSource, 'getRepository
  * (insensible à la casse) est conservé tel quel, ses salles aussi ; seuls les éléments absents sont créés.
  * Ne rattache aucun objet existant : les textes de lieu déjà saisis restent « à rattacher ».
  */
-export async function insertPlacesDemo(dataSource: DataSource): Promise<{ placesCreated: number; roomsCreated: number }> {
+export async function insertPlacesDemo(dataSource: Pick<DataSource, 'getRepository'>): Promise<{ placesCreated: number; roomsCreated: number }> {
   const places = dataSource.getRepository(Place);
   const rooms = dataSource.getRepository(PlaceRoom);
   let placesCreated = 0;

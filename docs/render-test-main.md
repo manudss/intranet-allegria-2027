@@ -1,0 +1,16 @@
+# Render test for `main`: separate, not enabled
+
+`main` must eventually publish two lanes. OVH persistent preproduction is independent of this plan. Nothing in the OVH workflow, receiver or environment may provision, reset or redeploy Render. The default Neon `production` branch and the pre-existing `preview/main` branch are excluded. `preview/main` is a retained OVH rollback dependency; the legacy Render service also still serves `alegria.dss.name`. Leave custom domains, production Render services and feature/PR preview automation unchanged.
+
+## One-time setup, after reviewing the actual resources
+
+- Use an image-backed Render Free web service with its built-in test origin, no custom domain, no linked-repository build and no paid resource. Keep auto-deploy off. The service can sleep. Build a separate source-pinned image in GitHub; Render pulls the immutable digest from that service's configured image path.
+- Prefer a new Neon branch with a distinct writable compute and a schema-only parent known to contain only fictional data. Never clone current business rows, reuse an endpoint, or switch an existing service. The service and seed worker receive distinct least-privilege roles for the one exact logical test database; verify the test Auth issuer and capture-only mail separately if enabled. A branch name, GH environment or matching project alone is never authorization to reset.
+- Before enabling execution, approve and prove the target tuple: Render workspace, project, service and built-in origin; Neon project, branch, writable (non-pooled for migrations) compute, database, both login roles, expected issuer and target marker. Read service metadata and validate its currently configured runtime binding without printing its credentials. Independently query the connection's current database, endpoint, branch, login and fixture marker. Reject known historic and persistent IDs and missing or mismatched values. Do not change the existing preview guard to admit `main`; add a separate test-main guard with these checks.
+- Recheck actual Free capacity at setup (service slots, instance hours, bandwidth, Neon branches, compute, and storage). Build solely on GitHub. Pause rather than spending, recycling a live resource, or attaching an existing public domain.
+
+## Release plan, no workflow armed
+
+A dedicated main-test workflow will accept only a green push CI at the exact `main` source, not PRs or direct user input. Build and verify its test-runtime digest first. Then on a separate protected/test-only environment, validate all bindings and obtain a target-specific release lock before migration and reseed. Recheck the source is still the intended `main` revision before touching the disposable database. Delay Render activation until migration/reseed and DB proof pass; a failed or uncertain step must stop deployment and require reconciliation. Verify the service API deploys the expected immutable digest and check the test origin and routes there. No retry after an uncertain reset. Keep this job disabled until the exact target tuple and reviewed test-main guard exist.
+
+The OVH release uses bootstrap once, then migrations only, and does not depend on this setup. `prod` is migration-only against its own retained database. No provisioning, reset, Render workflow registration or Render deployment is included in this change.

@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { durableEndpointPair, isDurableAuthCanary } from '../app/core/auth/ovh-durable-auth';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import type { PostgresConnectionCredentialsOptions } from 'typeorm/driver/postgres/PostgresConnectionCredentialsOptions';
@@ -38,6 +39,9 @@ export const createTypeOrmOptions = (configService: ConfigService): TypeOrmModul
   const databaseUrl =
     configService.get<string>('DATABASE_URL') ?? configService.get<string>('NEON_DATABASE_URL');
 
+  if (isDurableAuthCanary() && (!durableEndpointPair(process.env, false) || databaseUrl !== process.env.DATABASE_URL)) {
+    throw new Error('OVH durable Auth: runtime target refused.');
+  }
   return {
     type: 'postgres',
     database: configService.get<string>('DB_NAME', 'mej_allegria'),

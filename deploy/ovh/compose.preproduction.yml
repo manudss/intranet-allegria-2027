@@ -1,0 +1,42 @@
+# Private bootstrap supplies the reviewed runtime file and validated candidate slot.
+# No preview flags, migration secrets, host mounts, source builds, or public bind.
+services:
+  api:
+    image: ${ALEGRIA_RUNTIME_IMAGE:?an independently checked immutable manifest is required}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    user: node
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,nosuid,nodev,noexec
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+    logging:
+      driver: local
+      options:
+        max-size: 8m
+        max-file: '2'
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      CORS_ORIGIN: ${ALEGRIA_CANDIDATE_ORIGIN:?reviewed HTTPS origin required}
+      ALEGRIA_PREPROD_STRICT_DB: 'true'
+      NEON_AUTH_DURABLE_CANARY: 'true'
+      PREPROD_DISABLE_EXTERNAL_MAP_SERVICES: 'true'
+      FAMILY_HEALTH_DEMO_OPEN: ''
+      FAMILY_MAIL_PROVIDER: disabled
+    env_file:
+      - path: ${ALEGRIA_RUNTIME_ENV_FILE:?runtime secrets file required}
+        format: raw
+    ports:
+      - '127.0.0.1:${ALEGRIA_SLOT_PORT:?validated local port required}:3000'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+      start_period: 20s

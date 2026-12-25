@@ -1,4 +1,6 @@
-# Deploiement production (GitHub Actions -> Render)
+# Historique : ancien déploiement GitHub Actions vers Render
+
+> Les workflows historiques de publication et de migration Render sont retirés dans le lot de transition OVH. Ne pas suivre les étapes ci-dessous pour déployer. Cet historique ne change pas les services existants. Les previews Render des PR ont leur propre workflow. Voir `deploy/ovh/README.md` pour les limites de la recette OVH.
 
 `main` reste deploye automatiquement. Les builds sont faits sur GitHub Actions,
 les trois fronts sont copies sur les CDN Render du premier compte. La copie

@@ -52,8 +52,27 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Test the Render orchestration scripts
-        run: node --test scripts/*.test.mjs
+      - name: Test delivery contracts without external credentials
+        run: |
+          node --test scripts/*.test.mjs .ci/alegria-release/*.test.mjs deploy/ovh/test-*.cjs
+          for test in deploy/ovh/test-*.py; do python3 -B -I "$test"; done
+
+      - name: Test persistent preproduction bootstrap and migrations on an isolated database
+        run: |
+          set -euo pipefail
+          instance="alegria-persistent-fixture-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run -d --name "$instance" -p 127.0.0.1::5432 \
+            -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 \
+            -c alegria.test_cluster=isolated-persistent-release-v1
+          trap 'docker rm -f "$instance"' EXIT
+          address=$(docker port "$instance" 5432/tcp)
+          [[ "$address" =~ ^127\.0\.0\.1:[1-9][0-9]{3,4}$ ]]
+          for wait in $(seq 1 30); do
+            if docker exec "$instance" pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          OVH_TEST_LOCAL_POSTGRES="postgresql://postgres@$address/postgres" \
+            node --test scripts/ovh-persistent-release.test.mjs
 
       - name: Build public site and mobile PWA
         run: |

@@ -85,6 +85,7 @@ import {
   DELEGATIONS_VEDETTES,
   SANS_DELEGATION,
 } from './delegations-catalog';
+import { insertDelegationsDemo } from './delegations-demo-seed';
 import { insertDocumentLibraryDemo } from './document-library-demo-seed';
 import { insertPlacesDemo, loadPlaceIndex, type PlaceIndex } from './places-demo-seed';
 import { insertTrajetsDemo } from './trajets-demo-seed';
@@ -832,7 +833,6 @@ async function run(): Promise<void> {
     const userRepository = dataSource.getRepository(User);
     const roleRepository = dataSource.getRepository(Role);
     const userRoleRepository = dataSource.getRepository(UserRole);
-    const groupRepository = dataSource.getRepository(Group);
     const volunteerRepository = dataSource.getRepository(Volunteer);
     const participantRepository = dataSource.getRepository(Participant);
     const teamRepository = dataSource.getRepository(Team);
@@ -1042,31 +1042,7 @@ async function run(): Promise<void> {
     // catalogue complet (tous les diocèses de métropole et d'outre-mer,
     // Luxembourg, trois diocèses belges, circonscriptions institutionnelles)
     // plus « Sans délégation », au lieu d'une poignée de groupes génériques.
-    const groupsToCreate: Group[] = CATALOGUE_DELEGATIONS.map((entry, i) =>
-      groupRepository.create({
-        name: entry.name,
-        diocese: entry.diocese,
-        // Aligné sur l'événement (31 oct. au 3 nov. 2027) : une délégation sur
-        // deux arrive la veille au soir ou repart un jour plus tot.
-        arrivalDatetime: new Date(
-          i % 2 === 0 ? '2027-10-31T08:00:00.000Z' : '2027-10-30T18:00:00.000Z',
-        ),
-        departureDatetime: new Date(
-          i % 2 === 0 ? '2027-11-03T17:30:00.000Z' : '2027-11-02T17:30:00.000Z',
-        ),
-        notes: null,
-      }),
-    );
-    groupsToCreate.push(
-      groupRepository.create({
-        name: SANS_DELEGATION.name,
-        diocese: SANS_DELEGATION.diocese,
-        arrivalDatetime: new Date('2027-10-31T08:00:00.000Z'),
-        departureDatetime: new Date('2027-11-03T17:30:00.000Z'),
-        notes: 'Personnes non rattachées : les coordinateurs les répartissent.',
-      }),
-    );
-    const groups = await groupRepository.save(groupsToCreate, { chunk: 200 });
+    const groups = await insertDelegationsDemo(dataSource);
 
     const volunteersToCreate: Volunteer[] = [];
     const volunteersByGroup = new Map<number, Volunteer[]>();

@@ -1,7 +1,7 @@
 # Serveur de demo Alegria sur Oracle Cloud
 
 VM Oracle (essai gratuit) qui fait tourner la demo : PostgreSQL, API, intranet (`/`), site (`/site/`), mobile (`/m/`),
-derriere Caddy (HTTPS automatique). Chaque push sur `main` la met a jour (`.github/workflows/oracle-demo-deploy.yml`).
+derriere Caddy (HTTPS automatique). Le workflow `Oracle demo deploy` est manuel uniquement. Un push sur `main` ne lance plus de deploiement Oracle.
 
 - Dossier sur la VM : `/opt/alegria` (`compose.yml`, `Caddyfile`, `.env`, `backups/`).
 - Sauvegarde PostgreSQL avant chaque deploiement (14 gardees) : `/opt/alegria/backups`.

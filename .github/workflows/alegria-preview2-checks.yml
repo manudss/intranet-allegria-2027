@@ -25,9 +25,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Check scope, access, target, TTL, cleanup and prior first-account tests
+      - name: Check scope, access, target, TTL, cleanup and first-account preview tests
         env:
           RELAY_CHECK_CHANGED_FILES: 'true'
+          RELAY_DEDICATED_BRANCH: ${{ contains(fromJSON('["feat/alegria-preview2","fix/alegria-preview2-publication"]'), github.head_ref || github.ref_name) }}
         run: node --test scripts/alegria-preview2.test.mjs scripts/render-pr-previews.test.mjs
       - uses: actions/setup-go@v5
         with:
@@ -37,10 +38,10 @@ jobs:
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
             .github/workflows/alegria-preview2.yml .github/workflows/alegria-preview2-checks.yml
-          # Validate unchanged legacy shell bodies for Actions syntax, not pre-existing ShellCheck warnings.
+          # Validate the established preview workflow syntax without changing its dispatch.
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= \
             .github/workflows/ci.yml .github/workflows/neon-db.yml .github/workflows/oracle-demo-deploy.yml \
-            .github/workflows/pr-previews.yml .github/workflows/prod-image.yml
+            .github/workflows/pr-previews.yml
 
   image-smoke:
     runs-on: ubuntu-latest
@@ -59,7 +60,7 @@ jobs:
           set -euo pipefail
           docker pull postgres:17
           docker network create --internal alegria-preview2-check
-          trap 'docker rm -f alegria-preview2-db alegria-preview2-app || true; docker network rm alegria-preview2-check || true' EXIT
+          trap 'docker rm -f alegria-preview2-app alegria-preview2-auth alegria-preview2-db || true; docker network rm alegria-preview2-check || true' EXIT
           docker run -d --name alegria-preview2-db --network alegria-preview2-check \
             -e POSTGRES_USER=fixture_user -e POSTGRES_PASSWORD=disposable_fixture -e POSTGRES_DB=neondb postgres:17
           for _ in $(seq 1 30); do
@@ -67,15 +68,32 @@ jobs:
             sleep 2
           done
           docker exec alegria-preview2-db pg_isready -h 127.0.0.1 -U fixture_user -d neondb
-          export DATABASE_URL=postgresql://fixture_user:disposable_fixture@alegria-preview2-db/neondb
-          export DATABASE_URL_DIRECT="$DATABASE_URL"
+          # The exact CI fixture permits only loopback DB settings, with no Neon/remote DSN.
+          # All three processes share the DB container's network namespace on the internal network.
+          auth_env=(
+            -e NODE_ENV=test -e NEON_AUTH_SEED_TARGET=ci-fixture
+            -e NEON_AUTH_BASE_URL=http://127.0.0.1:18729/allegria_auth_preview/auth
+            -e NEON_AUTH_APP_ORIGIN=http://localhost:3000
+            -e NEON_AUTH_SERVICE_EMAIL=ci-fixture@allegria.local
+            -e NEON_AUTH_SERVICE_PASSWORD=local-auth-fixture-only
+          )
+          db_env=(-e DB_HOST=localhost -e DB_PORT=5432 -e DB_USER=fixture_user -e DB_PASSWORD=disposable_fixture -e DB_NAME=neondb)
           export FAMILY_HEALTH_ENCRYPTION_KEY
           FAMILY_HEALTH_ENCRYPTION_KEY=$(openssl rand -base64 32)
-          docker run --rm --network alegria-preview2-check --cap-drop ALL --security-opt no-new-privileges \
-            -e DATABASE_URL -e DATABASE_URL_DIRECT -e DB_SSL=false -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true \
+          docker run -d --name alegria-preview2-auth --network container:alegria-preview2-db \
+            --cap-drop ALL --security-opt no-new-privileges "${auth_env[@]}" \
+            --entrypoint node alegria-preview2-seed scripts/neon-auth-fixture.mjs
+          ready=false
+          for _ in $(seq 1 15); do
+            if docker exec alegria-preview2-auth node -e 'fetch("http://127.0.0.1:18729/health").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))'; then ready=true; break; fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then docker logs alegria-preview2-auth; exit 1; fi
+          docker run --rm --network container:alegria-preview2-db --cap-drop ALL --security-opt no-new-privileges \
+            "${auth_env[@]}" "${db_env[@]}" -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true \
             --entrypoint /bin/sh alegria-preview2-seed -ec 'npm run migration:run && npm run seed:api:small'
-          docker run -d --name alegria-preview2-app --network alegria-preview2-check --memory 512m \
-            -e DATABASE_URL -e DB_SSL=false -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true alegria-preview2-runtime
+          docker run -d --name alegria-preview2-app --network container:alegria-preview2-db --memory 512m \
+            "${auth_env[@]}" "${db_env[@]}" -e FAMILY_HEALTH_ENCRYPTION_KEY -e PREVIEW_DEPLOYMENT=true alegria-preview2-runtime
           docker exec -i alegria-preview2-app node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { setTimeout } from 'node:timers/promises';

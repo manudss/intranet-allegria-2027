@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { FRONTENDS, deploymentManifest, checkFrontend, waitForFrontends } from './check-static-production.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -45,12 +45,11 @@ test('fails closed on timeout or transport failure', async () => {
     sleep: async (ms) => { time += ms; }, timeoutMs: 10, intervalMs: 10, log: () => {},
   }), /Deployment unverified: site, web, mobile/);
 });
-test('production workflow keeps first-account API key out of static job and checks current targets', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/prod-deploy.yml', import.meta.url), 'utf8');
-  const staticJob = workflow.split('  deploy-static:')[1].split('  health:')[0];
-  assert.doesNotMatch(staticJob, /RENDER_API_KEY|render-static-deploy/);
-  assert.match(staticJob, /check-static-production.mjs/);
-  assert.match(staticJob, /github.event.workflow_run.head_sha \|\| github.sha/);
-  for (const { url } of FRONTENDS) assert.ok(workflow.includes(url));
-  assert.match(workflow, /https:\/\/alegria.dss.name\/familles\/espace-famille/);
+test('legacy Render production delivery cannot run as a GitHub workflow', () => {
+  const workflows = new URL('../.github/workflows/', import.meta.url);
+  for (const file of ['prod-image.yml', 'prod-deploy.yml']) assert.equal(existsSync(new URL(file, workflows)), false);
+  for (const file of readdirSync(workflows).filter((x) => /\.ya?ml$/.test(x))) {
+    const body = readFileSync(new URL(file, workflows), 'utf8');
+    assert.doesNotMatch(body, /workflows:.*Prod image|node scripts\/(?:render-prod-deploy|publish-static-dist)\.mjs|secrets\.ALLEGRIA_PROD_DATABASE_URL/, file);
+  }
 });

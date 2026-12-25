@@ -27,8 +27,18 @@ def scenario(mode):
         s.auth = ('rehearsal', config['password'])
 
         def call(method, path, expected, **kwargs):
-            r = s.request(method, f'http://{HOST}:{REST}/3.1/{path}', timeout=5,
-                          allow_redirects=False, **kwargs)
+            # Avoid reusing an idle connection from the local REST worker. Retry reads
+            # only; an interrupted mutation must be reconciled by state before another test.
+            attempts = 3 if method == 'GET' else 1
+            for attempt in range(attempts):
+                try:
+                    r = s.request(method, f'http://{HOST}:{REST}/3.1/{path}', timeout=5,
+                                  allow_redirects=False, headers={'Connection': 'close'}, **kwargs)
+                    break
+                except (requests.ConnectionError, requests.Timeout):
+                    if attempt + 1 == attempts:
+                        raise
+                    time.sleep(0.4 * (attempt + 1))
             if r.status_code not in expected:
                 raise RuntimeError(f'Unexpected synthetic Core status: {r.status_code}')
             return r

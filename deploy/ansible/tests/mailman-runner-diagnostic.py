@@ -48,6 +48,12 @@ except Exception as error:
         for stream in (error.stdout, error.stderr):
             for line in (stream or '').splitlines()[-15:]:
                 print(line[:230], file=sys.stderr)
+        installed = mod.ROOT / 'active.json'
+        if installed.exists():
+            memory = mod.compose(installed, 'exec', '-T', mod.SERVICE, 'cat', '/sys/fs/cgroup/memory.events', check=False)
+            for line in memory.stdout.splitlines():
+                if line.startswith(('oom ', 'oom_kill ', 'max ')):
+                    print('Throwaway memory: ' + line[:80], file=sys.stderr)
     for path in (mod.ROOT / 'active.json', mod.ROOT / 'next.json'):
         if path.exists():
             print(f'Throwaway {path.name}: root owner={path.stat().st_uid == 0}, mode={path.stat().st_mode & 0o777:o}', file=sys.stderr)

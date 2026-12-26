@@ -1,0 +1,91 @@
+---
+- name: Install only the new Alegria private production slot
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    scratch: /run/alegria-neon-newprod-deploy
+    candidate: "{{ lookup('ansible.builtin.env', 'NEON_PROD_CANDIDATE') }}"
+    runtime: "{{ lookup('ansible.builtin.env', 'NEON_PROD_RUNTIME') }}"
+    migrator: "{{ lookup('ansible.builtin.env', 'NEON_PROD_MIGRATOR') }}"
+    fingerprint: "{{ lookup('ansible.builtin.env', 'NEON_PROD_FINGERPRINT') }}"
+  tasks:
+    - name: Require exact GitHub deployment stage and immutable image inputs
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env', 'ISOLATED_EDGE_STAGE') == 'neon-prod-slot-private-only'
+          - candidate is match('^[a-f0-9]{40}$')
+          - runtime is match('^sha256:[a-f0-9]{64}$')
+          - migrator is match('^sha256:[a-f0-9]{64}$')
+          - runtime != migrator
+          - fingerprint is match('^[a-f0-9]{64}$')
+    - name: Confirm the independent test API before changing the new slot
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false
+    - name: Check exclusive scratch directory does not already exist
+      ansible.builtin.stat:
+        path: '{{ scratch }}'
+        follow: false
+      register: prior_scratch
+    - name: Stop rather than reusing existing scratch
+      ansible.builtin.assert:
+        that: not prior_scratch.stat.exists
+    - name: Run reviewed private-only installation and remove all temporary inputs
+      block:
+        - name: Create root-only volatile scratch
+          ansible.builtin.file:
+            path: '{{ scratch }}'
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Copy the reviewed candidate launch configuration
+          ansible.builtin.copy:
+            src: '{{ item }}'
+            dest: '{{ scratch }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0644'
+          loop:
+            - neon_prod_slot_deploy.sh
+            - neon_prod_slot_bootstrap.mjs
+            - neon_prod_slot_unseal.py
+            - neon_prod_slot_compose.yml
+            - neon_prod_slot_smoke.sh
+            - neon_prod_slot_check.cjs
+        - name: Copy only the sealed packet and short-lived GHCR job input, without logging
+          ansible.builtin.copy:
+            src: "{{ lookup('ansible.builtin.env', 'NEON_PROD_PACKET_DIR') }}/{{ item }}"
+            dest: '{{ scratch }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0600'
+          loop: ['packet', 'registry-token', 'registry-actor']
+          no_log: true
+          diff: false
+        - name: Attest images and Neon identity, migrate without seeds and smoke API and three shells only on loopback
+          ansible.builtin.command:
+            argv: ['/bin/bash', '{{ scratch }}/neon_prod_slot_deploy.sh', '{{ candidate }}', '{{ runtime }}', '{{ migrator }}', '{{ fingerprint }}', '{{ scratch }}']
+          no_log: true
+        - name: Return only fixed success evidence without credentials or private content
+          ansible.builtin.debug:
+            msg: 'New private production verified: tested digests, new Neon branch and two scoped roles, migrations without seed, three frontends, protected API, managed mode and allowed origins. Nothing published.'
+      always:
+        - name: Remove only temporary deployment inputs
+          ansible.builtin.file:
+            path: '{{ scratch }}'
+            state: absent
+        - name: Check independent test API remains healthy
+          ansible.builtin.uri:
+            url: http://127.0.0.1:18081/health
+            status_code: [200]
+            follow_redirects: none
+            use_proxy: false
+          changed_when: false

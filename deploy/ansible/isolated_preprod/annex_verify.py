@@ -24,7 +24,8 @@ def probe():
         sc,_,body=get(host,'/config.js')
         return sc==200 and b'config' in body and get(host,'/')[0]==200
     if phase=='mailpit':
-        return get(host,'/')[0]==401 and get(host,'/api/v1/search?query=readonly-smoke')[0]==401 and get(host,'/api/v1/send')[0]==404
+        status,headers,_=get(host,'/')
+        return status==401 and headers.get('cache-control')=='no-store' and headers.get('referrer-policy')=='no-referrer' and headers.get('x-robots-tag')=='noindex, nofollow' and get(host,'/api/v1/search?query=readonly-smoke')[0]==401 and get(host,'/api/v1/send')[0]==404
     return False
 
 dns()

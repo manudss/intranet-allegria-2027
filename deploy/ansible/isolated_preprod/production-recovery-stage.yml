@@ -1,0 +1,73 @@
+---
+- name: Stage only the former immutable production files and host-owned credential transport
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    payload: /run/alegria-production-recovery-stage
+    root_path: /opt/alegria-production
+  tasks:
+    - name: Check exact inventory and host transport handoff only
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','OVH_PROD_RECOVERY_OPERATION') == 'host-only-no-secrets'
+    - name: Confirm the independent preproduction test API before any staging
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false
+    - name: Confirm the historical production loopback is free
+      ansible.builtin.command:
+        argv: ['/usr/bin/ss','-H','-ltn','sport = :18086']
+      register: bound
+      failed_when: bound.stdout | trim | length != 0
+      changed_when: false
+    - name: Stage immutable files and create a host-owned transport receipt
+      block:
+        - name: Create private scratch location only
+          ansible.builtin.file:
+            path: '{{ payload }}'
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Stage the exact reviewed files in scratch
+          ansible.builtin.copy:
+            src: '{{ lookup("ansible.builtin.env","OVH_PROD_RECOVERY_LOCAL_BUNDLE") }}/{{ item }}'
+            dest: '{{ payload }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0600'
+          loop: ['install.sh','deploy.sh','smoke.sh','compose.yml','check-database.cjs','historical-8452323.sha256','stage-recovery-key.sh']
+        - name: Check the five exact historical artifact hashes before execution
+          ansible.builtin.command:
+            argv: ['/usr/bin/sha256sum','--check','historical-8452323.sha256']
+            chdir: '{{ payload }}'
+          changed_when: false
+        - name: Reuse the reviewed historical install-only entrypoint
+          ansible.builtin.command:
+            argv: ['/bin/bash','{{ payload }}/install.sh','--stage']
+        - name: Prepare only the one-time and host-root owned transport key
+          ansible.builtin.command:
+            argv: ['/bin/bash','{{ payload }}/stage-recovery-key.sh']
+          register: transport
+        - name: Emit only the verified public transport receipt
+          ansible.builtin.debug:
+            msg: '{{ transport.stdout_lines | select("match", "^PROD_RECOVERY_HOST_KEY_PUBLIC_DER_B64=[A-Za-z0-9+/=]+$") | list }}'
+      always:
+        - name: Remove only this stage scratch, never later production state
+          ansible.builtin.file:
+            path: '{{ payload }}'
+            state: absent
+    - name: Confirm independent test health after staging
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false

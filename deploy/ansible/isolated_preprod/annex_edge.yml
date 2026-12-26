@@ -1,0 +1,41 @@
+---
+- name: Add only the selected healthy auxiliary origin to the active edge
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    service_to_add: "{{ lookup('ansible.builtin.env','OVH_EDGE_ANNEX') }}"
+    origins:
+      cloud: { url: 'http://127.0.0.1:18083/status.php', name: 'cloud.alegria2027.fr', status: 200 }
+      visio: { url: 'http://127.0.0.1:18082/config.js', name: 'visio.alegria2027.fr', status: 200 }
+      mailpit: { url: 'http://127.0.0.1:18085/', name: 'mailpit.alegria2027.fr', status: 401 }
+  tasks:
+    - name: Require fixed SSH target and one exact annex choice
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - service_to_add in origins
+    - name: Require healthy private origination before touching Caddy
+      ansible.builtin.uri:
+        url: '{{ origins[service_to_add].url }}'
+        headers:
+          Host: '{{ origins[service_to_add].name }}'
+        status_code: '{{ [origins[service_to_add].status] }}'
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false
+    - name: Validate the complete live edge and add only the authorized annex fragment
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3','-','{{ service_to_add }}']
+        stdin: "{{ lookup('ansible.builtin.file','append_annex_edge.py') }}"
+      register: add
+      changed_when: "'Only the requested annex host was added' in add.stdout"
+    - name: Check that the unrelated test application still responds
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:18081/health'
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false

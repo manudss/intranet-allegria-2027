@@ -1,0 +1,15 @@
+---
+- name: Inspect the exact managed seed journal without retry or mutation
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Protected host journal and read-only SQL
+      ansible.builtin.script: neon_managed_seed_readonly.py
+      args:
+        executable: /usr/bin/python3
+      changed_when: false
+      register: result
+    - ansible.builtin.debug:
+        msg: '{{ result.stdout | trim | from_json }}'

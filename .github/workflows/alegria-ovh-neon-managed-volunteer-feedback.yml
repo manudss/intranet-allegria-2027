@@ -3,7 +3,7 @@ on:
   push:
     branches: [review/alegria-preprod-ovh-authoff-dec26]
     paths: [.github/workflows/alegria-ovh-neon-managed-volunteer-feedback.yml, deploy/ansible/isolated_preprod/neon-managed-volunteer-feedback-return.txt]
-# Report which named guard stopped the exact preflight, without recording request details.
+# Check protected socket metadata against the original broker creation contract before staging.
 permissions:
   contents: read
   actions: read

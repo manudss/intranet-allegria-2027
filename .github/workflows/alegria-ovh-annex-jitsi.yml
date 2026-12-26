@@ -29,6 +29,6 @@ jobs:
           ISOLATED_OVH_SSH_HOST_PIN: ${{ secrets.ISOLATED_OVH_SSH_HOST_PIN }}
           OVH_ANNEX_PHASE: jitsi-loopback-web-ovh-media-only
           OVH_ANNEX_JITSI_KIT_B64: ${{ secrets.OVH_ANNEX_JITSI_KIT_B64 }}
-          OVH_ANNEX_JITSI_ORGANIZER_PASSWORD: ${{ secrets.OVH_ANNEX_JITSI_ORGANIZER_PASSWORD }}
-          OVH_ANNEX_CLOUD_RECEIPT: '51931330190'
+          OVH_ANNEX_JITSI_RECOVERY_RECEIPT: '51932060601'
+          OVH_ANNEX_CLOUD_RECEIPT: '51931330190-reconciled-51932060601'
         run: bash deploy/ansible/isolated_preprod/annex_jitsi_run.sh

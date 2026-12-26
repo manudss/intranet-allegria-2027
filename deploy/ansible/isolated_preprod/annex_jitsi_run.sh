@@ -46,8 +46,14 @@ export OVH_ANNEX_JITSI_KIT_PATH="$tmp/jitsi-kit"
 export OVH_ANNEX_JITSI_ORGANIZER_PATH="$tmp/jitsi-password"
 /usr/bin/python3 -I deploy/ansible/isolated_preprod/prepare_jitsi_kit.py "$OVH_ANNEX_JITSI_KIT_PATH"
 unset OVH_ANNEX_JITSI_KIT_B64
-printf '%s' "${OVH_ANNEX_JITSI_ORGANIZER_PASSWORD:?}" > "$OVH_ANNEX_JITSI_ORGANIZER_PATH"
-unset OVH_ANNEX_JITSI_ORGANIZER_PASSWORD
+if [[ "${OVH_ANNEX_JITSI_RECOVERY_RECEIPT:-}" == 51932060601 ]]; then
+  [[ -z "${OVH_ANNEX_JITSI_ORGANIZER_PASSWORD:-}" ]]
+  unset OVH_ANNEX_JITSI_ORGANIZER_PATH OVH_ANNEX_JITSI_ORGANIZER_PASSWORD
+else
+  [[ -z "${OVH_ANNEX_JITSI_RECOVERY_RECEIPT:-}" ]]
+  printf '%s' "${OVH_ANNEX_JITSI_ORGANIZER_PASSWORD:?}" > "$OVH_ANNEX_JITSI_ORGANIZER_PATH"
+  unset OVH_ANNEX_JITSI_ORGANIZER_PASSWORD
+fi
 if ! "$bin/ansible-playbook" -i "$tmp/inventory" deploy/ansible/isolated_preprod/annex_jitsi.yml > "$tmp/jitsi.log" 2>&1; then
   awk '/^TASK /{task=$0} /^fatal:/{print task}' "$tmp/jitsi.log" >&2
   echo 'Jitsi setup failed; do not publish HTTPS or reset the organizer. Reconcile the protected local state.' >&2

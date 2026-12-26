@@ -19,6 +19,10 @@ def add():
     if identities():
         print('Organizer already present; no secret read and no reset.')
         return
+    if sys.argv[1:] == ['--require-existing']:
+        raise ValueError('verified organizer disappeared; refuse to recreate it')
+    if sys.argv[1:]:
+        raise ValueError('unrecognized organizer action')
     st=PASSWORD.lstat()
     if not stat.S_ISREG(st.st_mode) or st.st_uid!=0 or stat.S_IMODE(st.st_mode)!=0o600:
         raise ValueError('unprotected organizer source')

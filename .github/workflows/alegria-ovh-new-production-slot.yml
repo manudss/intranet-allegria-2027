@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/ansible-ovh"
           "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
-      - name: Prepare only the new loopback slot and a VPS-owned transport key
+      - name: Prepare only verified-free loopback port 18090 and a VPS-owned transport key
         env:
           ISOLATED_OVH_SSH_PRIVATE_KEY: ${{ secrets.ISOLATED_OVH_SSH_PRIVATE_KEY }}
           ISOLATED_OVH_SSH_HOST_PIN: ${{ secrets.ISOLATED_OVH_SSH_HOST_PIN }}

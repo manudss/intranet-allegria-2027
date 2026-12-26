@@ -10,7 +10,7 @@
         set -euo pipefail
         umask 077
         [[ $(id -u) == 0 ]]
-        [[ -z $(ss -Hlt 'sport = :18088') ]]
+        [[ -z $(ss -Hlt 'sport = :18090') ]]
         [[ $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) -gt 1572864 ]]
         test -f /opt/alegria-production/runtime.env
         test -f /opt/alegria-production/identity.env

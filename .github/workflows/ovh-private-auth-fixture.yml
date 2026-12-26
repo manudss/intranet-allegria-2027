@@ -1,0 +1,51 @@
+name: OVH private Better Auth fixture
+
+on:
+  push:
+    branches: [review/alegria-ovh-private-auth-dec26]
+    paths:
+      - '.github/workflows/ovh-private-auth-fixture.yml'
+      - 'deploy/ovh/self-hosted-auth/**'
+      - 'apps/api/src/app/core/auth/**'
+      - 'apps/api/src/database/seeds/ovh-managed-demo-seed.ts'
+  pull_request:
+    paths:
+      - '.github/workflows/ovh-private-auth-fixture.yml'
+      - 'deploy/ovh/self-hosted-auth/**'
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Install the pinned provider without lifecycle scripts
+        working-directory: deploy/ovh/self-hosted-auth
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prove closed installation, session and stop on an empty fixture
+        working-directory: deploy/ovh/self-hosted-auth
+        run: |
+          set -euo pipefail
+          instance="alegria-private-auth-fixture-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --detach --name "$instance" --publish 127.0.0.1::5432 \
+            --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_USER=fixture_admin \
+            --env POSTGRES_DB=alegria_private_auth_fixture postgres:18 \
+            -c alegria.test_cluster=private-auth-fixture
+          trap 'docker rm -f "$instance"' EXIT
+          address=$(docker port "$instance" 5432/tcp)
+          [[ "$address" =~ ^127\.0\.0\.1:[1-9][0-9]{3,4}$ ]]
+          ready=0
+          for _ in {1..30}; do
+            if docker exec "$instance" pg_isready -h 127.0.0.1 -U fixture_admin -d alegria_private_auth_fixture; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          OVH_SELF_HOSTED_AUTH_FIXTURE_DATABASE_URL="postgresql://fixture_admin@$address/alegria_private_auth_fixture" node --test *.test.mjs

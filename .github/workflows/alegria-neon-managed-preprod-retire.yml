@@ -1,0 +1,34 @@
+name: Retire only the three temporary unbound auth users after test cutover
+on:
+  push:
+    branches: [review/alegria-neon-managed-preprod-dec26]
+    paths: ['.github/workflows/alegria-neon-managed-preprod-retire.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: alegria-ovh-managed-preprod-provider
+  cancel-in-progress: false
+jobs:
+  exact-capture:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-neon-managed-preprod-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-managed-preprod
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Match exact private and public proofs before temporary-provider cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for row in 51962308936:3a881192af52fbcc1b195531c75f68682f809a14 51962569167:bf5443e5ba28ae9ee4ab851fc821ee9e060e44f2; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/${row%%:*}" | jq -e --arg pin "${row#*:}" '.head_sha==$pin and .conclusion=="success" and .run_attempt==1' > "$RUNNER_TEMP/verified-${row%%:*}.json"
+          done
+      - name: Retire only the matching temporary Better Auth subjects without touching the business database
+        env:
+          NEON_MANAGED_PREPROD_API_KEY: ${{ secrets.NEON_MANAGED_PREPROD_API_KEY }}
+        run: node .ci/alegria-release/neon-managed-preprod-operator.mjs

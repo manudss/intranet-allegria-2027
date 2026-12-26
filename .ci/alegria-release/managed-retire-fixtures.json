@@ -1,0 +1,17 @@
+{
+  "exactTemporary": {
+    "recette-op-2612-x71q@test.alegria2027.fr": {
+      "subject_sha256": "eea557c000685344c9c6f86d66f2f82c68e1b5f8fc14d23e306a7011c568041c",
+      "role": "admin"
+    },
+    "pilot-seed-2612-m84r@test.alegria2027.fr": {
+      "subject_sha256": "5dcdfc29b09d3aeddbb6a604688c7d22609809b8ef1524dd453944c741631443",
+      "role": "user"
+    },
+    "controle.mailpit.2612-n47t@test.alegria2027.fr": {
+      "subject_sha256": "ce776d3e5abb764eabccc34c67620c3c31b9a985a6c88a2802ff9a0b30870acb",
+      "role": "user"
+    }
+  },
+  "seedPairsSha256": "f0525b374ea137e7976029561f1a58785c876f79f795ab15391905fb366563d8"
+}

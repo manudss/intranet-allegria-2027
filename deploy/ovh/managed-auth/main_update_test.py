@@ -31,13 +31,15 @@ class MixedAdoptionTests(unittest.TestCase):
         p('OPS',new=self.root);stack.enter_context(patch.object(receiver.os,'geteuid',return_value=0))
         p('check');p('locks',side_effect=contextlib.nullcontext);p('root_bytes',side_effect=lambda *a:self.edge)
         p('obj',side_effect=lambda file:self.objects[file.name]);self.cmd=p('cmd',side_effect=self.command)
+        self.stopped=[]
         self.install=p('install_edge',side_effect=self.install_fixture);self.inspect=p('inspect_release')
         self.migrate=p('migration',side_effect=self.migration);self.stage=p('run_slot');self.put=p('put',side_effect=self.write_fixture)
         p('compose_slot',return_value=(('fixture-compose',),{}));p('checks',side_effect=self.checks);self.get=p('request',side_effect=self.request_fixture)
 
     def command(self,*args,**kwargs):
         if args[0]=='/usr/bin/ss':return '\n'.join(f'LISTEN 0 10 127.0.0.1:{port} 0.0.0.0:*' for port in sorted(self.occupied))
-        if args[0]=='fixture-compose' or args[3:5]==('ps','-a'):return ''
+        if args[3:4] in (('stop',),('rm',)):self.stopped.append(args);return ''
+        if args[0]=='fixture-compose' or args[3:5]==('ps','-a'):return 'abcdef123456' if any('service=' in a for a in args) else ''
         if args[3:4]==('inspect',):return 'unchanged-production-fixture running'
         raise AssertionError(args)
 
@@ -86,6 +88,21 @@ class MixedAdoptionTests(unittest.TestCase):
         self.assertFalse((self.root/'pending.json').exists())
         for h,p in ADOPTION_ROUTES.items():self.get.assert_any_call(h.decode(),'/health',p)
         self.assertFalse(any('stop' in call.args or 'rm' in call.args for call in self.cmd.call_args_list))
+
+    def test_second_update_keeps_the_mixed_routing_usable_and_never_retires_it(self):
+        initial=self.objects['active.json']
+        with contextlib.redirect_stdout(io.StringIO()):receiver.main(self.release)
+        self.assertEqual(self.objects['standby.json'],initial)
+        self.assertEqual(self.objects['edge.before.caddy'],self.raw)
+        self.assertEqual(self.stopped,[])
+        self.source='9'*40
+        second={**self.release,'source_sha':self.source,'workflow_sha':self.source,'run_id':502}
+        with contextlib.redirect_stdout(io.StringIO()):receiver.main(second)
+        self.assertEqual(self.objects['active.json']['port'],18091)
+        self.assertEqual(self.objects['standby.json']['port'],18090)
+        self.assertEqual(self.stopped,[])
+        self.assertTrue(all('alegria-legacy-mixed' not in ' '.join(str(x) for x in call) for call in self.cmd.call_args_list))
+        self.assertEqual(self.edge.count(b'\treverse_proxy 127.0.0.1:18091\n'),3)
 
 
 if __name__=='__main__':unittest.main()

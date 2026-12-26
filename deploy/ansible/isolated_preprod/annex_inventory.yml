@@ -15,7 +15,7 @@
       ansible.builtin.command:
         argv: ['/usr/bin/python3','-']
         stdin: |
-          import json, pathlib, shutil, subprocess, os
+          import json, pathlib, shutil, subprocess, os, hashlib, re
           def output(*cmd):
               return subprocess.check_output(cmd, text=True).strip()
           mem = {k.strip():int(v.split()[0])//1024 for k,v in (x.split(':',1) for x in pathlib.Path('/proc/meminfo').read_text().splitlines()) if k in ('MemTotal','MemAvailable','SwapTotal','SwapFree')}
@@ -33,7 +33,42 @@
           live = [n for n in output('docker','ps','--format',container_format).splitlines() if n.startswith(safe_projects)]
           readonly_paths = ('/opt/alegria-production/runtime.env','/opt/alegria-production/migration.env','/opt/alegria-production/identity.env','/opt/alegria-production/.cutover-approved')
           configured = {k:pathlib.Path(k).is_file() for k in readonly_paths}
-          print(json.dumps({'live_service_names':live,'production_configuration_present':configured,'memory_mib':mem,'disk_available_gib':shutil.disk_usage('/var/lib/docker').free//2**30,'cores':os.cpu_count(),'listeners':listening,'caddy_vhosts':hosts,'state_paths_present':states,'matching_named_volumes':len(names)},sort_keys=True))
+          def optional(*cmd):
+              try:
+                  res=subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=True)
+                  return res.stdout[:20000].strip()
+              except (subprocess.SubprocessError,OSError): return ''
+          listing=(chr(123)*2+'.Names'+chr(125)*2)+'\t'+(chr(123)*2+'.Image'+chr(125)*2)
+          services={}
+          for line in output('docker','ps','--format',listing).splitlines():
+              name,image=line.split('\t',1)
+              if not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}',name) or not re.fullmatch(r'[A-Za-z0-9_./:@-]{1,180}',image): continue
+              kind=next((key for key,exp in {'nextcloud':r'(^|/)nextcloud:', 'jitsi':r'(^|/)jitsi/', 'mailpit':r'(^|/)mailpit:'}.items() if re.search(exp,image)),None)
+              if kind: services.setdefault(kind,[]).append({'name':name,'image':image})
+          nextcloud={}
+          if len(services.get('nextcloud',[]))==1:
+              nc=services['nextcloud'][0]['name']
+              php=optional('docker','exec',nc,'php','-r','echo PHP_VERSION;')
+              if re.fullmatch(r'[0-9][0-9A-Za-z.+_-]{1,30}',php): nextcloud['php']=php
+              try:
+                  status=json.loads(optional('docker','exec','--user','www-data',nc,'php','/var/www/html/occ','status','--output=json'))
+                  nextcloud['version']={k:str(status[k])[:40] for k in ('version','versionstring','maintenance','installed') if k in status}
+              except (ValueError,TypeError): nextcloud['version']='unverified'
+              try:
+                  apps=json.loads(optional('docker','exec','--user','www-data',nc,'php','/var/www/html/occ','app:list','--output=json'))
+                  nextcloud['apps']={n:{kind:str(apps.get(kind,{}).get(n))[:32] for kind in ('enabled','disabled')} for n in ('user_oidc','collectives','circles')}
+              except (ValueError,TypeError): nextcloud['apps']='unverified'
+          slot=pathlib.Path('/opt/alegria-production-neon')
+          marker={key:(slot/key).is_file() for key in ('.transport-lock','.transport-private.pem','identity.env','runtime.env','migration.env','.roles-committed','compose.yml','.release-pending','.release-current')}
+          marker['scratch']=pathlib.Path('/run/alegria-neon-newprod-deploy').is_dir()
+          marker['prior_release_listener']=listening['tcp/18086']
+          if marker['.transport-private.pem']:
+              pub=subprocess.run(['/usr/bin/openssl','pkey','-in',str(slot/'.transport-private.pem'),'-pubout','-outform','DER'],capture_output=True,timeout=7,check=True).stdout
+              marker['transport_key_matches_receipt']=hashlib.sha256(pub).hexdigest()=='7a9738f3b5f35b9864ea3434c385518f164099072fcc6b70bf50f121c2340566'
+          image_repo='ghcr.io/manudss/intranet-allegria-2027-vps-production@'
+          digests={'core_runtime':'sha256:d0f472f2dc24c723c7fb746604422a7083fae41dfdc549456f320053ef96dfd1','core_migration':'sha256:d62882031f4137b9092cf6d0ad294f3c298feb32d2922aa51c96dfc475dbcd4d'}
+          marker['candidate_images_cached']={k:bool(optional('docker','image','inspect','--format',chr(123)*2+'.Id'+chr(125)*2,image_repo+v)) for k,v in digests.items()}
+          print(json.dumps({'live_service_names':live,'production_configuration_present':configured,'memory_mib':mem,'disk_available_gib':shutil.disk_usage('/var/lib/docker').free//2**30,'cores':os.cpu_count(),'listeners':listening,'caddy_vhosts':hosts,'state_paths_present':states,'matching_named_volumes':len(names),'new_slot':marker,'annex_images':services,'nextcloud':nextcloud},sort_keys=True))
       vars:
         ansible_python_interpreter: /usr/bin/python3
       register: inventory_read

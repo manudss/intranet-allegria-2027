@@ -1,1 +1,2 @@
 Reconcile the private slot attempt: read port occupancy and root-owned slot existence, without secret content.
+2026-12-26T23:25+01:00: read-only reconciliation of newly staged production loopback and live auxiliary service versions.

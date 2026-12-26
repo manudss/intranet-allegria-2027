@@ -1,0 +1,86 @@
+---
+- name: Install the scoped launcher and leave production ingress closed
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /run/alegria-neon-prod-broker-install
+    review: "{{ lookup('ansible.builtin.env', 'BROKER_REVIEW_SRC') }}"
+  tasks:
+    - name: Require the fixed workflow scope and review source
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env', 'ISOLATED_EDGE_STAGE') == 'neon-prod-broker-dark-bootstrap'
+          - review is match('^/home/runner/work/[a-zA-Z0-9._/-]+/release-src$')
+    - name: Check exclusive scratch does not exist
+      ansible.builtin.stat:
+        path: '{{ root }}'
+        follow: false
+      register: prior_scratch
+    - name: Stop rather than reusing previous scratch
+      ansible.builtin.assert:
+        that: not prior_scratch.stat.exists
+    - name: Install reviewed broker without public routes
+      block:
+        - name: Prepare volatile private scratch paths
+          ansible.builtin.file:
+            path: '{{ item }}'
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+          loop:
+            - '{{ root }}'
+            - '{{ root }}/deploy'
+            - '{{ root }}/deploy/production'
+            - '{{ root }}/deploy/production/release-cycle'
+        - name: Copy the validated public broker key
+          ansible.builtin.copy:
+            src: neon_prod_broker_bootstrap.pub
+            dest: '{{ root }}/broker.pub'
+            mode: '0644'
+            owner: root
+            group: root
+        - name: Copy the approved dark bootstrap wrapper
+          ansible.builtin.copy:
+            src: neon_prod_broker_bootstrap.sh
+            dest: '{{ root }}/bootstrap.sh'
+            mode: '0644'
+            owner: root
+            group: root
+        - name: Copy only broker files from the reviewed commit
+          ansible.builtin.copy:
+            src: '{{ review }}/deploy/production/{{ item }}'
+            dest: '{{ root }}/deploy/production/{{ item }}'
+            mode: '0644'
+            owner: root
+            group: root
+          loop:
+            - release-cycle/install-broker.sh
+            - release-cycle/broker.py
+            - release-cycle/migration-inventory.cjs
+            - check-database.cjs
+            - smoke.sh
+        - name: Install the broker and an empty import without exposing the new slot
+          ansible.builtin.command:
+            argv: ['/bin/bash', '{{ root }}/bootstrap.sh', '{{ root }}']
+          register: dark
+          no_log: true
+        - name: Emit only bounded successful evidence
+          ansible.builtin.debug:
+            msg: '{{ dark.stdout_lines | select("equalto", "Dedicated broker installed. Caddy route tree unchanged. First slot ready; active_sha=none.") | list }}'
+      always:
+        - name: Remove only the temporary installer scratch directory
+          ansible.builtin.file:
+            path: '{{ root }}'
+            state: absent
+        - name: Confirm independent test API remains healthy
+          ansible.builtin.uri:
+            url: http://127.0.0.1:18081/health
+            status_code: [200]
+            follow_redirects: none
+            use_proxy: false
+          changed_when: false

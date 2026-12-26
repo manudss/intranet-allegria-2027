@@ -56,7 +56,7 @@ compose=(docker compose --env-file /dev/null --project-name alegria-production-n
 printf 'target=%s\nruntime=%s\nmigration=%s\n' "$sha" "$PROD_RUNTIME_IMAGE" "$image" > .release-pending
 install -d -m 0700 logs
 log=$(mktemp "logs/migration-$sha.XXXXXXXX")
-docker run "${oslimit[@]}" --user node --env-file migration.env -e NODE_ENV=production \
+docker run "${oslimit[@]}" --user node --env-file migration.env --env-file identity.env -e NODE_ENV=production \
   -e ALEGRIA_PRODUCTION_STRICT_DB=true "$image" npm run migration:run > "$log" 2>&1
 verified=false
 stop_unverified() {

@@ -46,7 +46,7 @@ readarray -t release < deploy/ansible/isolated_preprod/neon_prod_slot_release.tx
 export NEON_PROD_CANDIDATE=${release[0]} NEON_PROD_RUNTIME=${release[1]} NEON_PROD_MIGRATOR=${release[2]} NEON_PROD_FINGERPRINT=${release[3]}
 [[ "$NEON_PROD_CANDIDATE" =~ ^[a-f0-9]{40}$ && "$NEON_PROD_RUNTIME" =~ ^sha256:[a-f0-9]{64}$ && "$NEON_PROD_MIGRATOR" =~ ^sha256:[a-f0-9]{64}$ && "$NEON_PROD_FINGERPRINT" =~ ^[a-f0-9]{64}$ ]]
 [[ "${NEON_PROD_SLOT_CIPHERTEXT:?}" =~ ^[A-Za-z0-9+/]{512}$ ]]
-for pair in '52014147952 ci.yml' '52014147967 vps-production.yml'; do
+for pair in '52015861913 ci.yml' '52015861911 vps-production.yml'; do
   read -r run workflow <<< "$pair"
   gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e \
     --arg sha "$NEON_PROD_CANDIDATE" --arg path ".github/workflows/$workflow" --arg repo "$GITHUB_REPOSITORY" \

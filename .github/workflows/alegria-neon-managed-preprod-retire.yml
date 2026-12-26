@@ -31,4 +31,4 @@ jobs:
       - name: Retire only the matching temporary Better Auth subjects without touching the business database
         env:
           NEON_MANAGED_PREPROD_API_KEY: ${{ secrets.NEON_MANAGED_PREPROD_API_KEY }}
-        run: node .ci/alegria-release/neon-managed-preprod-operator.mjs
+        run: node .ci/alegria-release/neon-managed-preprod-retire.mjs

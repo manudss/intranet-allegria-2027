@@ -1,0 +1,119 @@
+---
+- name: Confirm exact isolated OVH inventory and existing preproduction installation
+  ansible.builtin.assert:
+    that:
+      - ansible_host == 'vps-ea2c908c.vps.ovh.net'
+      - groups['alegria_ovh_managed_main'] | length == 1
+      - alegria_managed_main_public_key is match('^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}$')
+    fail_msg: Refusing to install the managed OVH receiver outside its exact target or without a dedicated key.
+- name: Check pre-existing root marker and isolated application credentials
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    follow: false
+  register: managed_markers
+  loop:
+    - /opt/alegria-managed-neon-preprod/runtime.env
+    - /opt/alegria-managed-neon-preprod/migration.env
+    - /opt/alegria-managed-neon-preprod/edge.complete.json
+    - /opt/alegria-managed-neon-preprod/seed.complete.json
+- name: Require the protected installation evidence
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+      - item.stat.uid == 0
+      - item.stat.gid == 0
+      - item.stat.mode == '0600'
+  loop: '{{ managed_markers.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+- name: Create a home and SSH directory only root can change
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '{{ item.mode }}'
+  loop:
+    - {path: /opt/alegria-managed-neon-preprod/main-release-v1, mode: '0700'}
+    - {path: /var/lib/alegria-ovh-main, mode: '0755'}
+    - {path: /var/lib/alegria-ovh-main/.ssh, mode: '0755'}
+- name: Create dedicated release ingress without interactive password or a writable home
+  ansible.builtin.user:
+    name: alegria-ovh-main
+    system: true
+    create_home: false
+    home: /var/lib/alegria-ovh-main
+    shell: /bin/sh
+    password_lock: true
+- name: Install the reviewed root release files from this exact checkout
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/../ovh/managed-auth/{{ item }}'
+    dest: '/opt/alegria-managed-neon-preprod/main-release-v1/{{ item }}'
+    owner: root
+    group: root
+    mode: '0600'
+    force: false
+  loop:
+    - main_update.py
+    - update_contract.py
+    - compose.release.yml
+- name: Install the immutable compose file under its expected host name
+  ansible.builtin.copy:
+    src: /opt/alegria-managed-neon-preprod/main-release-v1/compose.release.yml
+    dest: /opt/alegria-managed-neon-preprod/main-release-v1/compose.yml
+    remote_src: true
+    owner: root
+    group: root
+    mode: '0600'
+    force: false
+- name: Install disabled gate; never overwrite an existing operator policy
+  ansible.builtin.copy:
+    dest: /opt/alegria-managed-neon-preprod/main-release-v1/policy.json
+    content: |
+      {"schema":"alegria-main-managed-policy-v1","enabled":false,"repo":"manudss/intranet-allegria-2027","branch":"refs/heads/main","target":["br-shy-tooth-bhi2mm60","ep-falling-boat-bhax47ko","allegria_auth_preprod"]}
+    owner: root
+    group: root
+    mode: '0600'
+    force: false
+- name: Install the fixed root entry point, which cannot accept arbitrary arguments
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/alegria-ovh-managed-main-root
+    owner: root
+    group: root
+    mode: '0755'
+    content: |
+      #!/bin/sh
+      set -eu
+      test "$#" -eq 0
+      export SSH_ORIGINAL_COMMAND=alegria-managed-update-v1
+      exec /usr/bin/python3 -I -B -c 'import sys,runpy; sys.path.insert(0,"/opt/alegria-managed-neon-preprod/main-release-v1"); runpy.run_path("/opt/alegria-managed-neon-preprod/main-release-v1/main_update.py",run_name="__main__")'
+- name: Install the authenticated SSH forced command
+  ansible.builtin.copy:
+    dest: /usr/local/bin/alegria-ovh-managed-main-ingress
+    owner: root
+    group: root
+    mode: '0755'
+    content: |
+      #!/bin/sh
+      set -eu
+      test "${SSH_ORIGINAL_COMMAND-}" = alegria-managed-update-v1
+      exec /usr/bin/sudo -n /usr/local/sbin/alegria-ovh-managed-main-root
+- name: Permit solely the argument-free managed OVH command for this user
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/82-alegria-ovh-managed-main
+    owner: root
+    group: root
+    mode: '0440'
+    validate: '/usr/sbin/visudo -cf %s'
+    content: |
+      alegria-ovh-main ALL=(root) NOPASSWD:NOSETENV: /usr/local/sbin/alegria-ovh-managed-main-root ""
+- name: Register only the exact forced-command public key
+  ansible.builtin.copy:
+    dest: /var/lib/alegria-ovh-main/.ssh/authorized_keys
+    owner: root
+    group: root
+    mode: '0644'
+    force: false
+    content: |
+      restrict,command="/usr/local/bin/alegria-ovh-managed-main-ingress" {{ alegria_managed_main_public_key }}

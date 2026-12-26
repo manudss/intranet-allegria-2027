@@ -1,0 +1,6 @@
+{
+  "OvhManagedVolunteerAccounts1792130000000": {
+    "file": "apps/api/src/database/managed-migrations/1792130000000-OvhManagedVolunteerAccounts.ts",
+    "sha256": "77fed0dedd4dbf8fed7e7272a80a37774798101a405ed090d8c5989fc1669e23"
+  }
+}

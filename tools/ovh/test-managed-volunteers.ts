@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { DataSource, type QueryRunner } from 'typeorm';
 import dataSource from '../../apps/api/src/database/typeorm.config';
 import { applyOvhDurableSql } from '../../apps/api/src/database/apply-ovh-durable-sql';
-import { applyOvhAdditiveMigrations } from '../../apps/api/src/database/apply-ovh-additive-migrations';
+import { applyOvhAdditiveMigrations, describeManagedAdditiveMigrations, verifyManagedMigrationSources } from '../../apps/api/src/database/apply-ovh-additive-migrations';
 import { ledgerDigest, readMigrationLedger } from '../../apps/api/src/database/seeds/ovh-initial-test-contents';
 import { ovhDurableTarget } from '../../apps/api/src/database/seeds/ovh-auth-durable-target';
 import { AuthService, signupRestricted } from '../../apps/api/src/app/core/auth/auth.service';
 
-const opts = {type:'postgres' as const,host:'127.0.0.1',port:35588,database:'volunteer_fixture',ssl:false,installExtensions:false};
+const portText=process.env.OVH_VOLUNTEER_FIXTURE_PORT??'';
+assert(/^[1-9][0-9]{3,4}$/.test(portText) && Number(portText)>1024 && Number(portText)<65536);
+const opts = {type:'postgres' as const,host:'127.0.0.1',port:Number(portText),database:'volunteer_fixture',ssl:false,installExtensions:false};
 const runtime = 'fixture_runtime';
 const broker = 'alegria_auth_preprod_volunteer';
 const source = 'a'.repeat(40);
@@ -34,8 +36,8 @@ async function run() {
   const migrate = await dataSource.setOptions(shared).initialize();
   const q = migrate.createQueryRunner();
   try {
-    const [fixture] = await q.query(`SELECT current_database() db, session_user AS who, inet_server_addr()::text AS address`);
-    assert.deepEqual(fixture,{db:opts.database,who:'fixture_migrator',address:opts.host+'/32'});
+    const [fixture] = await q.query(`SELECT current_database() db, session_user AS who, inet_server_addr()::text AS address, current_setting('alegria.test_cluster',true) AS scope`);
+    assert.deepEqual(fixture,{db:opts.database,who:'fixture_migrator',address:opts.host+'/32',scope:'isolated-managed-volunteer-v1'});
     await q.query(`CREATE TABLE public.ovh_neon_auth_durable_target(singleton boolean NOT NULL,purpose text NOT NULL,
       issuer text NOT NULL,origin text NOT NULL,capture_domain text NOT NULL,runtime_role text NOT NULL)`);
     await q.query(`INSERT INTO public.ovh_neon_auth_durable_target VALUES(true,'fictional-ovh-auth-durable-preprod',$1,$2,$3,$4)`,
@@ -64,10 +66,16 @@ async function run() {
     const update={source,ledgerBefore:ledgerDigest(ledger),ledgerAfter:ledgerDigest([...ledger,newMigration]),migrations:[newMigration]};
     const add=async (p:typeof update, check:(r:Awaited<ReturnType<typeof applyOvhAdditiveMigrations>>)=>void) => {
       await aq.startTransaction();
-      try { const result=await applyOvhAdditiveMigrations(additive,aq,target,source,p);check(result);await aq.commitTransaction(); }
+      try { const result=await applyOvhAdditiveMigrations(additive,aq,target,source,p,true);check(result);await aq.commitTransaction(); }
       catch(err) { await aq.rollbackTransaction();throw err; }
     };
     try {
+      await aq.startTransaction();
+      assert.deepEqual(await describeManagedAdditiveMigrations(additive,aq,target,source),update);
+      await aq.rollbackTransaction();
+      assert.throws(()=>verifyManagedMigrationSources([newMigration],{}));
+      assert.throws(()=>verifyManagedMigrationSources([newMigration],{[newMigration.name]:{file:`apps/api/src/database/managed-migrations/${newMigration.timestamp}-Changed.ts`,
+        sha256:'0'.repeat(64)}},()=>Buffer.from('different contents')));
       await assert.rejects(add({...update,ledgerAfter:'0'.repeat(64)},()=>assert.fail()));
       assert.equal((await readMigrationLedger(q)).length,54);
       await add(update,(r)=>{assert.equal(r.migrationsApplied,1);assert.equal(r.seedRun,false);});

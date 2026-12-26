@@ -1,4 +1,6 @@
 import { DataSource, MigrationExecutor, QueryRunner } from 'typeorm';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { ledgerDigest, MigrationRow, OVH_TEST_CONTENTS_MARKER, OvhSeedTarget, readMigrationLedger, takeLifecycleLock } from './seeds/ovh-initial-test-contents';
 
 export interface ReviewedAdditivePlan {
@@ -28,12 +30,13 @@ export function validateAdditivePlan(plan: ReviewedAdditivePlan, source: string,
   if (ledgerDigest([...ledger, ...pending]) !== plan.ledgerAfter) throw new Error('Reviewed final ledger differs.');
 }
 
-export async function applyOvhAdditiveMigrations(dataSource: DataSource, q: QueryRunner, target: OvhSeedTarget,
-  source: string, plan: ReviewedAdditivePlan) {
+const normalize = (rows: { name: string; timestamp: number }[]) => rows.map((r) => ({ name: r.name, timestamp: String(r.timestamp) }));
+
+async function inspectOvhAdditiveMigrations(dataSource: DataSource, q: QueryRunner, target: OvhSeedTarget, managedOnly: boolean) {
   await takeLifecycleLock(q, target);
   const [seedModes] = await q.query(`SELECT to_regclass('public.ovh_managed_demo_seed') IS NOT NULL AS managed,
     to_regclass('public.${OVH_TEST_CONTENTS_MARKER}') IS NOT NULL AS catalog`);
-  if (seedModes.managed === seedModes.catalog) throw new Error('Expected exactly one durable first seed.');
+  if (seedModes.managed === seedModes.catalog || (managedOnly && seedModes.managed !== true)) throw new Error('Expected exactly one durable first seed.');
   const marker = seedModes.managed
     ? await q.query(`SELECT source,ledger_sha256,'sha256:' || plan AS plan_digest FROM public.ovh_managed_demo_seed
         WHERE singleton AND status='complete' AND issuer=$1 AND origin=$2 AND capture_domain=$3`,
@@ -50,8 +53,39 @@ export async function applyOvhAdditiveMigrations(dataSource: DataSource, q: Quer
   const executor = new MigrationExecutor(dataSource, q);
   executor.transaction = 'all';
   executor.fake = false;
-  const normalize = (rows: { name: string; timestamp: number }[]) => rows.map((r) => ({ name: r.name, timestamp: String(r.timestamp) }));
   const pending = normalize(await executor.getPendingMigrations());
+  return {originalLedger,pending,executor};
+}
+
+export async function describeManagedAdditiveMigrations(dataSource: DataSource, q: QueryRunner, target: OvhSeedTarget,
+  source: string): Promise<ReviewedAdditivePlan> {
+  const {originalLedger,pending}=await inspectOvhAdditiveMigrations(dataSource,q,target,true);
+  const approved=JSON.parse(readFileSync('deploy/ovh/managed-auth/approved-additive-migrations.json','utf8')) as unknown;
+  verifyManagedMigrationSources(pending,approved);
+  const plan={source,ledgerBefore:ledgerDigest(originalLedger),ledgerAfter:ledgerDigest([...originalLedger,...pending]),migrations:pending};
+  validateAdditivePlan(plan,source,originalLedger,pending);
+  return plan;
+}
+
+export function verifyManagedMigrationSources(pending: MigrationRow[], approved: unknown,
+  read: (file:string)=>Buffer = (file)=>readFileSync(file)) {
+  if (!approved || typeof approved!=='object' || Array.isArray(approved)) throw new Error('Missing reviewed migration manifest.');
+  const rules=approved as Record<string,unknown>;
+  for (const row of pending) {
+    const reviewed=Object.prototype.hasOwnProperty.call(rules,row.name)?rules[row.name]:null;
+    if (!reviewed || typeof reviewed!=='object' || Object.keys(reviewed).sort().join()!=='file,sha256')
+      throw new Error('Pending migration has no managed deployment review.');
+    const {file,sha256}=reviewed as {file:string;sha256:string};
+    if (!/^[a-f0-9]{64}$/.test(sha256) || !/^apps\/api\/src\/database\/(?:managed-)?migrations\/[a-zA-Z0-9-]+\.ts$/.test(file) ||
+        !file.split('/').at(-1)?.startsWith(`${row.timestamp}-`) || createHash('sha256').update(read(file)).digest('hex')!==sha256)
+      throw new Error('The reviewed migration file or SHA changed.');
+  }
+}
+
+export async function applyOvhAdditiveMigrations(dataSource: DataSource, q: QueryRunner, target: OvhSeedTarget,
+  source: string, plan: ReviewedAdditivePlan, managedOnly=false) {
+  const {originalLedger,pending,executor}=await inspectOvhAdditiveMigrations(dataSource,q,target,managedOnly);
+  if (managedOnly) verifyManagedMigrationSources(pending,JSON.parse(readFileSync('deploy/ovh/managed-auth/approved-additive-migrations.json','utf8')));
   validateAdditivePlan(plan, source, originalLedger, pending);
   if (pending.length > 0 && ledgerDigest(normalize(await executor.executePendingMigrations())) !== ledgerDigest(pending)) {
     throw new Error('Executor result differs from approved additive plan.');

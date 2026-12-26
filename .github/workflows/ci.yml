@@ -76,6 +76,33 @@ jobs:
           OVH_TEST_LOCAL_POSTGRES="postgresql://postgres@$address/postgres" \
             node --test scripts/ovh-persistent-release.test.mjs
 
+      - name: Rehearse managed volunteer migrations and first login without external credentials
+        run: |
+          set -euo pipefail
+          node --test deploy/ovh/managed-auth/{capture,volunteer-broker}.test.mjs
+          python3 -B deploy/ovh/managed-auth/update_contract_test.py
+          instance="alegria-volunteer-fixture-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run -d --name "$instance" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 \
+            -c alegria.test_cluster=isolated-managed-volunteer-v1
+          trap 'docker rm -f "$instance"' EXIT
+          for wait in $(seq 1 30); do
+            if docker exec "$instance" pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          address=$(docker port "$instance" 5432/tcp)
+          [[ "$address" =~ ^127\.0\.0\.1:([1-9][0-9]{3,4})$ ]]
+          export OVH_VOLUNTEER_FIXTURE_PORT="${BASH_REMATCH[1]}"
+          docker exec -i "$instance" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE fixture_migrator LOGIN;
+          CREATE ROLE fixture_runtime LOGIN;
+          CREATE ROLE alegria_auth_preprod_volunteer LOGIN;
+          CREATE ROLE fixture_outsider LOGIN;
+          CREATE DATABASE volunteer_fixture OWNER fixture_migrator;
+          ALTER DATABASE volunteer_fixture SET neon.branch_id='br-volunteer-fixture';
+          ALTER DATABASE volunteer_fixture SET neon.endpoint_id='ep-volunteer-fixture';
+          SQL
+          TS_NODE_PROJECT=apps/api/tsconfig.app.json node -r ts-node/register/transpile-only tools/ovh/test-managed-volunteers.ts
+
       - name: Build public site and mobile PWA
         run: |
           npm run build:site

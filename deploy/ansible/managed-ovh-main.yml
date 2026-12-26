@@ -1,0 +1,9 @@
+---
+- name: Prepare the managed OVH main receiver without enabling deployment
+  hosts: alegria_ovh_managed_main
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  roles:
+    - managed_ovh_main

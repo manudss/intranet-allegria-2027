@@ -96,6 +96,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  managed_update:
+    name: Mettre à jour uniquement la recette OVH Better Auth
+    needs: [build_publish]
+    if: >-
+      vars.OVH_MANAGED_MAIN_RELEASE == 'managed-ovh-v1' &&
+      github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    environment: alegria-ovh-preprod-managed-main
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Attester le commit, relire sa publication et passer le reçu à la cible OVH dédiée
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVH_MANAGED_SSH_HOST: ${{ secrets.OVH_MANAGED_SSH_HOST }}
+          OVH_MANAGED_SSH_KEY: ${{ secrets.OVH_MANAGED_SSH_KEY }}
+          OVH_MANAGED_SSH_KNOWN_HOSTS: ${{ secrets.OVH_MANAGED_SSH_KNOWN_HOSTS }}
+        run: bash .ci/alegria-release/ssh-managed-update.sh
+
   stage:
     if: >-
       github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main' &&

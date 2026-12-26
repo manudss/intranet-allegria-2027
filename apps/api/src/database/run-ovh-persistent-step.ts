@@ -1,11 +1,11 @@
 import dataSource from './typeorm.config';
 import { activateOvhSeededTestSignup } from './activate-ovh-seeded-test-signup';
-import { applyOvhAdditiveMigrations, ReviewedAdditivePlan } from './apply-ovh-additive-migrations';
+import { applyOvhAdditiveMigrations, describeManagedAdditiveMigrations, ReviewedAdditivePlan } from './apply-ovh-additive-migrations';
 import { applyInitialOvhTestContents } from './seeds/ovh-initial-test-contents';
 import { ovhDurableTarget } from './seeds/ovh-auth-durable-target';
 
 async function run(mode: string) {
-  if (mode !== 'initial-seed' && mode !== 'additive' && mode !== 'managed-demo-seed' && mode !== 'activate-seeded-test-signup') throw new Error('Unknown preprod maintenance operation.');
+  if (mode !== 'initial-seed' && mode !== 'additive' && mode !== 'plan-managed-additive' && mode !== 'managed-demo-seed' && mode !== 'activate-seeded-test-signup') throw new Error('Unknown preprod maintenance operation.');
   const target = ovhDurableTarget();
   const source = process.env.OVH_AUTH_SOURCE_COMMIT ?? '';
   const migrationManifest = process.env.OVH_AUTH_BUILD_MANIFEST ?? '';
@@ -25,7 +25,9 @@ async function run(mode: string) {
       application: 'alegria', environment: 'preproduction', sql: 'committed' }) + '\n');
     return;
   }
-  if (mode === 'additive' && process.env.OVH_AUTH_ADDITIVE_PROFILE === 'managed-auth-v1') {
+  const managedOnly = process.env.OVH_AUTH_ADDITIVE_PROFILE === 'managed-auth-v1';
+  if (mode === 'plan-managed-additive' && !managedOnly) throw new Error('Expected the guarded managed release profile.');
+  if ((mode === 'plan-managed-additive' || mode === 'additive') && managedOnly) {
     // Fresh managed installs first prove the historical bootstrap and apply this overlay only after seeding.
     dataSource.setOptions({migrations:['apps/api/src/database/migrations/*.ts','apps/api/src/database/managed-migrations/*.ts']});
   }
@@ -44,14 +46,17 @@ async function run(mode: string) {
       receipt = await activateOvhSeededTestSignup(q, target, { source,
         ledger: process.env.OVH_AUTH_INITIAL_LEDGER_SHA256 ?? '', providerProof: process.env.OVH_AUTH_CAPTURE_PROOF_SHA256 ?? '',
         seedSource: process.env.OVH_AUTH_MANAGED_SEED_SOURCE_COMMIT, wholeDomain: process.env.OVH_AUTH_SIGNUP_POLICY === 'capture-domain' });
+    } else if (mode === 'plan-managed-additive') {
+      receipt = {additivePlan:await describeManagedAdditiveMigrations(dataSource,q,target,source)};
     } else {
       const planText = process.env.OVH_AUTH_REVIEWED_ADDITIVE_PLAN ?? '';
       if (!planText || planText.length > 16_384) throw new Error('Missing reviewed additive maintenance plan.');
       const plan = JSON.parse(planText) as ReviewedAdditivePlan;
-      receipt = await applyOvhAdditiveMigrations(dataSource, q, target, source, plan);
+      receipt = await applyOvhAdditiveMigrations(dataSource, q, target, source, plan, managedOnly);
     }
     state = 'commit-pending';
-    await q.commitTransaction();
+    if (mode === 'plan-managed-additive') await q.rollbackTransaction();
+    else await q.commitTransaction();
     state = 'committed';
   } catch {
     if (state === 'transaction' && q.isTransactionActive) await q.rollbackTransaction().catch(() => undefined);
@@ -67,7 +72,7 @@ async function run(mode: string) {
     }
   }
   if (!process.exitCode && receipt) process.stdout.write(JSON.stringify({ mode, ...receipt,
-    migrationManifest, runtimeManifest, application: 'alegria', environment: 'preproduction', sql: 'committed' }) + '\n');
+    migrationManifest, runtimeManifest, application: 'alegria', environment: 'preproduction', sql: mode === 'plan-managed-additive' ? 'no-write' : 'committed' }) + '\n');
 }
 
 run(process.argv[2]).catch((error) => {

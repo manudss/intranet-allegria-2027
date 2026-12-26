@@ -4,7 +4,9 @@ import type { User, UserRole } from '../entities';
 import { AuthService } from './auth.service';
 import type { MagicMailAttempt } from './magic-mail-attempt';
 import type { NeonAuth } from './neon-auth';
-import { durableDemoSignInTarget, durableSignupEnabled } from './ovh-durable-auth';
+import { durableDemoSignInTarget, durableSignupEnabled, DURABLE_DEMO_ORIGINS } from './ovh-durable-auth';
+import { assertAuthOrigin } from './auth-token.guard';
+import { browserCookies } from './neon-auth';
 
 const email = 'admin@capture.example.invalid';
 const identity = { id: 'synthetic-subject', email, emailVerified: true };
@@ -25,8 +27,8 @@ beforeEach(() => {
   vi.stubEnv('OVH_AUTH_TARGET_RUNTIME_ROLE', 'fixture_runtime');
   vi.stubEnv('OVH_AUTH_TARGET_MIGRATION_ROLE', 'fixture_migration');
   vi.stubEnv('OVH_AUTH_TARGET_CAPTURE_DOMAIN', 'capture.example.invalid');
-  vi.stubEnv('OVH_AUTH_TARGET_ORIGIN', 'https://fixture.example.invalid');
-  vi.stubEnv('NEON_AUTH_APP_ORIGIN', 'https://fixture.example.invalid');
+  vi.stubEnv('OVH_AUTH_TARGET_ORIGIN', 'https://test-intranet.alegria2027.fr');
+  vi.stubEnv('NEON_AUTH_APP_ORIGIN', 'https://test-intranet.alegria2027.fr');
   vi.stubEnv('NEON_AUTH_BASE_URL', 'https://ep-fixture.neonauth.eu-central-1.aws.neon.tech/fixture_auth/auth');
   vi.stubEnv('DATABASE_URL', 'postgresql://fixture_runtime:fixture@ep-fixture-pooler.eu-central-1.aws.neon.tech/fixture_auth?sslmode=verify-full');
   binding.mockReset().mockResolvedValue([{ id: 42 }]);
@@ -57,6 +59,18 @@ describe('durable seeded demo login', () => {
     await expect(service.login(email, 'fixture-password')).rejects.toThrow('Ce compte');
     expect(roles).not.toHaveBeenCalled();
     expect(provider.signOut).toHaveBeenCalledWith(cookie);
+  });
+
+  it('pins auth writes to the same trusted test host and never shares cookies between hosts', () => {
+    for (const origin of DURABLE_DEMO_ORIGINS) {
+      expect(() => assertAuthOrigin({ headers: { origin, host: new URL(origin).host } })).not.toThrow();
+      expect(() => assertAuthOrigin({ headers: { origin, host: 'outside.example.invalid' } })).toThrow('Origine');
+    }
+    for (const origin of ['https://intranet.alegria2027.fr', 'https://test-m.alegria2027.fr.evil.invalid', 'http://test-m.alegria2027.fr']) {
+      expect(() => assertAuthOrigin({ headers: { origin, host: new URL(origin).host } })).toThrow('Origine');
+    }
+    expect(browserCookies(new Headers({ 'set-cookie': `${cookie}; Domain=.alegria2027.fr; Path=/; Secure; HttpOnly` })))
+      .toEqual([`${cookie}; Path=/; HttpOnly; Secure; SameSite=Strict`]);
   });
 
   it('cannot combine the public signup window with a seeded runtime', async () => {

@@ -2,10 +2,13 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Unauthor
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { neonConfig, neonCookie } from './neon-auth';
-import { durableDemoSignInTarget, isDurableAuthCanary, isDurableSignupAddress } from './ovh-durable-auth';
+import { durableDemoSignInTarget, isDurableDemoOrigin, isDurableAuthCanary, isDurableSignupAddress } from './ovh-durable-auth';
 
 export function assertAuthOrigin(request: Pick<Request, 'headers'>) {
-  if (request.headers.origin !== neonConfig().origin) throw new ForbiddenException('Origine non autorisée.');
+  const allowed = durableDemoSignInTarget()
+    ? isDurableDemoOrigin(request.headers.origin, request.headers.host)
+    : request.headers.origin === neonConfig().origin;
+  if (!allowed) throw new ForbiddenException('Origine non autorisée.');
 }
 
 @Injectable()

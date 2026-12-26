@@ -2,6 +2,11 @@ import { ServiceUnavailableException } from '@nestjs/common';
 
 export const DURABLE_MODE = 'durable-ovh-preprod';
 export const DURABLE_DEMO_SIGN_IN = 'seeded-preprod-v1';
+export const DURABLE_DEMO_ORIGINS = [
+  'https://test-intranet.alegria2027.fr',
+  'https://test-m.alegria2027.fr',
+  'https://test-site.alegria2027.fr',
+] as const;
 
 export function isDurableAuthCanary(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.NEON_AUTH_DURABLE_CANARY !== undefined || env.NEON_AUTH_SEED_TARGET === DURABLE_MODE ||
@@ -62,7 +67,12 @@ export function durableEndpointPair(env: NodeJS.ProcessEnv, migration: boolean) 
 export function durableDemoSignInTarget(env: NodeJS.ProcessEnv = process.env) {
   if (env.NEON_AUTH_OVH_DEMO_SIGN_IN !== DURABLE_DEMO_SIGN_IN ||
       env.NEON_AUTH_OVH_TEST_SIGNUP !== undefined || env.NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT !== undefined) return null;
-  return durableEndpointPair(env, false);
+  const target = durableEndpointPair(env, false);
+  return target?.origin === DURABLE_DEMO_ORIGINS[0] ? target : null;
+}
+
+export function isDurableDemoOrigin(origin: string | undefined, host: string | undefined): boolean {
+  return DURABLE_DEMO_ORIGINS.some((allowed) => origin === allowed && host === new URL(allowed).host);
 }
 
 export function isDurableDemoEmail(email: string, captureDomain: string): boolean {

@@ -1,0 +1,15 @@
+---
+- name: Attest the exact committed managed schema without SQL replay
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Independently compare actual committed schema and record one protected recovery receipt
+      ansible.builtin.script: neon_managed_bootstrap_confirm.py
+      args:
+        executable: /usr/bin/python3
+      changed_when: true
+      register: result
+    - ansible.builtin.debug:
+        msg: '{{ result.stdout | trim | from_json }}'

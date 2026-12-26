@@ -1,0 +1,98 @@
+name: Package and visually check the volunteer feedback candidate only
+on:
+  push:
+    branches: [review/alegria-volunteer-feedback-package-dec26]
+    paths: ['.github/workflows/alegria-managed-volunteer-feedback-package.yml']
+permissions:
+  actions: read
+  contents: read
+  packages: write
+concurrency:
+  group: alegria-managed-volunteer-feedback-package-dec26
+  cancel-in-progress: false
+jobs:
+  before-deployment:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-volunteer-feedback-package-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    env:
+      BASELINE_SHA: 4af75c2f4582036494de6a3094e4d345c4f6d732
+      RELEASE_SHA: df0fa4a918b2d261cf0fba7d51455b13516a5513
+      RELEASE_BRANCH: review/alegria-volunteer-feedback-dec26
+      CI_RUN: '51973844561'
+      IMAGE: ghcr.io/manudss/intranet-allegria-2027-preproduction
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Preserve the isolated render check, then bind the candidate to exact green CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          install -m 600 .ci/volunteer-feedback/render.cjs "$RUNNER_TEMP/render.cjs"
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$RELEASE_BRANCH" --jq .object.sha)" == "$RELEASE_SHA" ]]
+          data=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN")
+          jq -e --arg sha "$RELEASE_SHA" --arg branch "$RELEASE_BRANCH" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_branch==$branch and .head_repository.full_name==$repo and .name=="CI" and .event=="push"' <<< "$data"
+          if [[ "$(jq -r .status <<< "$data")" != completed ]]; then
+            timeout 900 gh run watch "$CI_RUN" --repo "$GITHUB_REPOSITORY" --interval 25 --exit-status
+          fi
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" --jq .conclusion)" == success ]]
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Build only the runtime on the first attempt; no service or database access
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$RELEASE_SHA" && "$(git rev-parse HEAD^)" == "$BASELINE_SHA" ]]
+          [[ "$(git diff --name-only "$BASELINE_SHA" "$RELEASE_SHA")" == apps/web/src/app/features/utilisateurs/utilisateurs.page.ts ]]
+          docker buildx build --platform linux/amd64 --target runtime -f Dockerfile.preview --provenance=false --sbom=false --load \
+            --label "org.opencontainers.image.revision=$RELEASE_SHA" --tag "alegria-feedback:$GITHUB_RUN_ID" .
+          id=$(docker create --network none "alegria-feedback:$GITHUB_RUN_ID")
+          trap 'docker rm -f "$id"' EXIT
+          mkdir -p "$RUNNER_TEMP/feedback-web"
+          docker cp "$id:/app/dist/apps/web/browser/." "$RUNNER_TEMP/feedback-web"
+      - name: Run mobile Chromium and WebKit on the exact packaged front with a fictional API
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP" --no-audit --no-fund --save-exact playwright-core@1.66.1
+          "$RUNNER_TEMP/node_modules/.bin/playwright-core" install --with-deps chromium webkit
+          node "$RUNNER_TEMP/render.cjs" "$RUNNER_TEMP/feedback-web" "$RUNNER_TEMP/feedback-screens"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: alegria-volunteer-feedback-mobile-${{ github.run_id }}
+          path: ${{ runner.temp }}/feedback-screens/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish an immutable candidate receipt only after the isolated browser tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io || true' EXIT
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
+          tag="$IMAGE:volunteer-feedback-candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if skopeo inspect --raw --authfile "$HOME/.docker/config.json" "docker://$tag" > "$RUNNER_TEMP/preexisting" 2> "$RUNNER_TEMP/registry-check"; then
+            echo 'Candidate tag already exists.'; exit 2
+          fi
+          grep -Fqi 'manifest unknown' "$RUNNER_TEMP/registry-check" || { echo 'Cannot establish tag absence.'; exit 2; }
+          local_id=$(docker image inspect "alegria-feedback:$GITHUB_RUN_ID" --format '{{.Id}}')
+          docker tag "$local_id" "$tag"
+          docker push "$tag"
+          skopeo inspect --raw --authfile "$HOME/.docker/config.json" "docker://$tag" > "$RUNNER_TEMP/feedback-manifest.json"
+          digest="sha256:$(sha256sum "$RUNNER_TEMP/feedback-manifest.json" | cut -d' ' -f1)"
+          conf=$(jq -er '.config.digest|select(test("^sha256:[a-f0-9]{64}$"))' "$RUNNER_TEMP/feedback-manifest.json")
+          [[ "$conf" == "$local_id" ]]
+          jq -cn --arg source "$RELEASE_SHA" --arg baseline "$BASELINE_SHA" --arg run "$GITHUB_RUN_ID" --arg ci "$CI_RUN" --arg ref "$IMAGE@$digest" --arg config "$conf" \
+            '{schema:"alegria-volunteer-feedback-v1",source:$source,baseline:$baseline,run:$run,ci:$ci,runtime:{ref:$ref,config_digest:$config},migrations_changed:false}' > "$RUNNER_TEMP/volunteer-feedback-candidate.json"
+          printf 'Runtime candidate: `%s`\nMigrations unchanged; nothing deployed.\n' "$IMAGE@$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: alegria-volunteer-feedback-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/volunteer-feedback-candidate.json
+          if-no-files-found: error
+          retention-days: 7

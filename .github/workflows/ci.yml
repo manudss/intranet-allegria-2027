@@ -81,6 +81,7 @@ jobs:
           set -euo pipefail
           node --test deploy/ovh/managed-auth/{capture,volunteer-broker}.test.mjs
           python3 -B deploy/ovh/managed-auth/update_contract_test.py
+          python3 -B deploy/ovh/managed-auth/main_update_test.py
           instance="alegria-volunteer-fixture-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker run -d --name "$instance" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 \
             -c alegria.test_cluster=isolated-managed-volunteer-v1

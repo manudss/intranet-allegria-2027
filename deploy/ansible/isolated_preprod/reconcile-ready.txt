@@ -1,1 +1,2 @@
 Inspect partially created isolated database and disabled roles; no writes.
+Read-only status after failure 51924307719, no automatic retries or mutations.

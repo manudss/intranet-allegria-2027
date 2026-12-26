@@ -1,0 +1,78 @@
+---
+- name: Stage only loopback Mailpit SMTP with a verified on-host public certificate
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root_path: /opt/alegria-mailpit
+    state: /var/lib/alegria-mailpit
+    run_path: /run/alegria-mailpit
+    phase: "{{ lookup('ansible.builtin.env','OVH_MAILPIT_SMTP_PHASE') }}"
+    source_hash: "{{ lookup('ansible.builtin.env','OVH_ANNEX_MAILPIT_SMTP_HASH_PATH') }}"
+  tasks:
+    - name: Require fixed inventory and a distinct SMTP operation
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - phase == 'local'
+          - source_hash is match('^/[a-zA-Z0-9/._-]+$')
+    - name: Prepare separate MX database, TLS and credential directories only in the local step
+      block:
+        - name: Protect independent state and TLS mount
+          ansible.builtin.file:
+            path: '{{ item.path }}'
+            state: directory
+            owner: '{{ item.user }}'
+            group: '10485'
+            mode: '0750'
+          loop:
+            - {path: '{{ state }}/edge', user: '10485'}
+            - {path: '{{ state }}/tls', user: root}
+        - name: Install the reviewed control and verification scripts
+          ansible.builtin.copy:
+            src: '{{ item.src }}'
+            dest: '{{ root_path }}/{{ item.dest }}'
+            owner: root
+            group: root
+            mode: '0600'
+          loop:
+            - {src: 'mailpit-smtp.yml', dest: 'smtp.yml'}
+            - {src: 'mailpit_smtp_probe.py', dest: 'smtp-probe.py'}
+            - {src: 'mailpit_smtp_control.py', dest: 'smtp-control.py'}
+            - {src: 'mailpit_sync_tls.py', dest: 'sync-tls.py'}
+        - name: Stage only the SMTP credential hash, never the original password
+          block:
+            - name: Temporary protected hash on the host
+              ansible.builtin.copy:
+                src: '{{ source_hash }}'
+                dest: '{{ run_path }}/smtp-hash'
+                owner: root
+                group: root
+                mode: '0600'
+              diff: false
+              no_log: true
+            - name: Keep separate web, SMTP and private relay identities without rotation
+              ansible.builtin.command:
+                argv: ['/usr/bin/python3','-I','-','smtp','{{ run_path }}/smtp-hash']
+                stdin: "{{ lookup('ansible.builtin.file','mailpit_credentials.py') }}"
+              register: cred
+              changed_when: "'credential files created' in cred.stdout"
+              no_log: true
+          always:
+            - name: Delete the temporary hash after install check
+              ansible.builtin.file:
+                path: '{{ run_path }}/smtp-hash'
+                state: absent
+              no_log: true
+    - name: Change only the reviewed Mailpit listeners and verify the TLS and recipient policy
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3','-I','{{ root_path }}/smtp-control.py','{{ phase }}']
+    - name: Check the independent legacy preproduction API remains healthy
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false

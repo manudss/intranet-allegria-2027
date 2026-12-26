@@ -1,0 +1,52 @@
+services:
+  capture:
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_SMTP_AUTH_FILE: /etc/alegria/smtp.htpasswd
+      MP_SMTP_TLS_CERT: /tls/current/leaf-chain.pem
+      MP_SMTP_TLS_KEY: /tls/current/private.pem
+      MP_SMTP_REQUIRE_TLS: 'true'
+    ports:
+      - '127.0.0.1:1465:1025/tcp'
+    volumes:
+      - '/var/lib/alegria-mailpit/auth/smtp.htpasswd:/etc/alegria/smtp.htpasswd:ro'
+      - '/var/lib/alegria-mailpit/tls:/tls:ro'
+  mx:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    restart: unless-stopped
+    user: '10485:10485'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 0.25
+    mem_limit: 192m
+    pids_limit: 64
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+    logging:
+      driver: json-file
+      options: {max-size: '5m', max-file: '2'}
+    environment:
+      MP_DATABASE: /data/edge.sqlite
+      MP_UI_BIND_ADDR: 127.0.0.1:8025
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_SMTP_TLS_CERT: /tls/current/leaf-chain.pem
+      MP_SMTP_TLS_KEY: /tls/current/private.pem
+      MP_SMTP_RELAY_CONFIG: /etc/alegria/edge-handoff.yaml
+      MP_SMTP_RELAY_MATCHING: '(?i)^[^@]+@test\.alegria2027\.fr\z'
+      MP_SMTP_ALLOWED_RECIPIENTS: '(?i)^[^@]+@test\.alegria2027\.fr\z'
+      MP_SMTP_MAX_RECIPIENTS: '4'
+      MP_MAX_MESSAGES: '100'
+      MP_MAX_AGE: '48h'
+      MP_MAX_MESSAGE_SIZE: '1'
+      MP_SMTP_DISABLE_RDNS: 'true'
+      MP_DISABLE_VERSION_CHECK: 'true'
+      MP_QUIET: 'true'
+    ports:
+      - '127.0.0.1:1026:1025/tcp'
+    volumes:
+      - '/var/lib/alegria-mailpit/edge:/data'
+      - '/var/lib/alegria-mailpit/auth/edge-handoff.yaml:/etc/alegria/edge-handoff.yaml:ro'
+      - '/var/lib/alegria-mailpit/tls:/tls:ro'
+    networks:
+      ingress: {}
+      handoff: {}

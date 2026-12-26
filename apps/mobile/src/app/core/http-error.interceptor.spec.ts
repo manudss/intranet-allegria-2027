@@ -12,10 +12,11 @@ const run = (status: number, url = '/api/me/volunteer') => {
   const show = vi.fn();
   const navigateByUrl = vi.fn();
   const logout = vi.fn();
+  const sessionExpired = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
-      { provide: AuthService, useValue: { logout } },
+      { provide: AuthService, useValue: { logout, sessionExpired } },
       { provide: Router, useValue: { navigateByUrl } },
       { provide: NoticeService, useValue: { show } },
     ],
@@ -26,7 +27,7 @@ const run = (status: number, url = '/api/me/volunteer') => {
       throwError(() => new HttpErrorResponse({ status })),
     ),
   ).subscribe({ error: (error: HttpErrorResponse) => (caught = error) });
-  return { show, navigateByUrl, logout, caught: caught as HttpErrorResponse | null };
+  return { show, navigateByUrl, logout, sessionExpired, caught: caught as HttpErrorResponse | null };
 };
 
 describe('httpErrorInterceptor', () => {
@@ -38,11 +39,22 @@ describe('httpErrorInterceptor', () => {
     expect(caught?.status).toBe(403);
   });
 
-  it('déconnecte sur 401 hors login, sans alerte', () => {
-    const { show, logout } = run(401);
-    expect(logout).toHaveBeenCalledOnce();
+  it('vide la session locale sur 401 sans rappeler le fournisseur ni afficher une alerte', () => {
+    const { show, logout, sessionExpired, caught } = run(401);
+    expect(sessionExpired).toHaveBeenCalledOnce();
+    expect(logout).not.toHaveBeenCalled();
     expect(show).not.toHaveBeenCalled();
+    expect(caught?.status).toBe(401);
   });
+
+  it.each(['/api/auth/login', '/api/auth/logout', '/api/users/me'])(
+    'laisse %s gérer sa propre réponse 401', (uri) => {
+      const { logout, sessionExpired, caught } = run(401, uri);
+      expect(sessionExpired).not.toHaveBeenCalled();
+      expect(logout).not.toHaveBeenCalled();
+      expect(caught?.status).toBe(401);
+    },
+  );
 
   it('ne fait rien de spécial sur une erreur serveur', () => {
     const { show, navigateByUrl, logout, caught } = run(500);

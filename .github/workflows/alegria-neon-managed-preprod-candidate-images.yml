@@ -16,9 +16,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 38
     env:
-      RELEASE_SHA: efec89b5c816a192e1c4ea160fe84b1c84daa1f8
+      RELEASE_SHA: f1c6eea47853a43f847894715e83a71f70d83dca
       RELEASE_BRANCH: review/alegria-managed-otp-app-dec26
-      CI_RUN: '51952411134'
+      CI_RUN: '51960050789'
       IMAGE: ghcr.io/manudss/intranet-allegria-2027-preproduction
     steps:
       - name: Require source branch pin and green exact ordinary CI before packaging

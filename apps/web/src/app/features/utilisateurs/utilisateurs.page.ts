@@ -3,13 +3,17 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TuiCheckbox, TuiNotification } from '@taiga-ui/core';
 import { TuiTabs } from '@taiga-ui/kit';
-import { switchMap } from 'rxjs';
+import { switchMap, TimeoutError, timeout } from 'rxjs';
+
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service';
 import { TuiChip } from '@taiga-ui/kit';
 import { MODULE_LABELS } from '../../core/route-modules';
 import { DataTableAction, DataTableActionEvent, DataTableColumn } from '../../shared/data-table';
 import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
+
+const VOLUNTEER_SAVE_TIMEOUT_MS = 40_000;
+const VOLUNTEER_UNCONFIRMED = 'Enregistrement non confirmé. Vérifiez la liste des bénévoles avant de réessayer.';
 
 type Person = {
   /** Identifiant de ligne du tableau (fiche bénévole, ou compte sans fiche en négatif). */
@@ -78,6 +82,22 @@ type AccessRequest = {
     .group h3 { margin: 0; font-size: 1rem; }
     .row-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
     .muted { color: var(--tui-text-secondary, #666); font-size: .875rem; margin: 0; }
+    tui-drawer.volunteer-add .add-actions { display: grid; gap: .5rem; margin: 0; justify-content: stretch; }
+    .add-actions::before { display: none; }
+    .add-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+    @media (max-width: 700px) {
+      tui-drawer.volunteer-add {
+        inset-inline: 0 auto;
+        inset-block-end: auto;
+        inline-size: 100vw;
+        max-inline-size: 100vw;
+        block-size: calc(100dvh - max(3rem, env(safe-area-inset-top)));
+        box-sizing: border-box;
+        padding: .5rem;
+      }
+    }
+    .add-feedback { margin: 0; overflow-wrap: anywhere; }
+    .add-feedback:not(.has-text) { position: absolute; }
     code { user-select: all; }
     @media (max-width: 767px) { .toolbar tui-textfield { max-width: none; } }
   `,
@@ -221,9 +241,9 @@ type AccessRequest = {
     }
 
     @if (drawer() === 'add') {
-      <tui-drawer direction="end">
+      <tui-drawer class="volunteer-add" direction="end">
         <header><h2>Ajouter un bénévole</h2></header>
-        <form class="drawer-form" (ngSubmit)="addVolunteer()">
+        <form id="volunteer-add-form" class="drawer-form" (ngSubmit)="addVolunteer()">
           <tui-textfield iconStart="@tui.user">
             <label for="nv-prenom" tuiLabel>Prénom</label>
             <input tuiInput id="nv-prenom" name="fn" required [(ngModel)]="newFirst" />
@@ -242,12 +262,17 @@ type AccessRequest = {
           </tui-textfield>
           <label class="check"><input type="checkbox" tuiCheckbox size="s" name="acc" [(ngModel)]="newAccount" /> Créer aussi son compte (rôle Animateur, e-mail nécessaire)</label>
           <p class="muted">Aucun e-mail n’est envoyé : le mot de passe provisoire s’affiche une fois.</p>
-          @if (addError()) { <p role="alert" aria-live="polite">{{ addError() }}</p> }
-          <footer>
-            <button tuiButton appearance="flat" type="button" (click)="closeDrawer()">Annuler</button>
-            <button tuiButton type="submit" [disabled]="busy()">Ajouter</button>
-          </footer>
         </form>
+        <footer class="add-actions">
+          <div role="status" class="add-feedback muted" [class.has-text]="addPending()">
+            @if (addPending()) { Enregistrement en cours… }
+          </div>
+          <div role="alert" class="add-feedback" [class.has-text]="!!addError()">{{ addError() }}</div>
+          <div class="add-buttons">
+            <button tuiButton appearance="flat" type="button" [disabled]="addPending()" (click)="closeDrawer()">Annuler</button>
+            <button tuiButton form="volunteer-add-form" type="submit" [disabled]="busy()">{{ addPending() ? 'Ajout en cours…' : 'Ajouter' }}</button>
+          </div>
+        </footer>
       </tui-drawer>
     }
 
@@ -301,6 +326,7 @@ export class UtilisateursPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
   protected readonly addError = signal('');
+  protected readonly addPending = signal(false);
   protected readonly drawer = signal<'person' | 'add' | 'application' | 'request' | 'override' | null>(null);
   protected readonly overrides = signal<Override[]>([]);
   protected readonly editLevel = signal('');
@@ -532,22 +558,32 @@ export class UtilisateursPage implements OnInit {
   }
 
   protected addVolunteer(): void {
+    if (this.busy()) return;
     this.addError.set('');
     const email = this.newEmail.trim();
     if (!this.newFirst.trim() || !this.newLast.trim()) return this.addError.set('Prénom et nom obligatoires.');
     if (this.newAccount && !email) return this.addError.set('Un e-mail est nécessaire pour créer le compte.');
-    this.run(
-      this.http.post<Created>('/api/users/admin/volunteers', {
-        firstName: this.newFirst, lastName: this.newLast, email, phone: this.newPhone, createAccount: this.newAccount,
-      }),
-      'Bénévole ajouté.',
-      'Ajout impossible.',
-      (r) => {
+    this.addPending.set(true);
+    this.busy.set(true);
+    this.created.set(null);
+    this.http.post<Created>('/api/users/admin/volunteers', {
+      firstName: this.newFirst, lastName: this.newLast, email, phone: this.newPhone, createAccount: this.newAccount,
+    }).pipe(timeout({ first: VOLUNTEER_SAVE_TIMEOUT_MS })).subscribe({
+      next: (r) => {
+        this.addPending.set(false);
+        this.busy.set(false);
         if (r.userId) this.showCreated(email, r);
         this.newFirst = this.newLast = this.newEmail = this.newPhone = '';
+        this.ok('Bénévole ajouté.', true);
       },
-      true,
-    );
+      error: (e) => {
+        this.addPending.set(false);
+        this.busy.set(false);
+        this.addError.set(e instanceof TimeoutError || e?.status === 0 || e?.status === 504
+          ? VOLUNTEER_UNCONFIRMED
+          : e?.error?.message ? String(e.error.message) : 'Ajout impossible.');
+      },
+    });
   }
 
   protected createAccount(p: Person): void {

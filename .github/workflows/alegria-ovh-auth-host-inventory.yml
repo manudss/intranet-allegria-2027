@@ -1,0 +1,159 @@
+name: Alegria OVH Auth candidate host inventory only
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [.github/workflows/alegria-ovh-auth-host-inventory.yml]
+permissions:
+  contents: read
+concurrency:
+  group: alegria-isolated-preprod-readiness
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install locked Ansible core
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ansible-ovh"
+          "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
+      - name: Inspect only protected existing slots and candidate capacity
+        env:
+          ISOLATED_OVH_SSH_PRIVATE_KEY: ${{ secrets.ISOLATED_OVH_SSH_PRIVATE_KEY }}
+          ISOLATED_OVH_SSH_HOST_PIN: ${{ secrets.ISOLATED_OVH_SSH_HOST_PIN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "${GITHUB_REPOSITORY-}" == manudss/intranet-allegria-2027 && "${GITHUB_REF-}" == refs/heads/review/alegria-preprod-ovh-authoff-dec26 && "${GITHUB_RUN_ATTEMPT-}" == 1 && "${GITHUB_EVENT_NAME-}" == push ]] || exit 2
+          tmp=$(mktemp -d "$RUNNER_TEMP/alegria-ssh.XXXXXXXX")
+          trap 'rm -rf -- "$tmp"' EXIT
+          printf '%s\n' "${ISOLATED_OVH_SSH_PRIVATE_KEY:?}" > "$tmp/key"
+          printf '%s\n' "${ISOLATED_OVH_SSH_HOST_PIN:?}" > "$tmp/known_hosts"
+          unset ISOLATED_OVH_SSH_PRIVATE_KEY ISOLATED_OVH_SSH_HOST_PIN SSH_AUTH_SOCK
+          [[ $(wc -l < "$tmp/known_hosts") -eq 1 ]]
+          read -r host kind pub extra < "$tmp/known_hosts"
+          [[ "$host" =~ ^vps-[0-9a-f]{8}\.vps\.ovh\.net$ && "$kind" == ssh-ed25519 && "$pub" =~ ^[A-Za-z0-9+/=]{68}$ && -z "$extra" ]]
+          ssh-keygen -lf "$tmp/known_hosts" > "$tmp/host-fingerprint"
+          [[ $(cut -d ' ' -f 2 "$tmp/host-fingerprint") == SHA256:RiO3XZEaKZx3MY9YvQrVjzVbEx++2xBYcJu8iDt+cBg ]]
+          ssh-keygen -lf "$tmp/key" > "$tmp/client-fingerprint"
+          [[ $(cut -d ' ' -f 2 "$tmp/client-fingerprint") == SHA256:DJ9B4x4/CDOZeZVwdOd3QJzYViA1gceVec0wk3ttPfk ]]
+          [[ "$tmp" =~ ^[a-zA-Z0-9/._-]+$ ]]
+          cat > "$tmp/ssh_config" <<CFG
+          Host alegria-ovh-isolated
+              HostName $host
+              User ubuntu
+              Port 22
+              BatchMode yes
+              PasswordAuthentication no
+              KbdInteractiveAuthentication no
+              IdentitiesOnly yes
+              IdentityAgent none
+              IdentityFile $tmp/key
+              StrictHostKeyChecking yes
+              UserKnownHostsFile $tmp/known_hosts
+              GlobalKnownHostsFile /dev/null
+              HostKeyAlgorithms ssh-ed25519
+              UpdateHostKeys no
+              ConnectTimeout 8
+          CFG
+          printf '%s\n' 'alegria-ovh-isolated ansible_connection=ssh ansible_user=ubuntu ansible_python_interpreter=/usr/bin/python3' > "$tmp/inventory"
+          export ANSIBLE_HOST_KEY_CHECKING=True
+          export ANSIBLE_SSH_USETTY=false
+          export ANSIBLE_PIPELINING=true
+          export ANSIBLE_SSH_ARGS="-F $tmp/ssh_config -o ControlMaster=no -o RequestTTY=no"
+          export ANSIBLE_NOCOLOR=1
+          bin="$RUNNER_TEMP/ansible-ovh/bin"
+          cat > "$tmp/host-inventory.py" <<'PYPROBE'
+          import hashlib, json, os, pathlib, re, stat, subprocess
+          
+          def main(run, fs, read, is_safe_file):
+              d=['/usr/bin/docker','--host','unix:///var/run/docker.sock']
+              info=json.loads(run(*d,'info','--format','{{json .}}'))
+              root=info.get('DockerRootDir')
+              if root not in ('/var/lib/docker',):
+                  raise ValueError('Unexpected Docker data root; no free-space assertion.')
+              dd,fd=fs(root); dc,fc=fs('/var/lib/containerd')
+              mem=re.search(r'^MemAvailable:\s+([0-9]+)\s+kB$',read('/proc/meminfo').decode('ascii'),re.M)
+              if not mem:
+                  raise ValueError('MemAvailable unavailable.')
+              mem=int(mem[1]); bindings={}
+              for line in run('/usr/bin/ss','-H','-ltn').splitlines():
+                  cols=line.split(); port=cols[3].rsplit(':',1)[-1]
+                  if port in ('18081','18086','18087'):
+                      bindings.setdefault(port,[]).append(cols[3]);
+              expected={'18081':'127.0.0.1:18081','18086':'127.0.0.1:18086'}
+              loopback={p:bindings.get(p)==[wanted] for p,wanted in expected.items()}
+              service={}
+              for label,container in [('legacy-test','alegria-ovh-preprod-isolated-api-1'),('legacy-prod','alegria-production-api-1')]:
+                  try:
+                      s=run(*d,'inspect','--type','container','--format','{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}',container).strip()
+                      service[label]=s=='running healthy'
+                  except RuntimeError:
+                      service[label]=False
+              caddy='/etc/caddy/Caddyfile'
+              if not is_safe_file(caddy):
+                  raise ValueError('Caddyfile not a protected regular file.')
+              data=read(caddy)
+              if len(data)>250000:
+                  raise ValueError('Unexpected Caddy config size.')
+              cfg=data.decode('utf8')
+              def present(host):
+                  return re.search(r'(?m)^\s*'+re.escape(host)+r'\s*\{',cfg) is not None
+              static={'legacy_test_names':all(present(x) for x in ('test-intranet.alegria2027.fr','test-site.alegria2027.fr','test-m.alegria2027.fr')),
+                      'annex_names':all(present(x) for x in ('cloud.alegria2027.fr','visio.alegria2027.fr','mailpit.alegria2027.fr')),
+                      'production_names_absent':not any(present(x) for x in ('intranet.alegria2027.fr','site.alegria2027.fr','m.alegria2027.fr'))}
+              projects=run(*d,'ps','-a','--format','{{.Label "com.docker.compose.project"}}').splitlines()
+              return {'assessment':'observation-only','mem_available_kib':mem,'reserve_3gib_pass':mem>=3*1024*1024,
+                      'docker_free_bytes':fd,'containerd_free_bytes':fc,'same_data_filesystem':dd==dc,
+                      'engine_amd64_containerd':info.get('OSType')=='linux' and info.get('Architecture') in ('x86_64','amd64') and info.get('Driver')=='overlayfs' and ['driver-type','io.containerd.snapshotter.v1'] in info.get('DriverStatus',[]),
+                      'old_bindings_loopback_exact':loopback,'candidate_18087_free':'18087' not in bindings,
+                      'candidate_pattern_absent':not any(x.startswith('alegria-preproduction-next-') for x in projects),
+                      'old_healthy':service,'caddy_sha256':hashlib.sha256(data).hexdigest(),**static,'writes_allowed':False}
+          
+          def run(*args):
+              try:
+                  c=subprocess.run(args,env={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','HOME':'/root','LANG':'C'},text=True,stdin=subprocess.DEVNULL,capture_output=True,check=True,timeout=10)
+                  if len(c.stdout)>1_000_000: raise RuntimeError()
+                  return c.stdout
+              except (subprocess.SubprocessError,OSError):
+                  raise RuntimeError('required read refused') from None
+          
+          def fs(s):
+              p=pathlib.Path(s)
+              if p.resolve(strict=True)!=p or not p.is_dir(): raise ValueError('Unsafe data directory.')
+              v=os.statvfs(p)
+              return p.stat().st_dev,v.f_bavail*v.f_frsize
+          
+          def is_safe_file(s):
+              st=os.lstat(s)
+              return stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022
+          
+          if __name__=='__main__':
+              try: print(json.dumps(main(run,fs,lambda s:pathlib.Path(s).read_bytes(),is_safe_file),sort_keys=True))
+              except (RuntimeError, ValueError, OSError, IndexError): raise SystemExit('Protected read-only host inventory failed.') from None
+          PYPROBE
+          cat > "$tmp/host-inventory.yml" <<'PLAY'
+          ---
+          - name: Read only the existing services and candidate reserve
+            hosts: alegria-ovh-isolated
+            become: true
+            gather_facts: false
+            tasks:
+              - name: Read only the fixed local inputs, never inspect environment files
+                ansible.builtin.script: host-inventory.py
+                args:
+                  executable: /usr/bin/python3
+                register: evidence
+                changed_when: false
+                no_log: true
+              - name: Report only exact nonsecret host readiness fields
+                ansible.builtin.debug:
+                  msg: "{{ evidence.stdout | trim | from_json }}"
+          PLAY
+          "$bin/ansible-playbook" -i "$tmp/inventory" "$tmp/host-inventory.yml"

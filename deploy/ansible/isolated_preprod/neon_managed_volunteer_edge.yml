@@ -1,0 +1,15 @@
+---
+- name: Switch only the three verified preproduction vhosts or restore their exact prior route
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Atomically verify and switch only the three candidate upstreams
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -B, '-', '{{ lookup("ansible.builtin.env", "VOLUNTEER_EDGE_MODE") }}']
+        stdin: '{{ lookup("ansible.builtin.file", "neon_managed_volunteer_edge.py") }}'
+      register: proof
+    - name: Return only the scope and rollback receipt
+      ansible.builtin.debug:
+        msg: '{{ proof.stdout | from_json }}'

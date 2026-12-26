@@ -1,0 +1,71 @@
+---
+- name: Allow one scoped first administrator enrollment for the verified Neon user
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    scratch: /run/alegria-newprod-first-admin
+    phase: "{{ lookup('ansible.builtin.env', 'FIRST_ADMIN_PHASE') }}"
+    fingerprint: "{{ lookup('ansible.builtin.env', 'FIRST_ADMIN_FINGERPRINT') }}"
+  tasks:
+    - name: Require exact scoped staging phase and pinned host
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env', 'ISOLATED_EDGE_STAGE') == 'neon-prod-first-admin-private'
+          - phase == 'prepare' or (phase == 'verify-and-assign' and fingerprint is match('^[a-f0-9]{64}$'))
+    - name: Check that exclusive scratch is absent
+      ansible.builtin.stat:
+        path: '{{ scratch }}'
+        follow: false
+      register: prior_scratch
+    - name: Stop instead of reusing existing scratch
+      ansible.builtin.assert:
+        that: not prior_scratch.stat.exists
+    - name: Run one isolated admin operation and remove temporary inputs
+      block:
+        - name: Create root-only volatile scratch
+          ansible.builtin.file:
+            path: '{{ scratch }}'
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Install the reviewed first-admin operation into volatile scratch
+          ansible.builtin.copy:
+            src: '{{ item }}'
+            dest: '{{ scratch }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0644'
+          loop:
+            - neon_prod_first_admin_host.sh
+            - neon_prod_first_admin_run.sh
+            - neon_prod_first_admin_runner.mjs
+            - neon_prod_first_admin_tx.mjs
+            - neon_prod_first_admin_unseal.py
+        - name: Copy only the sealed temporary packet, without logging
+          ansible.builtin.copy:
+            src: "{{ lookup('ansible.builtin.env', 'FIRST_ADMIN_PACKET_DIR') }}/packet"
+            dest: '{{ scratch }}/packet'
+            owner: root
+            group: root
+            mode: '0600'
+          no_log: true
+          diff: false
+          when: phase == 'verify-and-assign'
+        - name: Run the pinned phase without exposing command output
+          ansible.builtin.command:
+            argv: ['/bin/bash', '{{ scratch }}/neon_prod_first_admin_host.sh', '{{ phase }}', '{{ fingerprint }}', '{{ scratch }}']
+          register: result
+          no_log: true
+        - name: Return only the public key or fixed successful verification results
+          ansible.builtin.debug:
+            msg: '{{ result.stdout_lines | select("match", "^(FIRST_ADMIN_PUBLIC_KEY=[A-Za-z0-9+/=]{450,650}|First verified application ADMIN committed\\. No provider administrator permission changed\\.|Intranet and mobile origins: managed login, strict cookie, ADMIN session and effective logout verified on loopback\\.)$") | list }}'
+      always:
+        - name: Remove the temporary scratch, never the database or app configuration
+          ansible.builtin.file:
+            path: '{{ scratch }}'
+            state: absent

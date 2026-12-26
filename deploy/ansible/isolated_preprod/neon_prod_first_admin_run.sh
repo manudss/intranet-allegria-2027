@@ -46,6 +46,12 @@ readarray -t task < "$receipt"
 [[ ${#task[@]} == 2 && ${task[1]} == 82c59bbe38ea580ac11b96fc0deb8270313fc946 ]]
 if [[ ${task[0]} == prepare ]]; then
   export FIRST_ADMIN_PHASE=prepare FIRST_ADMIN_FINGERPRINT=""
+elif [[ ${task[0]} == prepare-readonly ]]; then
+  export FIRST_ADMIN_PHASE=prepare-readonly FIRST_ADMIN_FINGERPRINT=""
+elif [[ ${task[0]} =~ ^readonly:([a-f0-9]{64})$ ]]; then
+  export FIRST_ADMIN_PHASE=verify-readonly FIRST_ADMIN_FINGERPRINT=${BASH_REMATCH[1]}
+  [[ "${NEON_PROD_FIRST_ADMIN_CIPHERTEXT:?}" =~ ^[A-Za-z0-9+/]{512}$ ]]
+  printf '%s' "$NEON_PROD_FIRST_ADMIN_CIPHERTEXT" > "$tmp/packet"
 else
   [[ ${task[0]} =~ ^[a-f0-9]{64}$ && "${NEON_PROD_FIRST_ADMIN_CIPHERTEXT:?}" =~ ^[A-Za-z0-9+/]{512}$ ]]
   export FIRST_ADMIN_PHASE=verify-and-assign FIRST_ADMIN_FINGERPRINT=${task[0]}
@@ -54,11 +60,14 @@ fi
 unset NEON_PROD_FIRST_ADMIN_CIPHERTEXT
 export FIRST_ADMIN_PACKET_DIR="$tmp"
 if ! "$bin/ansible-playbook" -i "$tmp/inventory" deploy/ansible/isolated_preprod/neon_prod_first_admin.yml > "$tmp/admin.log" 2>&1; then
+  grep -Eo 'FIRST_ADMIN_SMOKE (intranet|mobile) (login|strict_cookie|login_admin|profile|profile_admin|logout|logout_cookie|post_logout) [0-9]{1,3}' "$tmp/admin.log" || true
   echo 'First admin operation stopped. Reconcile provider and app state before repeating.' >&2
   exit 4
 fi
-if [[ "$FIRST_ADMIN_PHASE" == prepare ]]; then
+if [[ "$FIRST_ADMIN_PHASE" == prepare* ]]; then
   grep -Eo 'FIRST_ADMIN_PUBLIC_KEY=[A-Za-z0-9+/=]{450,650}' "$tmp/admin.log" | sort -u
+elif [[ "$FIRST_ADMIN_PHASE" == verify-readonly ]]; then
+  grep -Eo 'FIRST_ADMIN_SMOKE (intranet|mobile) (login|strict_cookie|login_admin|profile|profile_admin|logout|logout_cookie|post_logout) [0-9]{1,3}' "$tmp/admin.log"
 else
   grep -F -m1 'First verified application ADMIN committed. No provider administrator permission changed.' "$tmp/admin.log" | sed -E 's/.*(First verified application ADMIN committed\. No provider administrator permission changed\.).*/\1/'
   grep -F -m1 'Intranet and mobile origins: managed login, strict cookie, ADMIN session and effective logout verified on loopback.' "$tmp/admin.log" | sed -E 's/.*(Intranet and mobile origins: managed login, strict cookie, ADMIN session and effective logout verified on loopback\.).*/\1/'

@@ -23,7 +23,11 @@ def private(path, mode, kind):
     require(kind(st.st_mode) and st.st_uid==st.st_gid==0 and stat.S_IMODE(st.st_mode)==mode)
 
 def main():
-    require(len(sys.argv)==2 and os.geteuid()==0)
+    require(len(sys.argv) in (2,3) and os.geteuid()==0)
+    if len(sys.argv)==3:
+        require(sys.argv[2]=="readonly")
+        global KEY
+        KEY=ROOT/".first-admin-smoke-private.pem"
     expected=sys.argv[1]
     private(ROOT,0o700,stat.S_ISDIR)
     private(KEY,0o600,stat.S_ISREG)

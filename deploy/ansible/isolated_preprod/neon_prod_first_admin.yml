@@ -15,7 +15,7 @@
           - inventory_hostname == 'alegria-ovh-isolated'
           - ansible_connection == 'ssh'
           - lookup('ansible.builtin.env', 'ISOLATED_EDGE_STAGE') == 'neon-prod-first-admin-private'
-          - phase == 'prepare' or (phase == 'verify-and-assign' and fingerprint is match('^[a-f0-9]{64}$'))
+          - phase in ['prepare', 'prepare-readonly'] or (phase in ['verify-and-assign', 'verify-readonly'] and fingerprint is match('^[a-f0-9]{64}$'))
     - name: Check that exclusive scratch is absent
       ansible.builtin.stat:
         path: '{{ scratch }}'
@@ -44,6 +44,7 @@
             - neon_prod_first_admin_host.sh
             - neon_prod_first_admin_run.sh
             - neon_prod_first_admin_runner.mjs
+            - neon_prod_first_admin_readonly.mjs
             - neon_prod_first_admin_tx.mjs
             - neon_prod_first_admin_unseal.py
         - name: Copy only the sealed temporary packet, without logging
@@ -55,15 +56,19 @@
             mode: '0600'
           no_log: true
           diff: false
-          when: phase == 'verify-and-assign'
+          when: phase in ['verify-and-assign', 'verify-readonly']
         - name: Run the pinned phase without exposing command output
           ansible.builtin.command:
             argv: ['/bin/bash', '{{ scratch }}/neon_prod_first_admin_host.sh', '{{ phase }}', '{{ fingerprint }}', '{{ scratch }}']
           register: result
+          failed_when: false
           no_log: true
         - name: Return only the public key or fixed successful verification results
           ansible.builtin.debug:
-            msg: '{{ result.stdout_lines | select("match", "^(FIRST_ADMIN_PUBLIC_KEY=[A-Za-z0-9+/=]{450,650}|First verified application ADMIN committed\\. No provider administrator permission changed\\.|Intranet and mobile origins: managed login, strict cookie, ADMIN session and effective logout verified on loopback\\.)$") | list }}'
+            msg: '{{ result.stdout_lines | select("match", "^(FIRST_ADMIN_PUBLIC_KEY=[A-Za-z0-9+/=]{450,650}|First verified application ADMIN committed\\. No provider administrator permission changed\\.|FIRST_ADMIN_SMOKE (intranet|mobile) (login|strict_cookie|login_admin|profile|profile_admin|logout|logout_cookie|post_logout) [0-9]{1,3}|Intranet and mobile origins: managed login, strict cookie, ADMIN session and effective logout verified on loopback\\.)$") | list }}'
+        - name: Require the selected admin operation to finish successfully
+          ansible.builtin.assert:
+            that: result.rc == 0
       always:
         - name: Remove the temporary scratch, never the database or app configuration
           ansible.builtin.file:

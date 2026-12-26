@@ -50,5 +50,29 @@ case "$mode" in
         "$image" node /app/neon_prod_first_admin_runner.mjs
     printf 'verified\n' > .first-admin-attempted
     ;;
+  prepare-readonly)
+    [[ $# == 3 && -z $2 && $3 == "$scratch" && ! -e $key && ! -L $key && -f .first-admin-attempted && ! -L .first-admin-attempted ]]
+    k=.first-admin-smoke-private.pem
+    [[ ! -e $k && ! -L $k ]]
+    tmp=$(mktemp .first-admin-smoke.XXXXXXXX)
+    trap 'rm -f -- "$tmp"' EXIT
+    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$tmp" 2>/dev/null
+    mv -T -- "$tmp" "$k"
+    printf 'FIRST_ADMIN_PUBLIC_KEY='
+    openssl pkey -in "$k" -pubout -outform DER | base64 -w0
+    printf '\n'
+    ;;
+  verify-readonly)
+    k=.first-admin-smoke-private.pem
+    [[ $# == 3 && $2 =~ ^[a-f0-9]{64}$ && $3 == "$scratch" && -d $scratch && ! -L $scratch ]]
+    [[ -f $k && ! -L $k && $(stat -c '%u:%g:%a' "$k") == 0:0:600 && ! -e $key && ! -L $key && -f .first-admin-attempted && ! -L .first-admin-attempted ]]
+    test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = '82c59bbe38ea580ac11b96fc0deb8270313fc946'
+    trap 'rm -f -- "$k"' EXIT
+    /usr/bin/python3 -I "$scratch/neon_prod_first_admin_unseal.py" "$2" readonly < "$scratch/packet" |
+      timeout 120 docker run --rm -i --user node --network host --cap-drop ALL --security-opt no-new-privileges \
+        --memory 256m --cpus 1 --read-only \
+        --mount "type=bind,src=$scratch/neon_prod_first_admin_readonly.mjs,dst=/app/neon_prod_first_admin_readonly.mjs,readonly" \
+        "$image" node /app/neon_prod_first_admin_readonly.mjs
+    ;;
   *) exit 2 ;;
 esac

@@ -1,0 +1,150 @@
+---
+- name: Deploy only the isolated legacy API on the attested OVH loopback
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-ovh-preprod-isolated
+    runtime_input: "{{ lookup('ansible.builtin.env','ISOLATED_RUNTIME_ENV_PATH') }}"
+    image: ghcr.io/manudss/intranet-allegria-2027-preproduction@sha256:10a71267d4cd47d438ae0a5cec407580357b2f75c649ddd5b333654363c8298f
+    config_sha: sha256:7da9aac8fbdec72b2d2f6b8f84512bfbf98c973bf7f219a2b7626688ac73b8ca
+    compose: ['docker','compose','--project-name','alegria-ovh-preprod-isolated','--project-directory','/opt/alegria-ovh-preprod-isolated','--file','/opt/alegria-ovh-preprod-isolated/compose.yml']
+  tasks:
+    - name: Require the strict isolated launch path
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - runtime_input is match('^/[a-zA-Z0-9/._-]+$')
+          - lookup('ansible.builtin.env','ISOLATED_RUNTIME_RELEASE_ARM') == 'verified-exact-ledger-loopback-only'
+    - name: Read host identity before writing any files
+      ansible.builtin.command:
+        argv: ['hostname','-f']
+      register: host_identity
+      changed_when: false
+      no_log: true
+    - name: Require the independently pinned host name
+      ansible.builtin.assert:
+        that: host_identity.stdout == lookup('ansible.builtin.env','ISOLATED_RUNTIME_HOSTNAME')
+      no_log: true
+    - name: Find an existing service belonging to the isolated project
+      ansible.builtin.command:
+        argv: ['docker','ps','--quiet','--filter','label=com.docker.compose.project=alegria-ovh-preprod-isolated','--filter','label=com.docker.compose.service=api']
+      register: prior
+      changed_when: false
+    - name: Read the expected port before touching the project
+      ansible.builtin.command:
+        argv: ['ss','-H','-l','-t','-n','sport = :18081']
+      register: port
+      changed_when: false
+      no_log: true
+    - name: Refuse another listener and any nonloopback binding
+      ansible.builtin.assert:
+        that:
+          - port.stdout_lines | length in [0,1]
+          - port.stdout_lines | length == 0 or (prior.stdout_lines | length == 1 and '127.0.0.1:18081' in port.stdout)
+      no_log: true
+    - name: Private root-owned isolated project directory
+      ansible.builtin.file:
+        path: '{{ root }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install isolated loopback-only Compose configuration
+      ansible.builtin.copy:
+        src: compose.yml
+        dest: '{{ root }}/compose.yml'
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Install runtime credential only
+      ansible.builtin.copy:
+        src: '{{ runtime_input }}'
+        dest: '{{ root }}/runtime.env'
+        owner: root
+        group: root
+        mode: '0600'
+      no_log: true
+      diff: false
+    - name: Pull the exact runtime leaf
+      ansible.builtin.command:
+        argv: ['docker','pull','--platform','linux/amd64','{{ image }}']
+      register: pull
+      changed_when: "'Downloaded newer image' in pull.stdout"
+    - name: Inspect exact runtime image
+      ansible.builtin.command:
+        argv: ['docker','image','inspect','{{ image }}']
+      register: manifest
+      changed_when: false
+      no_log: true
+    - name: Require historical binary, architecture and startup command
+      ansible.builtin.assert:
+        that:
+          - (manifest.stdout | from_json | first).Id == config_sha
+          - (manifest.stdout | from_json | first).Architecture == 'amd64'
+          - (manifest.stdout | from_json | first).Os == 'linux'
+          - (manifest.stdout | from_json | first).Config.Cmd == ['node','dist/apps/api/main.js']
+    - name: Start revision and verify loopback; stop new service on first failed startup
+      block:
+        - name: Start only the isolated API and wait for health
+          ansible.builtin.command:
+            argv: "{{ compose + ['up','--detach','--pull','never','--wait','--wait-timeout','120','api'] }}"
+          register: up
+          changed_when: "(up.stderr | regex_search('Creat(ed|ing)|Recreat(ed|ing)|Start(ed|ing)')) is not none"
+          no_log: true
+        - name: Confirm numeric IPv4 loopback health response, not a redirect
+          ansible.builtin.uri:
+            url: http://127.0.0.1:18081/health
+            status_code: [200]
+            follow_redirects: none
+            use_proxy: false
+            return_content: false
+          changed_when: false
+        - name: Prove the anonymous database-backed programme route from localhost only
+          ansible.builtin.uri:
+            url: http://127.0.0.1:18081/api/public/program/2027-07-01
+            status_code: [200]
+            follow_redirects: none
+            use_proxy: false
+            return_content: true
+          register: programme
+          changed_when: false
+          no_log: true
+        - name: Require the reviewed programme response envelope
+          ansible.builtin.assert:
+            that:
+              - programme.json.date == '2027-07-01'
+              - programme.json.sequences is sequence
+          no_log: true
+        - name: Check the built intranet, site and mobile entry points on localhost
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:18081{{ item }}'
+            status_code: [200]
+            follow_redirects: none
+            use_proxy: false
+            return_content: false
+          loop: ['/', '/site/', '/m/']
+          changed_when: false
+        - name: Confirm that the only listening address for this port is IPv4 loopback
+          ansible.builtin.command:
+            argv: ['ss','-H','-l','-t','-n','sport = :18081']
+          register: exposed
+          changed_when: false
+          no_log: true
+        - name: Require loopback only
+          ansible.builtin.assert:
+            that:
+              - exposed.stdout_lines | length == 1
+              - "'127.0.0.1:18081' in exposed.stdout"
+          no_log: true
+      rescue:
+        - name: Stop failed first launch only, do not touch old containers or routes
+          ansible.builtin.command:
+            argv: "{{ compose + ['stop','api'] }}"
+          when: prior.stdout_lines | length == 0
+          no_log: true
+        - name: Stop with no route changes
+          ansible.builtin.fail:
+            msg: 'Isolated loopback health or binding verification failed. No route change.'

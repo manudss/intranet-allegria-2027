@@ -1,0 +1,41 @@
+name: Alegria isolated OVH loopback runtime
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [deploy/ansible/isolated_preprod/runtime-approved-once.txt]
+permissions:
+  contents: read
+concurrency:
+  group: alegria-isolated-preprod-readiness
+  cancel-in-progress: false
+jobs:
+  runtime:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install the existing Ansible pin and hashed PostgreSQL client
+        run: |
+          set -euo pipefail
+          /usr/bin/python3.12 -m venv "$RUNNER_TEMP/ansible-ovh"
+          "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
+          "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install --only-binary=:all: --require-hashes -r deploy/ansible/isolated_preprod/requirements-db.txt
+      - name: Qualify exact ledger and seed; grant only reviewed access within the isolated database
+        env:
+          ISOLATED_NEON_IDENTITY: ${{ secrets.ISOLATED_NEON_IDENTITY }}
+          ISOLATED_NEON_MIGRATOR_PASSWORD: ${{ secrets.ISOLATED_NEON_MIGRATOR_PASSWORD }}
+          ISOLATED_NEON_RUNTIME_PASSWORD: ${{ secrets.ISOLATED_NEON_RUNTIME_PASSWORD }}
+          ISOLATED_INITIALIZATION_RECEIPT: '51926153045'
+        run: '"$RUNNER_TEMP/ansible-ovh/bin/python" -I deploy/ansible/isolated_preprod/runtime_grants.py'
+      - name: Start the exact runtime on loopback via Ansible and repeat for zero changes
+        env:
+          ISOLATED_NEON_IDENTITY: ${{ secrets.ISOLATED_NEON_IDENTITY }}
+          ISOLATED_NEON_RUNTIME_PASSWORD: ${{ secrets.ISOLATED_NEON_RUNTIME_PASSWORD }}
+          ISOLATED_OVH_SSH_PRIVATE_KEY: ${{ secrets.ISOLATED_OVH_SSH_PRIVATE_KEY }}
+          ISOLATED_OVH_SSH_HOST_PIN: ${{ secrets.ISOLATED_OVH_SSH_HOST_PIN }}
+          ISOLATED_RUNTIME_RELEASE_ARM: verified-exact-ledger-loopback-only
+        run: bash deploy/ansible/isolated_preprod/runtime_run.sh

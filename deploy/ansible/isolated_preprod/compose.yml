@@ -1,0 +1,26 @@
+name: alegria-ovh-preprod-isolated
+services:
+  api:
+    image: ghcr.io/manudss/intranet-allegria-2027-preproduction@sha256:10a71267d4cd47d438ae0a5cec407580357b2f75c649ddd5b333654363c8298f
+    restart: unless-stopped
+    env_file: runtime.env
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      PREVIEW_DEPLOYMENT: 'true'
+      ALEGRIA_PREPROD_STRICT_DB: 'true'
+      PREPROD_DISABLE_EXTERNAL_MAP_SERVICES: 'true'
+      FAMILY_HEALTH_DEMO_OPEN: ''
+      FAMILY_MAIL_PROVIDER: disabled
+      CORS_ORIGIN: http://127.0.0.1:18081
+    ports: ['127.0.0.1:18081:3000']
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    user: node
+    mem_limit: 1g
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+      start_period: 15s

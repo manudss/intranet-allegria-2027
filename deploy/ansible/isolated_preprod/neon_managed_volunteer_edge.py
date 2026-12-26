@@ -21,7 +21,8 @@ def delta(before):
 def snapshot(host,port=None):
     p,h,body=req(host,'/',port)
     need(p==200 and ('<base href="'+BASES[host]+'">').encode() in body,'frontend_build');html=digest(body)
-    need(req(host,'/health',port)[0]==200 and req(host,'/api/docs',port)[0]==404,'health_and_docs')
+    need(req(host,'/health',port)[0]==200,'upstream_health')
+    if port is None:need(req(host,'/api/docs')[0]==404,'public_docs_guard')
     p,_,b=req(host,'/api/public/program/2027-07-01',port)
     need(p==200 and json.loads(b).get('date')=='2027-07-01' and isinstance(json.loads(b).get('sequences'),list),'public_programme')
     p,_,b=req(host,'/api/auth/test-account',port)

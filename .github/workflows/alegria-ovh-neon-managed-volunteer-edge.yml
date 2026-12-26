@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/ansible-ovh"
           "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
-      - name: Apply the exact three-host edge transition or matching rollback
+      - name: Apply the three-host edge transition with public-only docs guard
         env:
           GH_TOKEN: ${{ github.token }}
           ISOLATED_OVH_SSH_PRIVATE_KEY: ${{ secrets.ISOLATED_OVH_SSH_PRIVATE_KEY }}

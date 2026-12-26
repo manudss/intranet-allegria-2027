@@ -49,15 +49,17 @@ def protected_env(path):
     return out
 
 
-def check_env(runtime,migration,target):
+def check_env(runtime,migration,target,*,fresh_demo=False):
     common={'OVH_AUTH_TARGET_BRANCH':'branch','OVH_AUTH_TARGET_ENDPOINT':'endpoint','OVH_AUTH_TARGET_DATABASE':'database',
             'OVH_AUTH_TARGET_ORIGIN':'origin','OVH_AUTH_TARGET_RUNTIME_ROLE':'runtime_role',
             'OVH_AUTH_TARGET_MIGRATION_ROLE':'migration_role','OVH_AUTH_TARGET_CAPTURE_DOMAIN':'capture_domain',
             'NEON_AUTH_APP_ORIGIN':'origin','NEON_AUTH_BASE_URL':'issuer'}
     required={**{key:target[value] for key,value in common.items()},'ALEGRIA_PREPROD_STRICT_DB':'true','NEON_AUTH_DURABLE_CANARY':'true'}
-    need(set(runtime)==set(required)|{'DATABASE_URL'} and set(migration)==set(required)|{'DATABASE_URL','DATABASE_URL_DIRECT','NEON_AUTH_SEED_TARGET'},
+    runtime_extras={'NEON_AUTH_OVH_DEMO_SIGN_IN':'seeded-preprod-v1'} if fresh_demo else {}
+    need(set(runtime)==set(required)|{'DATABASE_URL'}|set(runtime_extras) and set(migration)==set(required)|{'DATABASE_URL','DATABASE_URL_DIRECT','NEON_AUTH_SEED_TARGET'},
          'env contains unexpected or missing runtime/migration keys')
     need(all(runtime[k]==migration[k]==v for k,v in required.items()),'env target does not equal independently reviewed host target')
+    need(all(runtime[k]==v for k,v in runtime_extras.items()),'unexpected reviewed runtime-only demo sign-in mode')
     need(runtime['DATABASE_URL']==migration['DATABASE_URL'] and migration['NEON_AUTH_SEED_TARGET']=='durable-ovh-preprod',
          'runtime and migration do not match target contract')
     endpoint=target['endpoint']; database=target['database']; issuer=urlsplit(target['issuer']); origin=urlsplit(target['origin'])

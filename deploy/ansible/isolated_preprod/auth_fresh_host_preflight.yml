@@ -1,0 +1,110 @@
+---
+- name: Preflight reviewed Better Auth release on attested fresh host, no stage or promotion
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    site: /etc/alegria-ovh/preproduction
+    code_dir: /opt/alegria-ovh-auth-executor
+    inputs: "{{ lookup('ansible.builtin.env','OVH_FRESH_AUTH_READONLY_INPUTS') }}"
+  tasks:
+    - name: Refuse all but the explicit reviewed preflight and named host
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','OVH_FRESH_AUTH_ACTION') == 'host-readiness-only'
+          - inputs is match('^/[a-zA-Z0-9/._-]+$')
+    - name: Read policy on the controller before any install
+      ansible.builtin.set_fact:
+        local_policy: "{{ lookup('ansible.builtin.file',inputs + '/phase.json') | from_json }}"
+      no_log: true
+    - name: The Ansible preflight cannot arm SQL, a container, or any public vhost
+      ansible.builtin.assert:
+        that:
+          - local_policy.schema == 'alegria-ovh-stage-policy-v1'
+          - local_policy.stage_enabled is sameas false
+          - local_policy.slot.port == 18087
+        fail_msg: 'Use only the unarmed host-readiness receipt; SQL/stage/edge are separate.'
+    - name: Snapshot current route bytes without logging the configuration
+      ansible.builtin.stat:
+        path: /etc/caddy/Caddyfile
+        follow: false
+        checksum_algorithm: sha256
+      register: current_edge
+    - name: Require existing reference edge
+      ansible.builtin.assert:
+        that:
+          - current_edge.stat.isreg | default(false)
+          - current_edge.stat.uid == 0
+    - name: Set up protected preflight directories without modifying service state
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      loop: ['{{ site }}','{{ site }}/registry','{{ site }}/slot-files','{{ site }}/journal','{{ code_dir }}']
+    - name: Create stable locks if absent, never truncate or change an existing lock
+      ansible.builtin.copy:
+        content: ''
+        dest: '{{ item }}'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      loop: ['{{ site }}/stage.lock','/opt/alegria-ovh-preprod-isolated/.deploy.lock','/run/alegria-edge-update.lock']
+    - name: Install only the protected reviewed executor and its fixed dependency set
+      ansible.builtin.copy:
+        src: '../../ovh/{{ item }}'
+        dest: '{{ code_dir }}/{{ item }}'
+        owner: root
+        group: root
+        mode: '0600'
+      loop: ['execute-fresh-ovh-preproduction.py','execute-preproduction.py','receive-preproduction.py','plan-release.py','check-registry-receipt.py','host-readiness.py','docker-stage-ops.py','executor-state.py','persistent-receipt.py','stage-controller.py','stage-journal.py']
+    - name: Check binaries/probes without build or runtime start
+      ansible.builtin.copy:
+        src: '../../ovh/{{ item }}'
+        dest: '{{ site }}/slot-files/{{ item }}'
+        owner: root
+        group: root
+        mode: '0644'
+      loop: ['compose.preproduction.yml','check-database-readonly.cjs']
+    - name: Install exact unarmed local evidence, never overwrite previous authority
+      ansible.builtin.copy:
+        src: '{{ inputs }}/{{ item }}'
+        dest: '{{ site }}/{{ item }}'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      diff: false
+      no_log: true
+      loop: ['release.json','capacity.json','reviewed-source.json','phase.json','registry/runtime.manifest.json','registry/runtime.config.json','registry/migration.manifest.json','registry/migration.config.json','slot-files/runtime.env','slot-files/migration.env']
+    - name: Confirm host policy remains exact and not armed before executing
+      ansible.builtin.slurp:
+        src: '{{ site }}/phase.json'
+      register: installed_policy
+      no_log: true
+    - name: Refuse stale or armed phase files
+      ansible.builtin.assert:
+        that:
+          - (installed_policy.content | b64decode | from_json) == local_policy
+          - (installed_policy.content | b64decode | from_json).stage_enabled is sameas false
+    - name: Run only guarded host and receipt preflight, no DB network call
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3','-I','-B','{{ code_dir }}/execute-fresh-ovh-preproduction.py']
+      register: ready
+      changed_when: false
+      failed_when: ready.rc != 0 or (ready.stdout | from_json).result != 'host-ready-readonly'
+    - name: Recheck the active route bytes without logging the configuration
+      ansible.builtin.stat:
+        path: /etc/caddy/Caddyfile
+        follow: false
+        checksum_algorithm: sha256
+      register: after_edge
+    - name: Fresh-host preflight left existing test routes byte-for-byte unchanged
+      ansible.builtin.assert:
+        that:
+          - after_edge.stat.checksum == current_edge.stat.checksum

@@ -132,9 +132,11 @@ def run_stage(release,phase,journal,driver,audit,http_health,old_health,reserve)
             'auth_recette_completed':False,'activation_completed':False}
 
 
-def main():
+def main(*, fresh_host=False):
     need(len(sys.argv)==1 and os.geteuid()==0 and not os.environ.get('SSH_ORIGINAL_COMMAND'), 'root-local executor refuses arguments and forced SSH use')
     receiver.trusted_dir(HERE); conf=receiver.trusted_dir(CONF)
+    refs=host.FRESH_PROFILE if fresh_host else host.LEGACY_PROFILE
+    locks=(Path('/opt/alegria-ovh-preprod-isolated/.deploy.lock'),Path('/run/alegria-edge-update.lock'),CONF/'stage.lock') if fresh_host else LOCKS
     root_files=receiver.trusted_dir(conf/'slot-files'); registry_dir=receiver.trusted_dir(conf/'registry')
     journal_dir=receiver.trusted_dir(conf/'journal')
     cfg=lambda name:plan.read_input(conf/name,trusted=True)
@@ -144,12 +146,17 @@ def main():
     phase_check(phase,released)
     need(released.get('result')=='receiver-validated-only','host intake failed')
     runtime,migration=[state.protected_env(root_files/name) for name in ('runtime.env','migration.env')]
-    state.check_env(runtime,migration,phase['target'])
+    state.check_env(runtime,migration,phase['target'],fresh_demo=fresh_host)
     slot=phase['slot']; target=phase['target']
+    if fresh_host:
+        need(phase['stage_enabled'] is False, 'fresh-host stage unarmed until reviewed managed-demo-seed and issuer proof are wired')
+        need(slot['port']==18087, 'fresh-host candidate port must not collide with 18081 or annexes')
+        need(target['origin']=='https://test-intranet.alegria2027.fr', 'fresh-host Auth primary origin must be the reviewed test intranet')
+        need(target['database'] not in ('allegria_preprod_ovh','allegria_auth_preprod'), 'do not reuse the live legacy or reserved rehearsal database')
     driver=engine.Engine(root_files)
     host_policy={**cap,'containerd_data_root':slot['containerd_data_root']}
-    preflight=lambda:host.audit({**host_policy,'min_before_bytes':cap['peak_bytes']+cap['reserve_bytes']},slot['project'],slot['port'])
-    later=lambda:host.audit({**host_policy,'min_before_bytes':cap['reserve_bytes']},slot['project'],slot['port'])
+    preflight=lambda:host.audit({**host_policy,'min_before_bytes':cap['peak_bytes']+cap['reserve_bytes']},slot['project'],slot['port'],reference=refs)
+    later=lambda:host.audit({**host_policy,'min_before_bytes':cap['reserve_bytes']},slot['project'],slot['port'],reference=refs)
     checks=[0]
     def audit():
         checks[0]+=1
@@ -159,7 +166,7 @@ def main():
                  for p in (cap['data_root'],slot['containerd_data_root'])), 'operating reserve below reviewed threshold')
     def old_health():
         result={}
-        for name in ('alegria-preproduction-api-1','alegria-production-api-1'):
+        for name in refs:
             data=host.read(*host.DOCKER,'inspect','--type','container','--format','{{.Id}} {{.State.Health.Status}}',name).strip().split()
             need(len(data)==2 and data[1]=='healthy','historical API no longer healthy')
             result[name]=data[0]
@@ -170,9 +177,9 @@ def main():
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
         with opener.open(f'http://127.0.0.1:{port}/health',timeout=5) as resp:
             return resp.status==200
-    for lock in LOCKS:
+    for lock in locks:
         receiver.trusted_dir(lock.parent)
-    with state.exclusive_locks(LOCKS):
+    with state.exclusive_locks(locks):
         fd=os.open(journal_dir,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
         try:
             journal=state.OperationJournal(fd,(target['project'],target['branch'],target['database']))

@@ -35,10 +35,18 @@ Host alegria-ovh-isolated
 CFG
 printf '%s\n' 'alegria-ovh-isolated ansible_user=ubuntu ansible_python_interpreter=/usr/bin/python3' > "$tmp/inventory"
 export ANSIBLE_HOST_KEY_CHECKING=True
-export ANSIBLE_SSH_ARGS="-F $tmp/ssh_config -o ControlMaster=no"
+export ANSIBLE_SSH_USETTY=false
+export ANSIBLE_PIPELINING=true
+export ANSIBLE_SSH_ARGS="-F $tmp/ssh_config -o ControlMaster=no -o RequestTTY=no"
 a="$RUNNER_TEMP/ansible-ovh/bin/ansible"
 start=$(date +%s)
 if ! "$a" -i "$tmp/inventory" all -m ansible.builtin.ping > "$tmp/ansible-ping" 2>&1; then
+  for entry in 'Host key verification failed|host key or destination pin' 'Permission denied|public key permission' 'PTY allocation request failed|pseudo-terminal policy' 'Could not resolve hostname|name resolution' 'Connection timed out|connection timeout' 'Connection refused|connection refused' 'interpreter|remote Python' 'dest does not exist|Ansible transfer path'; do
+    needle=${entry%|*}; category=${entry##*|}
+    if grep -qiF "$needle" "$tmp/ansible-ping"; then
+      printf 'Ansible ping diagnosis: %s.\n' "$category" >&2
+    fi
+  done
   echo 'Permanent-key Ansible ping failed; old key still untouched.' >&2
   exit 3
 fi

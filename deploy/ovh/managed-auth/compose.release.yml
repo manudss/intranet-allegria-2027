@@ -7,7 +7,7 @@ services:
     init: true
     user: '1000:1000'
     read_only: true
-    tmpfs: [/tmp:size=64m,nosuid,nodev,noexec]
+    tmpfs: ['/tmp:size=64m,nosuid,nodev,noexec']
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 1g

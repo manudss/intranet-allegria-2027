@@ -141,7 +141,7 @@ def checks(port,smoke):
         require(public[0]==200 and json.loads(public[2]).get('date')=='2027-07-01','wrong-public-program')
         login=request(host,'/api/auth/login',port,{'email':email,'password':password})
         pieces=[v.split(';') for k,v in login[1] if k.lower()=='set-cookie' and v.startswith('__Secure-neon-auth.session_token=')]
-        require(login[0]==200 and len(pieces)==1,'smoke-login-not-confirmed')
+        require(login[0] in (200,201) and len(pieces)==1,'smoke-login-not-confirmed')
         token,*attrs=pieces[0];require(token not in tokens and {'secure','httponly','path=/','samesite=strict'} <= {x.strip().lower() for x in attrs} and
           all(not x.strip().lower().startswith('domain=') for x in attrs),'smoke-cookie-scope')
         tokens.add(token)
@@ -150,17 +150,23 @@ def checks(port,smoke):
             require(me[0]==200 and json.loads(me[2]).get('email')==email and set(json.loads(me[2])['roles'])==set(expected) and
               request(host,'/api/users/admin/people',port,cookie=token)[0]==403,'smoke-rights-changed')
         finally:require(request(host,'/api/auth/logout',port,{},token)[0] in (200,201,204),'smoke-logout-not-confirmed')
+    if port is None:
+        require(request(HOSTS[0].decode(),'/_alegria-neon-preprod-verification',body={})[0]==401,'signed-capture-edge-inaccessible')
 
 
-def run_slot(slot,project,release):
+def compose_slot(slot,project,release):
     take=OPS/f'socket-{slot}'
     if not os.path.lexists(take):take.mkdir(mode=0o750);os.chown(take,1000,1000)
     s=take.lstat();require(stat.S_ISDIR(s.st_mode) and s.st_uid==s.st_gid==1000 and not s.st_mode&0o022,'unsafe-slot-socket')
     env={**ENV,'ALEGRIA_RUNTIME_IMAGE':release['images']['runtime']['ref'],'ALEGRIA_SLOT_PORT':str(slot),
       'ALEGRIA_RUNTIME_ENV_FILE':str(ROOT/'runtime.env'),'ALEGRIA_VOLUNTEER_SOCKET_DIR':str(take),
       'ALEGRIA_VOLUNTEER_ENV_FILE':str(OPS/'broker.env')}
-    cmd(*D,'compose','--project-name',project,'--env-file','/dev/null','--file',str(OPS/'compose.yml'),
-      'up','-d','--no-build','--pull','never','--wait','--wait-timeout','120',timeout=145,env=env)
+    argv=(*D,'compose','--project-name',project,'--env-file','/dev/null','--file',str(OPS/'compose.yml'))
+    return argv,env
+
+
+def run_slot(slot,project,argv,env):
+    cmd(*argv,'up','-d','--no-build','--pull','never','--wait','--wait-timeout','120',timeout=145,env=env)
     cid=cmd(*D,'ps','--filter','label=com.docker.compose.project='+project,'--filter','label=com.docker.compose.service=api','--quiet')
     require(re.fullmatch(r'[a-f0-9]{12}',cid) and json.loads(cmd(*D,'inspect','--format','{{json .NetworkSettings.Ports}}',cid))==
       {'3000/tcp':[{'HostIp':'127.0.0.1','HostPort':str(slot)}]},'non-private-slot')
@@ -198,13 +204,15 @@ def main(release):
         production=cmd(*D,'inspect','--format','{{.Id}} {{.State.Status}}','alegria-production-api-1')
         require(production.endswith(' running'),'legacy-production-not-kept')
         smoke=obj(OPS/'smoke.json');inspect_release(release)
+        compose, compose_env=compose_slot(slot,project,release)
+        cmd(*compose,'config','--quiet',env=compose_env)
         plan=validate_plan(migration(release,'plan-managed-additive')['additivePlan'],release['source_sha'],previous['ledger'])
         run=OPS/f"release-{release['run_id']}-{release['run_attempt']}";run.mkdir(mode=0o700)
         put(run/'edge.before.caddy',edge);put(OPS/'pending.json',{'release':release,'plan':plan,'run':run.name,'slot':slot})
         result=migration(release,'additive',plan);put(run/'migration.json',result)
         after_plan=migration(release,'plan-managed-additive')['additivePlan']
         require(after_plan['ledgerBefore']==after_plan['ledgerAfter']==plan['ledgerAfter'] and after_plan['migrations']==[],'independent-ledger-mismatch')
-        run_slot(slot,project,release);checks(slot,smoke)
+        run_slot(slot,project,compose,compose_env);checks(slot,smoke)
         require(root_bytes(CFG,0o644,65536)==edge,'edge-changed-during-stage')
         try:
             install_edge(next_edge);checks(None,smoke)

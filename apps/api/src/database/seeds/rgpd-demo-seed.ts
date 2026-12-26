@@ -29,7 +29,7 @@ type SeedEvent = {
  * soit vivante en preview. Utilisateurs fictifs du seed (admin, coordination, santé),
  * identifiants d'éléments sans lien avec une personne réelle, aucun contenu de données.
  */
-export async function seedRgpdAudit(dataSource: DataSource, users: User[]): Promise<number> {
+export async function seedRgpdAudit(dataSource: Pick<DataSource, 'getRepository' | 'query'>, users: User[]): Promise<number> {
   const userIdByEmail = new Map(users.map((user) => [user.email, user.id]));
   const userId = (email: string): number | null => userIdByEmail.get(email) ?? null;
 

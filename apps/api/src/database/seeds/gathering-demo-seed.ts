@@ -49,13 +49,16 @@ function trackFits(category: GatheringGroupCategory, track: ProgramSequenceTrack
   return category === MIXTE || String(category) === String(track);
 }
 
+export const gatheringDemoEmails = () => [demoEmail('groupes.sans-agenda'), demoEmail('groupes.responsable')];
+
 export async function seedGatheringDemo(
-  dataSource: DataSource,
+  dataSource: Pick<DataSource, 'getRepository' | 'query'>,
   args: {
     adminUser: User | null;
     coordinator: User | null;
     volunteerTeams: VolunteerTeam[];
     demoUsers?: boolean;
+    identity?: (email: string) => string;
   },
 ): Promise<{ repartitions: number; groups: number; placements: number }> {
   const repartitionRepo = dataSource.getRepository(GatheringRepartition);
@@ -324,13 +327,14 @@ export async function seedGatheringDemo(
   // qu'on ne voit pas l'agenda complet depuis les groupes.
   if (args.demoUsers) {
     const userRepo = dataSource.getRepository(User);
+    const [withoutAgenda, manager] = gatheringDemoEmails();
     const scenarios: { email: string; scope: 'ALL' | 'GROUPS'; managed: GatheringGroup[] }[] = [
-      { email: demoEmail('groupes.sans-agenda'), scope: 'ALL', managed: [] },
-      { email: demoEmail('groupes.responsable'), scope: 'GROUPS', managed: [jeu[0], jeu[2]].filter(Boolean) },
+      { email: withoutAgenda, scope: 'ALL', managed: [] },
+      { email: manager, scope: 'GROUPS', managed: [jeu[0], jeu[2]].filter(Boolean) },
     ];
     for (const sc of scenarios) {
       const u = await userRepo.save(
-        userRepo.create({ email: sc.email, isActive: true }),
+        userRepo.create({ email: sc.email, isActive: true, ...(args.identity ? { neonAuthId: args.identity(sc.email) } : {}) }),
       );
       await dataSource.query(
         `INSERT INTO access_overrides (user_id, module, level, scope, reason, created_by)

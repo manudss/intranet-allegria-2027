@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -18,6 +19,11 @@ import { AuthTokenGuard } from './auth-token.guard';
 import { GlobalAuthGuard } from './global-auth.guard';
 import { MagicMailAttempt } from './magic-mail-attempt';
 import { NeonAuth } from './neon-auth';
+import { PublicProgramController } from '../program/public-program.controller';
+import { ProgramService } from '../program/program.service';
+import { ProgramController } from '../program/program.controller';
+import { ProgramMissionTimingService } from '../program/program-mission-timing.service';
+import { DURABLE_DEMO_ORIGINS } from './ovh-durable-auth';
 
 @Controller('test-business')
 class TestBusinessController {
@@ -46,6 +52,7 @@ describe('OVH test signup', () => {
   const capturedMail: { to: string; continueAt: string }[] = [];
   const provider = vi.fn<typeof fetch>();
   const businessLookup = vi.fn();
+  const accessGrants = vi.fn();
   let signup: boolean, verified: boolean, session: boolean, autoSignIn: boolean, linked: boolean;
   const rolelessBinding = vi.fn();
   const usersList = vi.fn();
@@ -66,6 +73,7 @@ describe('OVH test signup', () => {
     });
     capturedMail.length = 0;
     businessLookup.mockReset().mockResolvedValue(null);
+    accessGrants.mockReset().mockResolvedValue({});
     vi.stubEnv('NEON_AUTH_DURABLE_CANARY', 'true');
     vi.stubEnv('OVH_AUTH_TARGET_BRANCH', 'br-fixture-isolated');
     vi.stubEnv('OVH_AUTH_TARGET_ENDPOINT', DURABLE_ENDPOINT);
@@ -111,10 +119,13 @@ describe('OVH test signup', () => {
     vi.stubGlobal('fetch', provider);
     const mod = await Test.createTestingModule({
       imports: [ThrottlerModule.forRoot([{ name: 'auth-mail', ttl: 600000, limit: 8 }])],
-      controllers: [AuthController, TestBusinessController, UsersController, HomeController],
+      controllers: [AuthController, TestBusinessController, UsersController, HomeController, PublicProgramController, ProgramController],
       providers: [AuthService, NeonAuth, AuthTokenGuard, HomeService, RoleGuard,
-        { provide: AccessRightsService, useValue: { effective: businessLookup } },
+        { provide: AccessRightsService, useValue: { effective: accessGrants } },
         { provide: DataSource, useValue: { query: businessLookup } },
+        { provide: ProgramService, useValue: { getPublicProgramDay: (date: string) => ({ date, updatedAt: null, sequences: [] }),
+          getDay: (date: string) => ({ date, sequences: [{ id: 1 }] }) } },
+        { provide: ProgramMissionTimingService, useValue: {} },
         { provide: UsersService, useValue: { findAll: usersList } }, { provide: APP_GUARD, useClass: GlobalAuthGuard },
         { provide: MagicMailAttempt, useValue: {} },
         { provide: getRepositoryToken(User), useValue: { findOneBy: businessLookup, query: rolelessBinding } },
@@ -202,4 +213,73 @@ describe('OVH test signup', () => {
     expect(result.headers.has('set-cookie')).toBe(false);
     expect(session).toBe(false);
   });
+
+  it('signs in on the real intranet and Jour J host headers, and serves the public programme anonymously', async () => {
+    const [intranet, mobile, publicSite] = DURABLE_DEMO_ORIGINS;
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP', undefined);
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT', undefined);
+    vi.stubEnv('NEON_AUTH_OVH_DEMO_SIGN_IN', 'seeded-preprod-v1');
+    vi.stubEnv('OVH_AUTH_TARGET_ORIGIN', intranet);
+    vi.stubEnv('NEON_AUTH_APP_ORIGIN', intranet);
+    const account = `admin@${captureDomain}`;
+    const id = 'fixture-approved-subject';
+    const approvedUser = { id, email: account, emailVerified: true };
+    const issued: string[] = [];
+    rolelessBinding.mockImplementation(async (sql: string, params: string[]) => {
+      expect(sql).toContain('public.ovh_managed_demo_accounts');
+      expect(params.slice(0, 4)).toEqual([id, account, issuer, intranet]);
+      return [{ id: 42 }];
+    });
+    businessLookup.mockResolvedValue([{ role: { code: 'ADMIN' } }]);
+    accessGrants.mockResolvedValue({ AGENDA: { pairs: [{ level: 'VIEW', scope: 'ALL' }] } });
+    provider.mockImplementation(async (input, init) => {
+      const headers = new Headers(init?.headers);
+      expect(headers.get('origin')).toBe(intranet);
+      if (input === `${issuer}/sign-in/email`) {
+        const fixtureCookie = `__Secure-neon-auth.session_token=fictional-${issued.length + 1}`;
+        issued.push(fixtureCookie);
+        return response({ user: approvedUser }, 200, { 'set-cookie': `${fixtureCookie}; Domain=.alegria2027.fr; Secure; HttpOnly; Path=/` });
+      }
+      if (input === `${issuer}/get-session?disableCookieCache=true` && issued.includes(headers.get('cookie') ?? '')) {
+        return response({ user: approvedUser, session: { userId: id } });
+      }
+      throw new Error('Unexpected outbound request in seeded profile');
+    });
+    const jar = new Map<string, string>();
+    const server = await app.getUrl();
+    const http = (path: string, site: string, post = false, host = new URL(site).host) =>
+      new Promise<{ status: number; cookies: string[]; body: unknown }>((done, fail) => {
+        const body = post ? JSON.stringify({ email: account, password: pwd }) : undefined;
+        const req = request(`${server}${path}`, { method: post ? 'POST' : 'GET',
+          headers: { host, ...(body ? { origin: site, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}),
+            ...(jar.has(host) ? { cookie: jar.get(host) } : {}) } }, (res) => {
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => { text += chunk; });
+          res.on('end', () => {
+            try { done({ status: res.statusCode!, cookies: res.headers['set-cookie'] ?? [], body: text ? JSON.parse(text) : null }); }
+            catch (error) { fail(error); }
+          });
+          res.on('error', fail);
+        });
+        req.on('error', fail);
+        req.end(body);
+      });
+    expect((await http('/api/auth/login', mobile, true, new URL(intranet).host)).status).toBe(403);
+    expect(issued).toEqual([]);
+    for (const site of [intranet, mobile]) {
+      expect((await http('/api/users/me', site)).status).toBe(401);
+      const login = await http('/api/auth/login', site, true);
+      expect(login.status).toBe(200);
+      expect(login.cookies).toEqual([`${issued[issued.length - 1]}; Path=/; HttpOnly; Secure; SameSite=Strict`]);
+      jar.set(new URL(site).host, login.cookies[0].split(';')[0]);
+      expect((await http('/api/users/me', site)).body).toEqual({ id: 42, email: account, roles: ['ADMIN'] });
+      expect((await http('/api/program/days/2027-10-31', site)).body).toEqual({ date: '2027-10-31', sequences: [{ id: 1 }] });
+      expect((await http('/api/auth/test-account', site)).status).toBe(404);
+    }
+    expect(issued).toHaveLength(2);
+    expect((await http('/api/users/me', publicSite)).status).toBe(401);
+    expect(await http('/api/public/program/2027-10-31', publicSite)).toEqual({ status: 200, cookies: [], body: { date: '2027-10-31', updatedAt: null, sequences: [] } });
+  });
+
 });

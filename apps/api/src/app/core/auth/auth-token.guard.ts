@@ -2,10 +2,13 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Unauthor
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { neonConfig, neonCookie } from './neon-auth';
-import { isDurableAuthCanary, isDurableSignupAddress } from './ovh-durable-auth';
+import { durableDemoSignInTarget, isDurableDemoOrigin, isDurableAuthCanary, isDurableSignupAddress } from './ovh-durable-auth';
 
 export function assertAuthOrigin(request: Pick<Request, 'headers'>) {
-  if (request.headers.origin !== neonConfig().origin) throw new ForbiddenException('Origine non autorisée.');
+  const allowed = durableDemoSignInTarget()
+    ? isDurableDemoOrigin(request.headers.origin, request.headers.host)
+    : request.headers.origin === neonConfig().origin;
+  if (!allowed) throw new ForbiddenException('Origine non autorisée.');
 }
 
 @Injectable()
@@ -20,7 +23,7 @@ export class AuthTokenGuard implements CanActivate {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) assertAuthOrigin(request);
     const user = await this.authService.resolveSession(request.headers.cookie);
     if (!user) throw new UnauthorizedException('Session invalide');
-    if (isDurableAuthCanary() && isDurableSignupAddress(user.email) &&
+    if (isDurableAuthCanary() && !durableDemoSignInTarget() && isDurableSignupAddress(user.email) &&
         (request.method !== 'GET' || !['/api/users/me', '/api/home'].includes(request.path))) {
       throw new ForbiddenException('Ce compte de recette ne peut ouvrir que son profil et l’accueil.');
     }

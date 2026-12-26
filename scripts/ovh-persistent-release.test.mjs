@@ -6,6 +6,7 @@ require('reflect-metadata');
 require('ts-node').register({ skipProject: true, transpileOnly: true, compilerOptions: {
   module: 'Node16', moduleResolution: 'Node16', target: 'ES2022', experimentalDecorators: true, emitDecoratorMetadata: true,
 } });
+require('./ovh-seed-ts-paths.cjs')();
 const base = '../apps/api/src/database/';
 const { applyOvhDurableSql } = require(base+'apply-ovh-durable-sql.ts');
 const { applyInitialOvhTestContents, initialPlanDigest, ledgerDigest, readMigrationLedger } = require(base+'seeds/ovh-initial-test-contents.ts');
@@ -122,6 +123,122 @@ test('real local PostgreSQL: migrations + one-time insert-only seed + additive r
   } finally {
     if (next?.isInitialized) await next.destroy();
     if (initial?.isInitialized) await initial.destroy();
+    for (const [key,value] of Object.entries(previous)) value===undefined?delete process.env[key]:(process.env[key]=value);
+    await owner.end();
+  }
+});
+
+const { demoDataDb, initializeManagedDemo, manageSeedProvider } = require(base+'seeds/ovh-managed-demo-seed.ts');
+
+test('provider seed accepts only a verified user receipt from the pinned issuer', async()=>{
+  const requests=[];
+  const fixtureTarget=ovhDurableTarget(fictional);
+  let verified=false;
+  const email=`demo@${domain}`;
+  const provider=manageSeedProvider(fixtureTarget, `operator@${domain}`, 'fixture-operator', 'fixture-demo', async (url, req)=>{
+    requests.push({url, req});
+    if (url.endsWith('/sign-in/email')) return new Response('{}',{headers:{'Set-Cookie':'__Secure-neon-auth.session_token=fake; Path=/; Secure; HttpOnly'}});
+    if (url.endsWith('/admin/create-user')) return Response.json({user:{id:'fixture-subject',email,emailVerified:verified,role:'user'}});
+    if (url.endsWith('/sign-out')) return Response.json({success:true});
+    throw Error('Unplanned fixture path');
+  });
+  await assert.rejects(provider.create(email), /vérifié/);
+  await provider.close();
+  verified=true;
+  assert.equal(await provider.create(email), 'fixture-subject');
+  await provider.close();
+  for (const {url,req} of requests) {
+    assert.ok(url.startsWith(`${issuer}/`));
+    assert.equal(req.redirect,'error');
+    assert.equal(req.headers.origin,origin);
+    if (url.endsWith('/admin/create-user')) assert.equal(JSON.parse(req.body).role,'user');
+  }
+});
+
+test('real local PostgreSQL: 140 existing fixture shapes with verified subjects; ambiguity fails closed', {skip:!dsn}, async()=>{
+  assert.match(dsn,/^postgresql:\/\/[a-z_][a-z0-9_]*@127\.0\.0\.1:[1-9][0-9]{3,4}\/postgres$/);
+  const fixtureDb='managed_demo_test';
+  const fixtureIssuer=issuer.replace(`/${database}/`,`/${fixtureDb}/`);
+  const fixtureOrigin='https://test-intranet.alegria2027.fr';
+  const scoped={...fictional, OVH_AUTH_TARGET_DATABASE:fixtureDb, NEON_AUTH_BASE_URL:fixtureIssuer,
+    OVH_AUTH_TARGET_ORIGIN:fixtureOrigin, NEON_AUTH_APP_ORIGIN:fixtureOrigin,
+    DATABASE_URL:fictional.DATABASE_URL.replace(`/${database}?`,`/${fixtureDb}?`),
+    DATABASE_URL_DIRECT:fictional.DATABASE_URL_DIRECT.replace(`/${database}?`,`/${fixtureDb}?`),
+    OVH_AUTH_MANAGED_DEMO_SEED:'seeded-preprod-v1'};
+  const target=ovhDurableTarget(scoped);
+  const previous=Object.fromEntries(Object.keys(scoped).map(key=>[key,process.env[key]]));
+  const owner=new Client({connectionString:dsn});
+  let ds;
+  await owner.connect();
+  try {
+    assert.equal((await owner.query("SELECT current_setting('alegria.test_cluster', true) AS fixture")).rows[0].fixture,'isolated-persistent-release-v1');
+    await owner.query(`CREATE DATABASE ${fixtureDb} OWNER ${migrationRole}`);
+    const ownerDb=new Client({connectionString:dsn.replace(/\/postgres$/,'/'+fixtureDb)});
+    await ownerDb.connect();
+    try {
+      await ownerDb.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT CREATE ON SCHEMA public TO ${migrationRole};
+        CREATE TABLE public.ovh_neon_auth_durable_target (singleton boolean PRIMARY KEY CHECK(singleton),
+        purpose text NOT NULL,issuer text NOT NULL,origin text NOT NULL,capture_domain text NOT NULL,runtime_role text NOT NULL);
+        GRANT SELECT ON public.ovh_neon_auth_durable_target TO ${migrationRole};`);
+      await ownerDb.query('INSERT INTO public.ovh_neon_auth_durable_target VALUES(true,$1,$2,$3,$4,$5)',
+        ['fictional-ovh-auth-durable-preprod',fixtureIssuer,fixtureOrigin,domain,runtimeRole]);
+    } finally { await ownerDb.end(); }
+    ds=await new DataSource({type:'postgres',host:'127.0.0.1',port:Number(new URL(dsn).port),database:fixtureDb,username:migrationRole,schema:'public',
+      entities:['apps/api/src/**/*.entity.ts'],migrations:['apps/api/src/database/migrations/*.ts'],synchronize:false,
+      extra:{options:`-c search_path=public -c neon.branch_id=${branch} -c neon.endpoint_id=${endpoint}`}}).initialize();
+    const q=ds.createQueryRunner(); await q.connect(); await q.startTransaction();
+    try {
+      Object.assign(process.env,scoped);
+      const first=await applyOvhDurableSql(ds,q,target);
+      await q.commitTransaction();
+      const { managedDemoEmails, populateDemoData } = require(base+'seeds/seed.ts');
+      const emails=managedDemoEmails();
+      assert.equal(emails.length,140);
+      assert.equal(new Set(emails).size,140);
+      assert.ok(emails.every(email=>email.endsWith('@'+domain)));
+      const pins={source:sha,ledger:first.ledgerSha256,secretVersion:'fixture-key-2026'};
+      const seen=[];
+      const provider={create:async email=>{seen.push(email); return `fixture-${seen.length}`;},close:async()=>{}};
+      const populate=identity=>populateDemoData(demoDataDb(q.manager),'small',identity);
+      const run=(p=provider,fill=populate)=>initializeManagedDemo(q,target,emails,pins,p,fill);
+      await assert.rejects(initializeManagedDemo(q,target,emails,{...pins,ledger:'a'.repeat(64)},provider,populate), /registre/i);
+      await assert.rejects(initializeManagedDemo(q,{...target, branch:'br-wrong-fixture'},emails,pins,provider,populate), /target marker/);
+      assert.deepEqual(seen,[]);
+      await assert.rejects(run(provider, async()=>{ throw Error('transaction fixture ended'); }), /transaction fixture ended/);
+      assert.equal(seen.length,140);
+      assert.deepEqual(await q.query(`SELECT (SELECT count(*)::int FROM users) AS n, status FROM ovh_managed_demo_seed`), [{n:0,status:'pending'}]);
+      // Simulate unresolved intent and verify the operation never adopts or resends it.
+      const uncertainEmail=[...emails].sort()[0];
+      await q.query('UPDATE ovh_managed_demo_pending SET subject=NULL WHERE email=$1',[uncertainEmail]);
+      await assert.rejects(run(), /sans reçu/);
+      assert.equal(seen.length,140);
+      await q.query('UPDATE ovh_managed_demo_pending SET subject=$2 WHERE email=$1',[uncertainEmail,'fixture-1']);
+      assert.equal(await run(), 'completed');
+      assert.equal(await run(), 'already-complete');
+      assert.equal(seen.length,140);
+      await q.startTransaction();
+      const additive = { source: sha, ledgerBefore: pins.ledger, ledgerAfter: pins.ledger, migrations: [] };
+      assert.equal((await applyOvhAdditiveMigrations(ds,q,target,sha,additive)).seedRun,false);
+      await q.commitTransaction();
+      const runtime = new Client({host:'127.0.0.1',port:Number(new URL(dsn).port),database:fixtureDb,user:runtimeRole});
+      await runtime.connect();
+      try {
+        assert.ok((await runtime.query('SELECT count(*)::int AS n FROM program_sequences')).rows[0].n > 10);
+        await runtime.query('SELECT sequences FROM program_public_exports LIMIT 1');
+        await runtime.query('SELECT id, email, \"createdAt\", \"updatedAt\" FROM users LIMIT 1');
+        await assert.rejects(runtime.query('SELECT \"passwordHash\" FROM users'), /permission denied/);
+        await assert.rejects(runtime.query('UPDATE program_sequences SET title=title'), /permission denied/);
+      } finally { await runtime.end(); }
+      assert.deepEqual(await q.query(`SELECT count(*)::int AS n FROM users WHERE "passwordHash" IS NOT NULL OR neon_auth_id IS NULL`),[{n:0}]);
+      assert.deepEqual(await q.query(`SELECT count(*)::int AS n FROM users u JOIN user_roles ur ON u.id=ur.user_id
+        JOIN roles r ON r.id=ur.role_id WHERE u.email=$1 AND r.code='ADMIN'`,[`admin@${domain}`]),[{n:1}]);
+      assert.deepEqual(await q.query(`SELECT has_table_privilege($1,'ovh_managed_demo_pending','SELECT') AS journal,
+        has_table_privilege($1,'ovh_managed_demo_accounts','UPDATE') AS bind,
+        has_function_privilege($1,'ovh_create_test_signup(text,text)','EXECUTE') AS signup`,[runtimeRole]),
+        [{journal:false,bind:false,signup:false}]);
+    } finally { if(q.isTransactionActive) await q.rollbackTransaction(); await q.release(); }
+  } finally {
+    if(ds?.isInitialized) await ds.destroy();
     for (const [key,value] of Object.entries(previous)) value===undefined?delete process.env[key]:(process.env[key]=value);
     await owner.end();
   }

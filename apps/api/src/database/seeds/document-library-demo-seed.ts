@@ -254,7 +254,7 @@ export const DEMO_DOCUMENT_LINKS: Array<{
  * sans reset).
  */
 export async function insertDocumentLibraryDemo(
-  dataSource: DataSource,
+  dataSource: Pick<DataSource, 'getRepository' | 'query'>,
 ): Promise<DocumentLibrarySeedResult> {
   const categoryRepository = dataSource.getRepository(DocumentCategory);
   const linkRepository = dataSource.getRepository(DocumentLink);

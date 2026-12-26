@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DataSource, QueryRunner } from 'typeorm';
 import { DURABLE_DEMO_ORIGINS, DURABLE_DEMO_SIGN_IN, isDurableDemoEmail } from '../../app/core/auth/ovh-durable-auth';
+import { fetchPrivateAuth, PRIVATE_AUTH_SEED_SOCKET } from '../../app/core/auth/ovh-private-auth-transport';
 import { assertOvhDurableMarker, DURABLE_MARKER_SQL, ovhDurableTarget } from './ovh-auth-durable-target';
 
 type Target = ReturnType<typeof ovhDurableTarget>;
@@ -23,7 +24,9 @@ const syntheticAddress = (target: Target, email: string) => isDurableDemoEmail(e
 
 export function manageSeedProvider(target: Target, operator: string, operatorPassword: string, sharedPassword: string, request = fetch): SeedProvider {
   let session: string | undefined;
-  const post = async (path: string, body: object, cookie?: string) => request(`${target.issuer}/${path}`, {
+  const post = async (path: string, body: object, cookie?: string) => target.privateTransport
+    ? fetchPrivateAuth(PRIVATE_AUTH_SEED_SOCKET, path, target.origin, {body, cookie, signal: AbortSignal.timeout(12_000)})
+    : request(`${target.issuer}/${path}`, {
     method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(12_000),
     headers: { origin: target.origin, accept: 'application/json', 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
     body: JSON.stringify(body),

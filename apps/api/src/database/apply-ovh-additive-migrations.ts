@@ -31,7 +31,14 @@ export function validateAdditivePlan(plan: ReviewedAdditivePlan, source: string,
 export async function applyOvhAdditiveMigrations(dataSource: DataSource, q: QueryRunner, target: OvhSeedTarget,
   source: string, plan: ReviewedAdditivePlan) {
   await takeLifecycleLock(q, target);
-  const marker = await q.query(`SELECT source,ledger_sha256,plan_digest FROM public.${OVH_TEST_CONTENTS_MARKER} WHERE singleton`);
+  const [seedModes] = await q.query(`SELECT to_regclass('public.ovh_managed_demo_seed') IS NOT NULL AS managed,
+    to_regclass('public.${OVH_TEST_CONTENTS_MARKER}') IS NOT NULL AS catalog`);
+  if (seedModes.managed === seedModes.catalog) throw new Error('Expected exactly one durable first seed.');
+  const marker = seedModes.managed
+    ? await q.query(`SELECT source,ledger_sha256,'sha256:' || plan AS plan_digest FROM public.ovh_managed_demo_seed
+        WHERE singleton AND status='complete' AND issuer=$1 AND origin=$2 AND capture_domain=$3`,
+        [target.issuer,target.origin,target.captureDomain])
+    : await q.query(`SELECT source,ledger_sha256,plan_digest FROM public.${OVH_TEST_CONTENTS_MARKER} WHERE singleton`);
   if (marker.length !== 1 || !/^[0-9a-f]{40}$/.test(marker[0].source) || !/^[0-9a-f]{64}$/.test(marker[0].ledger_sha256) ||
       !/^sha256:[0-9a-f]{64}$/.test(marker[0].plan_digest)) throw new Error('The durable initial contents marker is missing.');
   const originalLedger = await readMigrationLedger(q);

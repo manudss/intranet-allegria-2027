@@ -16,6 +16,8 @@ async function run(mode: string) {
   dataSource.setOptions({ schema: 'public', installExtensions: false, extra: { options: '-c search_path=public' },
     logger: { log, logMigration:log, logQuery:log, logQueryError:log, logQuerySlow:log, logSchemaBuild:log } });
   if (mode === 'managed-demo-seed') {
+    // ts-node's deployed CommonJS entry resolves the .ts source rather than a built .js file.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { seedManagedDemo } = require('./seeds/seed') as typeof import('./seeds/seed');
     const receipt = await seedManagedDemo();
     process.stdout.write(JSON.stringify({ mode, ...receipt, source, migrationManifest, runtimeManifest,

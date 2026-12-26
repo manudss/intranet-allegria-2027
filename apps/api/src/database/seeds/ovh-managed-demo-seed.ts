@@ -93,14 +93,15 @@ export async function initializeManagedDemo(q: QueryRunner, target: Target, emai
       await q.startTransaction();
       await q.query(`CREATE TABLE public.ovh_managed_demo_seed (
         singleton boolean PRIMARY KEY CHECK (singleton), status text NOT NULL CHECK (status IN ('pending','complete')),
-        source text NOT NULL, plan text NOT NULL, issuer text NOT NULL, origin text NOT NULL, capture_domain text NOT NULL);
+        source text NOT NULL, plan text NOT NULL, ledger_sha256 text NOT NULL,
+        issuer text NOT NULL, origin text NOT NULL, capture_domain text NOT NULL);
         CREATE TABLE public.ovh_managed_demo_pending (email text PRIMARY KEY, subject varchar(128) UNIQUE);
         CREATE TABLE public.ovh_managed_demo_accounts (
           user_id integer PRIMARY KEY REFERENCES public.users(id), email text UNIQUE NOT NULL,
           subject varchar(128) UNIQUE NOT NULL, seed boolean NOT NULL DEFAULT TRUE REFERENCES public.ovh_managed_demo_seed(singleton));
         REVOKE ALL ON public.ovh_managed_demo_seed,public.ovh_managed_demo_pending,public.ovh_managed_demo_accounts FROM PUBLIC;`);
-      await q.query(`INSERT INTO public.ovh_managed_demo_seed (singleton,status,source,plan,issuer,origin,capture_domain)
-        VALUES (TRUE,'pending',$1,$2,$3,$4,$5)`, [pins.source, digest, target.issuer, target.origin, target.captureDomain]);
+      await q.query(`INSERT INTO public.ovh_managed_demo_seed (singleton,status,source,plan,ledger_sha256,issuer,origin,capture_domain)
+        VALUES (TRUE,'pending',$1,$2,$3,$4,$5,$6)`, [pins.source, digest, pins.ledger, target.issuer, target.origin, target.captureDomain]);
       await q.query(`REVOKE EXECUTE ON FUNCTION public.ovh_create_test_signup(text,text) FROM "${role}";
         REVOKE SELECT ON public.ovh_test_signup_bindings FROM "${role}";`);
       const [closed] = await q.query(`SELECT has_function_privilege($1, 'public.ovh_create_test_signup(text,text)', 'EXECUTE') AS signup`, [role]);
@@ -150,7 +151,18 @@ export async function initializeManagedDemo(q: QueryRunner, target: Target, emai
     need(counts.users === expectedCount && counts.linked === expectedCount && counts.confirmed === expectedCount,
       'Le nombre de comptes locaux et sujets Better Auth ne concorde pas.');
     await q.query(`GRANT SELECT ON public.ovh_managed_demo_seed,public.ovh_managed_demo_accounts,
-      public.user_roles,public.roles TO "${role}"; UPDATE public.ovh_managed_demo_seed SET status='complete' WHERE singleton;`);
+      public.user_roles,public.roles TO "${role}";
+      GRANT SELECT ("createdAt","updatedAt") ON public.users TO "${role}";
+      GRANT SELECT ON public.access_rules, public.access_overrides, public.access_requests,
+        public.program_sequences, public.program_sequence_groups, public.program_public_exports,
+        public.gathering_group_sequences, public.gathering_groups, public.gathering_repartitions,
+        public.gathering_group_teams, public.gathering_group_managers, public.user_group_scopes,
+        public.volunteers, public.volunteer_teams, public.volunteer_team_types, public.volunteer_team_memberships,
+        public.volunteer_missions, public.volunteer_shifts, public.volunteer_shift_assignments,
+        public.volunteer_applications, public.volunteer_team_lodgings, public.host_families,
+        public.participant_host_family_assignments, public.participants, public.person_notes,
+        public.teams, public.team_participants, public.registration_families TO "${role}";
+      UPDATE public.ovh_managed_demo_seed SET status='complete' WHERE singleton;`);
     await q.commitTransaction();
     return 'completed';
   } finally {

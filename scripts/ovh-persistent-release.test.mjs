@@ -215,6 +215,19 @@ test('real local PostgreSQL: 140 existing fixture shapes with verified subjects;
       assert.equal(await run(), 'completed');
       assert.equal(await run(), 'already-complete');
       assert.equal(seen.length,140);
+      await q.startTransaction();
+      const additive = { source: sha, ledgerBefore: pins.ledger, ledgerAfter: pins.ledger, migrations: [] };
+      assert.equal((await applyOvhAdditiveMigrations(ds,q,target,sha,additive)).seedRun,false);
+      await q.commitTransaction();
+      const runtime = new Client({host:'127.0.0.1',port:Number(new URL(dsn).port),database:fixtureDb,user:runtimeRole});
+      await runtime.connect();
+      try {
+        assert.ok((await runtime.query('SELECT count(*)::int AS n FROM program_sequences')).rows[0].n > 10);
+        await runtime.query('SELECT sequences FROM program_public_exports LIMIT 1');
+        await runtime.query('SELECT id, email, \"createdAt\", \"updatedAt\" FROM users LIMIT 1');
+        await assert.rejects(runtime.query('SELECT \"passwordHash\" FROM users'), /permission denied/);
+        await assert.rejects(runtime.query('UPDATE program_sequences SET title=title'), /permission denied/);
+      } finally { await runtime.end(); }
       assert.deepEqual(await q.query(`SELECT count(*)::int AS n FROM users WHERE "passwordHash" IS NOT NULL OR neon_auth_id IS NULL`),[{n:0}]);
       assert.deepEqual(await q.query(`SELECT count(*)::int AS n FROM users u JOIN user_roles ur ON u.id=ur.user_id
         JOIN roles r ON r.id=ur.role_id WHERE u.email=$1 AND r.code='ADMIN'`,[`admin@${domain}`]),[{n:1}]);

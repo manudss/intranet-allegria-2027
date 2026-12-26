@@ -21,6 +21,8 @@ import { MagicMailAttempt } from './magic-mail-attempt';
 import { NeonAuth } from './neon-auth';
 import { PublicProgramController } from '../program/public-program.controller';
 import { ProgramService } from '../program/program.service';
+import { ProgramController } from '../program/program.controller';
+import { ProgramMissionTimingService } from '../program/program-mission-timing.service';
 import { DURABLE_DEMO_ORIGINS } from './ovh-durable-auth';
 
 @Controller('test-business')
@@ -50,6 +52,7 @@ describe('OVH test signup', () => {
   const capturedMail: { to: string; continueAt: string }[] = [];
   const provider = vi.fn<typeof fetch>();
   const businessLookup = vi.fn();
+  const accessGrants = vi.fn();
   let signup: boolean, verified: boolean, session: boolean, autoSignIn: boolean, linked: boolean;
   const rolelessBinding = vi.fn();
   const usersList = vi.fn();
@@ -70,6 +73,7 @@ describe('OVH test signup', () => {
     });
     capturedMail.length = 0;
     businessLookup.mockReset().mockResolvedValue(null);
+    accessGrants.mockReset().mockResolvedValue({});
     vi.stubEnv('NEON_AUTH_DURABLE_CANARY', 'true');
     vi.stubEnv('OVH_AUTH_TARGET_BRANCH', 'br-fixture-isolated');
     vi.stubEnv('OVH_AUTH_TARGET_ENDPOINT', DURABLE_ENDPOINT);
@@ -115,11 +119,13 @@ describe('OVH test signup', () => {
     vi.stubGlobal('fetch', provider);
     const mod = await Test.createTestingModule({
       imports: [ThrottlerModule.forRoot([{ name: 'auth-mail', ttl: 600000, limit: 8 }])],
-      controllers: [AuthController, TestBusinessController, UsersController, HomeController, PublicProgramController],
+      controllers: [AuthController, TestBusinessController, UsersController, HomeController, PublicProgramController, ProgramController],
       providers: [AuthService, NeonAuth, AuthTokenGuard, HomeService, RoleGuard,
-        { provide: AccessRightsService, useValue: { effective: businessLookup } },
+        { provide: AccessRightsService, useValue: { effective: accessGrants } },
         { provide: DataSource, useValue: { query: businessLookup } },
-        { provide: ProgramService, useValue: { getPublicProgramDay: (date: string) => ({ date, entries: [] }) } },
+        { provide: ProgramService, useValue: { getPublicProgramDay: (date: string) => ({ date, updatedAt: null, sequences: [] }),
+          getDay: (date: string) => ({ date, sequences: [{ id: 1 }] }) } },
+        { provide: ProgramMissionTimingService, useValue: {} },
         { provide: UsersService, useValue: { findAll: usersList } }, { provide: APP_GUARD, useClass: GlobalAuthGuard },
         { provide: MagicMailAttempt, useValue: {} },
         { provide: getRepositoryToken(User), useValue: { findOneBy: businessLookup, query: rolelessBinding } },
@@ -225,6 +231,7 @@ describe('OVH test signup', () => {
       return [{ id: 42 }];
     });
     businessLookup.mockResolvedValue([{ role: { code: 'ADMIN' } }]);
+    accessGrants.mockResolvedValue({ AGENDA: { pairs: [{ level: 'VIEW', scope: 'ALL' }] } });
     provider.mockImplementation(async (input, init) => {
       const headers = new Headers(init?.headers);
       expect(headers.get('origin')).toBe(intranet);
@@ -267,12 +274,12 @@ describe('OVH test signup', () => {
       expect(login.cookies).toEqual([`${issued[issued.length - 1]}; Path=/; HttpOnly; Secure; SameSite=Strict`]);
       jar.set(new URL(site).host, login.cookies[0].split(';')[0]);
       expect((await http('/api/users/me', site)).body).toEqual({ id: 42, email: account, roles: ['ADMIN'] });
-      expect((await http('/api/test-business', site)).status).toBe(200);
+      expect((await http('/api/program/days/2027-10-31', site)).body).toEqual({ date: '2027-10-31', sequences: [{ id: 1 }] });
       expect((await http('/api/auth/test-account', site)).status).toBe(404);
     }
     expect(issued).toHaveLength(2);
     expect((await http('/api/users/me', publicSite)).status).toBe(401);
-    expect(await http('/api/public/program/2027-10-31', publicSite)).toEqual({ status: 200, cookies: [], body: { date: '2027-10-31', entries: [] } });
+    expect(await http('/api/public/program/2027-10-31', publicSite)).toEqual({ status: 200, cookies: [], body: { date: '2027-10-31', updatedAt: null, sequences: [] } });
   });
 
 });

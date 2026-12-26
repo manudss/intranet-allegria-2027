@@ -2318,7 +2318,7 @@ export async function populateDemoData(dataSource: Pick<DataSource, 'getReposito
     console.log(`RGPD audit events: ${rgpdEvents}`);
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);
-    console.log(`Users: ${users.length}`);
+    console.log(`Comptes fictifs de base: ${users.length}`);
     console.log(`Roles: ${roles.length}`);
     console.log(`Groups: ${groups.length}`);
     console.log(

@@ -1,6 +1,8 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { spawn } from 'node:child_process';
+import net from 'node:net';
+import tls from 'node:tls';
+import { once } from 'node:events';
 import http from 'node:http';
 
 const issuer = 'https://ep-falling-boat-bhax47ko.neonauth.c-10.eu-central-1.aws.neon.tech/allegria_auth_preprod/auth';
@@ -79,18 +81,51 @@ function publicKeys() {
   };
 }
 
-const smtpSender = (port) => async (email, link, id) => new Promise((resolve,reject)=>{
-  const program = `import json,smtplib,sys\nfrom email.message import EmailMessage\ne,u,i,p=json.load(sys.stdin)\nm=EmailMessage()\nm['From']='preprod-verify@test.alegria2027.fr'\nm['To']=e\nm['Subject']='Alegria preprod : verification fictive'\nm['Message-ID']='<'+i+'@test.alegria2027.fr>'\nm.set_content('Compte de recette uniquement.\\n'+u+'\\n')\nwith smtplib.SMTP('127.0.0.1',p,timeout=2) as smtp:\n smtp.send_message(m,from_addr='preprod-verify@test.alegria2027.fr',to_addrs=[e])\n`;
-  const child=spawn('/usr/bin/python3',['-I','-c',program],{stdio:['pipe','ignore','ignore'],timeout:2800});
-  child.once('error',reject); child.stdin.on('error',reject);
-  child.once('exit',code=>code===0?resolve():reject(new Error('capture unavailable')));
-  child.stdin.end(JSON.stringify([email,link,id,port]));
-});
+async function localMailpit(email,link,id) {
+  const socket=net.createConnection({host:'127.0.0.1',port:1026});
+  socket.on('error',()=>{});
+  let channel=socket;
+  const deadline=setTimeout(()=>channel.destroy(new Error('SMTP deadline')),3000);
+  const readReply=(stream)=>new Promise((resolve,reject)=>{
+    let raw='';
+    const cleanup=()=>{stream.off('data',data);stream.off('error',fail);stream.off('close',fail);};
+    const fail=()=>{cleanup();reject(new Error('Mailpit unavailable'));};
+    const data=(buffer)=>{
+      raw+=buffer.toString('ascii'); if(raw.length>8192) return fail();
+      const lines=raw.split('\r\n');
+      if(lines.length>1 && lines.at(-1)==='' && /^\d{3} /.test(lines.at(-2))) {
+        cleanup(); resolve({code:lines.at(-2).slice(0,3),lines});
+      }
+    };
+    stream.on('data',data);stream.once('error',fail);stream.once('close',fail);
+  });
+  const command=async (text,code)=>{
+    const next=readReply(channel);channel.write(text+'\r\n');
+    const reply=await next;if(reply.code!==code) throw new Error('Mailpit declined');return reply;
+  };
+  try {
+    if((await readReply(channel)).code!=='220') throw new Error('Mailpit greeting absent');
+    const hello=await command('EHLO verification.test.alegria2027.fr','250');
+    if(!hello.lines.some(line=>/^250[ -]STARTTLS$/i.test(line))) throw new Error('Local STARTTLS absent');
+    await command('STARTTLS','220');
+    channel=tls.connect({socket,servername:'mailpit.alegria2027.fr',rejectUnauthorized:true,minVersion:'TLSv1.2'});
+    channel.on('error',()=>{});
+    await once(channel,'secureConnect');
+    await command('EHLO verification.test.alegria2027.fr','250');
+    await command(`MAIL FROM:<preprod-verify@${domain}>`,'250');
+    await command(`RCPT TO:<${email}>`,'250');
+    await command('DATA','354');
+    const body=Buffer.from('Compte de recette uniquement.\r\n'+link+'\r\n').toString('base64').match(/.{1,76}/g).join('\r\n');
+    await command([
+      `From: preprod-verify@${domain}`,`To: ${email}`,'Subject: Alegria preprod : verification fictive',
+      `Message-ID: <${id}@${domain}>`,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64','',body,'.',
+    ].join('\r\n'),'250');
+  } finally { clearTimeout(deadline);channel.destroy();socket.destroy(); }
+}
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const port=Number(process.env.ALEGRIA_LOCAL_MAILPIT_SMTP_PORT);
-  if (!Number.isInteger(port) || port<1024 || port>65535) throw new Error('Explicit local Mailpit SMTP port required');
-  const handler=makeCapture({lookup:publicKeys(),deliver:smtpSender(port),allowBootstrapOperator:process.env.ALEGRIA_BOOTSTRAP_VERIFICATION==='true'});
+  const handler=makeCapture({lookup:publicKeys(),deliver:localMailpit,allowBootstrapOperator:process.env.ALEGRIA_BOOTSTRAP_VERIFICATION==='true'});
   const server=http.createServer(async (req,res)=>{
     const end=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
     if (req.method!=='POST'||req.url!==path) return end(404,{});

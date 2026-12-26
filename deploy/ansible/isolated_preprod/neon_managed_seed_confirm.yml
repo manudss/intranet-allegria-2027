@@ -1,0 +1,15 @@
+---
+- name: Attest the already committed managed seed without replay
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Protected host journal and read-only SQL
+      ansible.builtin.script: neon_managed_seed_confirm.py
+      args:
+        executable: /usr/bin/python3
+      changed_when: true
+      register: result
+    - ansible.builtin.debug:
+        msg: '{{ result.stdout | trim | from_json }}'

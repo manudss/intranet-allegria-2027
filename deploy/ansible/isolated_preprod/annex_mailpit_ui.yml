@@ -1,0 +1,114 @@
+---
+- name: Reconstruct the private Mailpit HTTP capture UI, no SMTP publication
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root_path: /opt/alegria-mailpit
+    state: /var/lib/alegria-mailpit
+    run_path: /run/alegria-mailpit
+    docker_cmd: ['/usr/bin/docker','--host','unix:///var/run/docker.sock']
+    compose: "{{ docker_cmd + ['compose','--project-name','alegria-mailpit','--project-directory',root_path,'--file',root_path + '/compose.yml'] }}"
+    source_hash: "{{ lookup('ansible.builtin.env','OVH_ANNEX_MAILPIT_UI_HASH_PATH') }}"
+  tasks:
+    - name: Require the traceable private transport and sole authorized project
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','OVH_ANNEX_PHASE') == 'mailpit-private-ui-no-smtp'
+          - source_hash is match('^/[a-zA-Z0-9/._-]+$')
+    - name: Find an existing private capture container, if any
+      ansible.builtin.command:
+        argv: "{{ docker_cmd + ['ps','--quiet','--filter','label=com.docker.compose.project=alegria-mailpit','--filter','label=com.docker.compose.service=capture'] }}"
+      register: prior_capture
+      changed_when: false
+    - name: Record the currently bound ports before staging
+      ansible.builtin.command:
+        argv: ['/usr/bin/ss','-H','-ltn','( sport = :25 or sport = :465 or sport = :1465 or sport = :18085 )']
+      register: ports
+      changed_when: false
+    - name: Refuse to replace any public or unknown listener
+      ansible.builtin.assert:
+        that:
+          - ports.stdout_lines | length == 0 or (ports.stdout_lines | length == 1 and prior_capture.stdout_lines | length == 1 and '127.0.0.1:18085' in ports.stdout)
+    - name: Keep code, credentials and databases in distinct exact directories
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        owner: '{{ item.user }}'
+        group: '{{ item.group }}'
+        mode: '{{ item.mode }}'
+        state: directory
+      loop:
+        - { path: '{{ root_path }}', user: root, group: root, mode: '0700' }
+        - { path: '{{ state }}', user: root, group: root, mode: '0750' }
+        - { path: '{{ state }}/data', user: '10485', group: '10485', mode: '0750' }
+        - { path: '{{ state }}/auth', user: root, group: '10485', mode: '0750' }
+        - { path: '{{ run_path }}', user: root, group: root, mode: '0700' }
+    - name: Install the immutable UI-only Compose plan
+      ansible.builtin.copy:
+        src: mailpit.yml
+        dest: '{{ root_path }}/compose.yml'
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Install only the already hashed private web credential
+      block:
+        - name: Stage the reviewed password hash on tmpfs
+          ansible.builtin.copy:
+            src: '{{ source_hash }}'
+            dest: '{{ run_path }}/web-hash'
+            owner: root
+            group: root
+            mode: '0600'
+          diff: false
+          no_log: true
+        - name: Write once or check exact existing credential; never rotate on replay
+          ansible.builtin.command:
+            argv: ['/usr/bin/python3','-I','-','ui','{{ run_path }}/web-hash']
+            stdin: "{{ lookup('ansible.builtin.file','mailpit_credentials.py') }}"
+          register: hash_install
+          changed_when: "'credential files created' in hash_install.stdout"
+          no_log: true
+      always:
+        - name: Delete the temporary hash from volatile storage
+          ansible.builtin.file:
+            path: '{{ run_path }}/web-hash'
+            state: absent
+          no_log: true
+    - name: Validate the plan without displaying Docker environment
+      ansible.builtin.command:
+        argv: "{{ compose + ['config','--quiet'] }}"
+      changed_when: false
+      no_log: true
+    - name: Start the UI only on reviewed loopback port
+      ansible.builtin.command:
+        argv: "{{ compose + ['up','--detach','capture'] }}"
+      register: capture_started
+      changed_when: "(capture_started.stderr | regex_search('Creat(ed|ing)|Recreat(ed|ing)|Start(ed|ing)')) is not none"
+      no_log: true
+    - name: Auth is required for anonymous local UI, independently of Caddy
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18085/
+        status_code: [401]
+        follow_redirects: none
+        use_proxy: false
+      register: ui_check
+      until: ui_check.status == 401
+      retries: 10
+      delay: 3
+      changed_when: false
+    - name: Verify exact loopback binding and all SMTP inputs still closed
+      ansible.builtin.command:
+        argv: ['/usr/bin/ss','-H','-ltn','( sport = :25 or sport = :465 or sport = :1465 or sport = :18085 )']
+      register: after_ports
+      changed_when: false
+      failed_when: after_ports.stdout_lines | length != 1 or '127.0.0.1:18085' not in after_ports.stdout
+    - name: Check the independent legacy preproduction loopback survived
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false

@@ -1,0 +1,43 @@
+name: Prepare only the credential-separated empty managed preproduction database
+on:
+  push:
+    branches: [review/alegria-neon-managed-preprod-dec26]
+    paths: ['.github/workflows/alegria-neon-managed-preprod-roles.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: alegria-ovh-managed-preprod-provider
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-neon-managed-preprod-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-managed-preprod
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check authenticated hosted receipt for exactly this target host's transport key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/manudss/intranet-allegria-2027/actions/runs/51950714250 | jq -e '.head_sha == "dc8b4c9e80183e742109738544a13f0e90ce8297" and .conclusion == "success"' >/tmp/alegria-role-transport-receipt.json
+      - name: Provision isolated roles and empty-target marker without migrating or seeding
+        id: sql
+        env:
+          NEON_MANAGED_PREPROD_API_KEY: ${{ secrets.NEON_MANAGED_PREPROD_API_KEY }}
+        run: node .ci/alegria-release/neon-managed-preprod-roles.mjs
+      - name: Store ciphertext addressed solely to the attested host; success receipt is required for use
+        if: always() && steps.sql.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: alegria-managed-neon-credential-envelope-${{ github.run_id }}
+          path: |
+            ${{runner.temp}}/alegria-managed-role-envelope.b64
+            ${{runner.temp}}/alegria-managed-role-receipt.json
+          if-no-files-found: ignore
+          retention-days: 1

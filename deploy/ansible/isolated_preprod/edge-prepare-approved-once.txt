@@ -1,0 +1,1 @@
+Closed staging only. No public listener; authorization separate from validation.

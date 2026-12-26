@@ -1,0 +1,91 @@
+---
+- name: Qualify only the three historical test hosts on the pinned OVH edge
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    mode: "{{ lookup('ansible.builtin.env','ISOLATED_EDGE_STAGE') }}"
+    edge_candidate: /etc/caddy/alegria-candidate/test.caddy
+    expected_hosts: ['test-intranet.alegria2027.fr','test-m.alegria2027.fr','test-site.alegria2027.fr']
+  tasks:
+    - name: Qualify action and authenticated connection
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - mode in ['checked-closed','exact-test-hosts-only']
+    - name: Read current edge listeners before changing anything
+      ansible.builtin.command:
+        argv: ['ss','-H','-l','-t','-n','( sport = :80 or sport = :443 )']
+      register: listeners
+      changed_when: false
+    - name: Require no existing HTTP or HTTPS listener on the fresh host
+      ansible.builtin.assert:
+        that: listeners.stdout | trim | length == 0
+    - name: Check current Caddy service state independently
+      ansible.builtin.command:
+        argv: ['systemctl','is-active','caddy.service']
+      register: edge_service
+      changed_when: false
+      failed_when: edge_service.rc not in [3,4] or edge_service.stdout not in ['inactive','unknown']
+    - name: Require isolated runtime health before staging
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false
+    - name: Install verified distribution Caddy without starting the service
+      ansible.builtin.apt:
+        name: caddy
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        install_recommends: false
+        policy_rc_d: 101
+        lock_timeout: 60
+      register: caddy_install
+    - name: Keep the package's default inactive unit disabled until approved activation
+      ansible.builtin.systemd_service:
+        name: caddy.service
+        enabled: false
+    - name: Detect Caddy version for the evidence log
+      ansible.builtin.command:
+        argv: ['/usr/bin/caddy','version']
+      register: caddy_version
+      changed_when: false
+    - name: Print runtime version only
+      ansible.builtin.debug:
+        var: caddy_version.stdout
+    - name: Create route staging directory excluded from the active configuration
+      ansible.builtin.file:
+        path: /etc/caddy/alegria-candidate
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Stage the repository's historic test routing, without installing it as active config
+      ansible.builtin.copy:
+        src: test-edge.caddy
+        dest: '{{ edge_candidate }}'
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Adapt and validate the standalone candidate under Caddy
+      ansible.builtin.command:
+        argv: ['/usr/bin/caddy','adapt','--config','{{ edge_candidate }}','--adapter','caddyfile','--validate']
+      register: adapted
+      changed_when: false
+    - name: Confirm exact three hostname matches in the compiled route
+      ansible.builtin.assert:
+        that:
+          - (adapted.stdout | from_json).apps.http.servers | length == 1
+          - (adapted.stdout | from_json).apps.http.servers.values() | first is mapping
+          - ((adapted.stdout | from_json).apps.http.servers.values() | first).routes | map(attribute='match') | flatten | map(attribute='host') | flatten | sort == expected_hosts
+    - name: Prove preparation did not expose a listener
+      ansible.builtin.command:
+        argv: ['ss','-H','-l','-t','-n','( sport = :80 or sport = :443 )']
+      register: after_stage
+      changed_when: false
+      failed_when: after_stage.stdout | trim | length != 0

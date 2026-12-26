@@ -1,0 +1,1 @@
+Read-only permanent deploy-key check. Old bootstrap public key remains installed.

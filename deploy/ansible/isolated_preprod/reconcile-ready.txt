@@ -1,0 +1,1 @@
+Inspect partially created isolated database and disabled roles; no writes.

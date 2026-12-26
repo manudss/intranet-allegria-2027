@@ -64,21 +64,23 @@ def get_factory(key):
     return read
 
 
-def management(read):
+def management(read, new_db=None, new_roles=()):
     p = f'/projects/{PROJECT}/branches/{BRANCH}'
     branch = read(p)['branch']
     require(branch.get('id') == BRANCH and branch.get('project_id') == PROJECT and branch.get('name') == 'preproduction' and branch.get('default') is False, 'branch identity refused')
     endpoints = read(p + '/endpoints')['endpoints']
     require(len(endpoints) == 1 and endpoints[0].get('id') == ENDPOINT and endpoints[0].get('type') == 'read_write' and endpoints[0].get('branch_id') == BRANCH and endpoints[0].get('host') == HOST, 'endpoint inventory refused')
     dbs = read(p + '/databases')['databases']
-    require(len(dbs) == len(NEIGHBORS) and {x.get('name') for x in dbs} == NEIGHBORS and all(x.get('branch_id') == BRANCH and x.get('owner_name') == OWNER for x in dbs), 'existing database inventory changed')
+    all_databases = NEIGHBORS | ({new_db} if new_db else set())
+    require(len(dbs) == len(all_databases) and {x.get('name') for x in dbs} == all_databases and all(x.get('branch_id') == BRANCH and x.get('owner_name') == OWNER for x in dbs), 'existing database inventory changed')
     roles = read(p + '/roles')['roles']
-    require(len(roles) == 1 and roles[0].get('name') == OWNER and roles[0].get('branch_id') == BRANCH, 'existing role inventory changed')
+    all_roles = {OWNER} | set(new_roles)
+    require(len(roles) == len(all_roles) and {x.get('name') for x in roles} == all_roles and all(x.get('branch_id') == BRANCH for x in roles), 'existing role inventory changed')
     require(read(p + '/auth', expected_missing=True) is None, 'Better Auth is not off')
 
 
-def admin_password(read, db):
-    require(db in NEIGHBORS, 'unapproved admin connection database')
+def admin_password(read, db, extra_allowed=()):
+    require(db in (NEIGHBORS | set(extra_allowed)), 'unapproved admin connection database')
     params = urlencode(dict(branch_id=BRANCH, endpoint_id=ENDPOINT, database_name=db, role_name=OWNER, pooled='false'))
     reply = read(f'/projects/{PROJECT}/connection_uri?' + params)
     uri = urlsplit(reply['uri'])

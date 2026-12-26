@@ -1,0 +1,43 @@
+---
+- name: Add or retract only the exact verified private production edge
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    temp_dir: /run/alegria-production-recovery-edge
+    stage: "{{ lookup('ansible.builtin.env','OVH_PROD_RECOVERY_EDGE_OPERATION') }}"
+  tasks:
+    - name: Require the exact pinned SSH target and one explicit edge operation
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - stage in ['publish','withdraw']
+    - name: Make only the reserved production edge operation
+      block:
+        - name: Create temporary root-owned controller directory
+          ansible.builtin.file:
+            path: '{{ temp_dir }}'
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Copy the reviewed controller and exact static Caddy snippet
+          ansible.builtin.copy:
+            src: '{{ item }}'
+            dest: '{{ temp_dir }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0600'
+          loop: ['production_edge_apply.py','production-edge-fragment.caddy']
+        - name: Use scope-checked atomic Caddy change without replacing other bytes
+          ansible.builtin.command:
+            argv: ['/usr/bin/python3','-I','{{ temp_dir }}/production_edge_apply.py','{{ stage }}','{{ temp_dir }}/production-edge-fragment.caddy']
+          register: reload
+          changed_when: "'other bytes preserved' in reload.stdout"
+      always:
+        - name: Remove only temporary production edge files
+          ansible.builtin.file:
+            path: '{{ temp_dir }}'
+            state: absent

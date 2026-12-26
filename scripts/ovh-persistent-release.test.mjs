@@ -202,6 +202,7 @@ test('real local PostgreSQL: 140 existing fixture shapes with verified subjects;
       const populate=identity=>populateDemoData(demoDataDb(q.manager),'small',identity);
       const run=(p=provider,fill=populate)=>initializeManagedDemo(q,target,emails,pins,p,fill);
       await assert.rejects(initializeManagedDemo(q,target,emails,{...pins,ledger:'a'.repeat(64)},provider,populate), /registre/i);
+      await assert.rejects(initializeManagedDemo(q,{...target, branch:'br-wrong-fixture'},emails,pins,provider,populate), /target marker/);
       assert.deepEqual(seen,[]);
       await assert.rejects(run(provider, async()=>{ throw Error('transaction fixture ended'); }), /transaction fixture ended/);
       assert.equal(seen.length,140);

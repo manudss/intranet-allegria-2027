@@ -29,15 +29,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          p="repos/$GITHUB_REPOSITORY/actions/runs/51951533626"
-          gh api "$p" | jq -e '.head_sha == "ebb7e4e287b795a1859cd0250354290eb4ddbaaa"' > /tmp/alegria-candidate-run.json
+          p="repos/$GITHUB_REPOSITORY/actions/runs/51952442863"
+          gh api "$p" | jq -e '.head_sha == "f6579a7649446789ffad241935fda7cdc2c0577b"' > /tmp/alegria-candidate-run.json
           if [[ $(jq -r .status /tmp/alegria-candidate-run.json) != completed ]]; then
-            timeout 2100 gh run watch 51951533626 --repo "$GITHUB_REPOSITORY" --interval 25 --exit-status
+            timeout 2100 gh run watch 51952442863 --repo "$GITHUB_REPOSITORY" --interval 25 --exit-status
           fi
           [[ "$(gh api "$p" --jq .conclusion)" == success ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51951449052" | jq -e '.conclusion == "success" and .head_sha == "70fbaef62ada7d8cae17641381d8a8a5f1a30ba1"' > /tmp/alegria-dsn-stage-run.json
           mkdir -m 0700 "$RUNNER_TEMP/candidate-receipt"
-          gh run download 51951533626 --repo "$GITHUB_REPOSITORY" --name alegria-managed-otp-candidate-51951533626 --dir "$RUNNER_TEMP/candidate-receipt"
+          gh run download 51952442863 --repo "$GITHUB_REPOSITORY" --name alegria-managed-otp-candidate-51952442863 --dir "$RUNNER_TEMP/candidate-receipt"
           echo "MANAGED_BOOTSTRAP_RECEIPT_DIR=$RUNNER_TEMP/candidate-receipt" >> "$GITHUB_ENV"
       - name: Execute the single reviewed schema migration with independently verified emptiness
         env:

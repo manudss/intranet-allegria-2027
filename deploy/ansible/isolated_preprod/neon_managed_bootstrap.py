@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import fcntl,json,os,pathlib,re,stat,subprocess,sys,time
 ROOT=pathlib.Path('/opt/alegria-managed-neon-preprod')
-SOURCE='67aefb5fdc0bb1d0ab15b63771f428ccae000d57'; CI='51951106967'; RUN='51951533626'
+SOURCE='efec89b5c816a192e1c4ea160fe84b1c84daa1f8'; CI='51952411134'; RUN='51952442863'
 REG='ghcr.io/manudss/intranet-allegria-2027-preproduction'; PORT=18087
 CADDY_HASH='b163869a6af00cfb5ef14207c47a161da4971c978c5336b62ea14c9da667b44c'
 LEDGER='6dc242fe5c549fe0093ea25766d3ef38380028173ee7a6cb219ce37af2370c39'

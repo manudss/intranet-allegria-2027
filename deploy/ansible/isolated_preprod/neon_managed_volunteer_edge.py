@@ -19,8 +19,10 @@ def delta(before):
     need(after.count(AFTER)==3 and after.replace(AFTER,BEFORE)==before,'reversible_delta');return after
 
 def snapshot(host,port=None):
-    p,h,body=req(host,'/',port)
-    need(p==200 and ('<base href="'+BASES[host]+'">').encode() in body,'frontend_build');html=digest(body)
+    ingress='public' if port is None else 'slot_'+str(port)
+    suffix=host.split('.')[0].replace('-','_')
+    p,h,body=req(host,'/' if port is None else BASES[host],port)
+    need(p==200 and ('<base href="'+BASES[host]+'">').encode() in body,'frontend_build_'+ingress+'_'+suffix);html=digest(body)
     need(req(host,'/health',port)[0]==200,'upstream_health')
     if port is None:need(req(host,'/api/docs')[0]==404,'public_docs_guard')
     p,_,b=req(host,'/api/public/program/2027-07-01',port)

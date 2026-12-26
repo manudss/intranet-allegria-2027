@@ -1,0 +1,32 @@
+name: Alegria isolated OVH qualify only loopback Mailpit SMTP
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [deploy/ansible/isolated_preprod/annex-mailpit-smtp-local-once.txt]
+permissions:
+  contents: read
+concurrency:
+  group: alegria-isolated-preprod-readiness
+  cancel-in-progress: false
+jobs:
+  attest:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install locked Ansible core
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ansible-ovh"
+          "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
+      - name: Qualify only loopback TLS and capture-recipient policy, never send SMTP DATA
+        env:
+          ISOLATED_OVH_SSH_PRIVATE_KEY: ${{ secrets.ISOLATED_OVH_SSH_PRIVATE_KEY }}
+          ISOLATED_OVH_SSH_HOST_PIN: ${{ secrets.ISOLATED_OVH_SSH_HOST_PIN }}
+          OVH_ANNEX_MAILPIT_SMTP_HASH: ${{ secrets.OVH_ANNEX_MAILPIT_SMTP_HASH }}
+          OVH_MAILPIT_SMTP_EXPECTED: '51933219396'
+        run: bash deploy/ansible/isolated_preprod/annex_mailpit_smtp_run.sh

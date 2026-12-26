@@ -1,0 +1,61 @@
+---
+- name: Prepare only a private volunteer candidate post-migration proof transfer
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    base: /opt/alegria-managed-neon-preprod
+    work: /opt/alegria-managed-neon-preprod/volunteer-v1
+  tasks:
+    - name: Attest running old managed stage, unchanged legacy services, free candidate port and host capacity
+      ansible.builtin.shell: |
+        set -euo pipefail
+        test "$(sha256sum /etc/caddy/Caddyfile | cut -d' ' -f1)" = 88725b7664e2dac0e936b42f3d11e944619f4ffc1dd10af032ee53ba47d7aeba
+        test "$(stat -c '%u:%g:%a' {{ base }})" = 0:0:700
+        test -f {{ base }}/edge.complete.json
+        test "$(/usr/bin/docker inspect --format '{% raw %}{{.State.Status}} {{.State.Health.Status}}{% endraw %}' alegria-managed-neon-preprod-candidate-api-1)" = 'running healthy'
+        test "$(/usr/bin/docker inspect --format '{% raw %}{{.State.Status}} {{.State.Health.Status}}{% endraw %}' alegria-ovh-preprod-isolated-api-1)" = 'running healthy'
+        test "$(/usr/bin/docker inspect --format '{% raw %}{{.State.Status}} {{.State.Health.Status}}{% endraw %}' alegria-production-api-1)" = 'running healthy'
+        ! /usr/bin/ss -H -ltn '( sport = :18089 )' | grep -q .
+        test "$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)" -ge 2560000
+        test "$(df -Pk /var/lib/docker | awk 'END {print $4}')" -ge 20971520
+      args:
+        executable: /bin/bash
+      changed_when: false
+    - name: Create distinct root-only work directory
+      ansible.builtin.file:
+        path: '{{ work }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Generate one-use public-key transport
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+        test -f {{ work }}/intent.json && test -f {{ work }}/broker.env
+        test ! -e {{ work }}/complete.json && test ! -e {{ work }}/transfer.pem && test ! -e {{ work }}/secret.b64
+        target={{ work }}/proof-transfer.pem
+        tmp=$(mktemp {{ work }}/.transfer.XXXXXXXX)
+        trap 'rm -f -- "$tmp" "$tmp.log"' EXIT
+        /usr/bin/openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$tmp" 2> "$tmp.log"
+        chmod 600 "$tmp"
+        ln -- "$tmp" "$target"
+      args:
+        executable: /bin/bash
+        creates: '{{ work }}/proof-transfer.pem'
+      no_log: true
+    - name: Read only candidate transport public key
+      ansible.builtin.shell: |
+        set -euo pipefail
+        target={{ work }}/proof-transfer.pem
+        test -f "$target" && test ! -L "$target" && test "$(stat -c '%u:%g:%a' "$target")" = 0:0:600
+        /usr/bin/openssl pkey -in "$target" -pubout -outform DER | base64 -w0
+      args:
+        executable: /bin/bash
+      register: result
+      changed_when: false
+    - name: Return public key only
+      ansible.builtin.debug:
+        msg: '{{ result.stdout | trim }}'

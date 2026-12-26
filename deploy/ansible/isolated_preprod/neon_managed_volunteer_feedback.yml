@@ -1,0 +1,15 @@
+---
+- name: Publish one attested preproduction intranet runtime or restore its original route
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Attest runtime, retain the original broker and verify the exact edge delta
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -B, '-', '{{ lookup("ansible.builtin.env", "VOLUNTEER_FEEDBACK_MODE") }}']
+        stdin: '{{ lookup("ansible.builtin.file", "neon_managed_volunteer_feedback.py") }}'
+      register: proof
+    - name: Return only scope and release receipt
+      ansible.builtin.debug:
+        msg: '{{ proof.stdout | from_json }}'

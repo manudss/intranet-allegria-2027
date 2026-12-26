@@ -186,6 +186,7 @@ describe('OVH test signup', () => {
   });
 
   it('fails closed on wrong address, origin, target, unapproved fields and expiry', async () => {
+    expect((await call(`${base}/verify`, { email: mail, otp: '012345' })).status).toBe(404);
     expect((await call(`${base}/signup`, { email: mail, password: pwd }, undefined, 'https://other.invalid')).status).toBe(403);
     expect((await call(`${base}/signup`, { email: 'actual@example.invalid', password: pwd })).status).toBe(401);
     expect((await call(`${base}/signup`, { email: mail, password: pwd, role: 'ADMIN' })).status).toBe(400);

@@ -70,6 +70,7 @@ describe('public routes allow-list', () => {
         'POST /auth/logout',
         'GET /auth/test-account',
         'POST /auth/test-account/signup',
+      'POST /auth/test-account/verify',
         'POST /auth/test-account/login',
         'POST /auth/test-account/logout',
         'GET /auth/email-options',

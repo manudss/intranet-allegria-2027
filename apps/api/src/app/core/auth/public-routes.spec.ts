@@ -15,6 +15,7 @@ import { PublicProgramController } from '../program/public-program.controller';
 import { RolesController } from './roles.controller';
 import { UsersController } from './users.controller';
 import { AuthController } from './auth.controller';
+import { ToolSsoController } from './tool-sso.controller';
 import { GlobalAuthGuard } from './global-auth.guard';
 import { AuthTokenGuard } from './auth-token.guard';
 import { IS_PUBLIC_KEY } from './public.decorator';
@@ -42,6 +43,7 @@ const routesOf = (controller: Ctor) =>
 const all: Ctor[] = [
   AppController,
   AuthController,
+  ToolSsoController,
   UsersController,
   RolesController,
   ParticipantsController,
@@ -55,7 +57,7 @@ const all: Ctor[] = [
 ];
 
 describe('public routes allow-list', () => {
-  it('only exposes health, login, logout, the three POST-only registration endpoints and the published program snapshot', () => {
+  it('only exposes the expected health, auth, tool handoff, registration and program routes', () => {
     const publicRoutes = all
       .flatMap(routesOf)
       .filter((r) => r.isPublic)
@@ -68,6 +70,12 @@ describe('public routes allow-list', () => {
         'GET /health',
         'POST /auth/login',
         'POST /auth/logout',
+        'GET /sso/team/login',
+        'POST /sso/team/login',
+        'GET /sso/team/consent',
+        'POST /sso/team/consent',
+        'POST /sso/team/entitlements/nextcloud',
+        'POST /sso/team/entitlements/mailpit',
         'POST /public/host-family-registrations',
         'POST /public/participant-registrations',
         'POST /public/volunteer-applications',

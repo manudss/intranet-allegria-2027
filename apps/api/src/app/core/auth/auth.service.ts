@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -81,8 +81,20 @@ export class AuthService {
    * la connexion historique reste le seul chemin. Aucun repli sur un e-mail.
    */
   async resolveManagedSession(cookie: string | undefined): Promise<SessionUser | null> {
+    return (await this.resolveManagedToolIdentity(cookie))?.user ?? null;
+  }
+
+  async attestToolAccess(issuer: string): Promise<void> {
     const profile = managedProfile();
-    if (!profile || !cookie) return null;
+    if (!profile || profile.issuer !== issuer) {
+      throw new ServiceUnavailableException('Cible d’identité outil non attestée.');
+    }
+    await this.attestManagedTarget(profile);
+  }
+
+  async resolveManagedToolIdentity(cookie: string | undefined) {
+    const profile = managedProfile();
+    if (!profile || !cookie || managedSessionCookie(cookie) !== cookie) return null;
     await this.attestManagedTarget(profile);
     const identity = await managedSessionIdentity(profile, cookie);
     if (!identity || identity.emailVerified !== true) return null;
@@ -93,7 +105,7 @@ export class AuthService {
     );
     if (!Number.isSafeInteger(bound?.id) || bound.id <= 0) return null;
     const roles = await this.findUserRoleCodes(bound.id);
-    return { id: bound.id, email: identity.email, roles };
+    return { issuer: profile.issuer, subject: identity.id, user: { id: bound.id, email: identity.email, roles } };
   }
 
   private async attestManagedTarget(profile: ManagedProfile): Promise<void> {

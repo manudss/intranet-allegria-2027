@@ -1,0 +1,1 @@
+Run read-only qualification for the isolated Auth-off environment.

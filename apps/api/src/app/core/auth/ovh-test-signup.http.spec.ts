@@ -235,6 +235,13 @@ describe('OVH test signup', () => {
         signup = true; capturedMail.push({to:mail,continueAt:`${canonical}${base}`});
         return response({ user: {id:'fixture-subject',email:mail,emailVerified:false} });
       }
+      if (action === 'email-otp/verify-email') {
+        const body = JSON.parse(String(init?.body));
+        expect(body.email).toBe(mail);
+        if (body.otp !== '082451') return response(null,400);
+        verified=true;
+        return response({status:true,token:null,user:{id:'fixture-subject',email:mail,emailVerified:true}});
+      }
       if (action === 'sign-in/email' && JSON.parse(String(init?.body)).email === admin) {
         return response({user:adminIdentity},200,{'set-cookie':adminCookie});
       }
@@ -265,7 +272,9 @@ describe('OVH test signup', () => {
     expect(await send(`${base}/signup`,{email:mail,password:pwd})).toBe(303);
     expect(capturedMail).toEqual([{to:mail,continueAt:`${canonical}${base}`}]);
     expect(await send(`${base}/login`,{email:mail,password:pwd})).toBe(401);
-    verified = true;
+    expect(await send(`${base}/verify`,{email:mail,otp:'oops'})).toBe(400);
+    expect(await send(`${base}/verify`,{email:mail,otp:'082452'})).toBe(401);
+    expect(await send(`${base}/verify`,{email:mail,otp:'082451'})).toBe(303);
     expect(await send(`${base}/login`,{email:mail,password:pwd})).toBe(303);
     expect(await (await call('/api/users/me',undefined,cookie)).json()).toEqual({id:42,email:mail,roles:[]});
     expect((await call('/api/test-business',undefined,cookie)).status).toBe(403);

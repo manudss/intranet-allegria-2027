@@ -3,11 +3,11 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { AuthMailRequestDto, LoginDto, PasswordResetDto } from './auth.types';
+import { AuthMailRequestDto, LoginDto, PasswordResetDto, TestVerificationDto } from './auth.types';
 import { Public } from './public.decorator';
 import { assertAuthOrigin } from './auth-token.guard';
 import { authMailEnabled, validMailValue } from './neon-auth';
-import { durableSignupEnabled } from './ovh-durable-auth';
+import { durableSignupEnabled, durableSignupUsesOtp } from './ovh-durable-auth';
 import { testAccountPage } from './ovh-test-account-page';
 import { clearMagicAttempt, type MailSurface } from './magic-mail-attempt';
 
@@ -44,7 +44,8 @@ export class AuthController {
   @Header('Content-Type', 'text/html; charset=utf-8')
   async testAccount(@Req() req: Request) {
     if (!durableSignupEnabled()) throw new NotFoundException();
-    return testAccountPage(await this.authService.hasTestSession(req.headers.cookie), req.query['status'] === 'check');
+    return testAccountPage(await this.authService.hasTestSession(req.headers.cookie), req.query['status'] === 'check',
+      durableSignupUsesOtp(), req.query['status'] === 'verified');
   }
 
   @Public()
@@ -57,6 +58,18 @@ export class AuthController {
     assertAuthOrigin(req);
     await this.authService.requestTestSignup(dto.email.trim().toLowerCase(), dto.password);
     res.redirect(303, '/api/auth/test-account?status=check');
+  }
+
+  @Public()
+  @Post('test-account/verify')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'auth-mail': { limit: 5, ttl: 600000 } })
+  async verifyTestAccount(@Body(dtoValidation) dto: TestVerificationDto, @Req() req: Request, @Res() res: Response) {
+    if (!durableSignupUsesOtp()) throw new NotFoundException();
+    assertAuthOrigin(req);
+    await this.authService.verifyTestAccount(dto.email.trim().toLowerCase(), dto.otp);
+    res.redirect(303, '/api/auth/test-account?status=verified');
   }
 
   @Public()

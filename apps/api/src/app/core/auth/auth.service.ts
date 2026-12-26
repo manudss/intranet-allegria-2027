@@ -37,6 +37,10 @@ export class AuthService {
     return this.neon.beginTestSignup(email, password);
   }
 
+  verifyTestAccount(email: string, otp: string) {
+    return this.neon.verifyTestAccount(email, otp);
+  }
+
   async loginTestAccount(email: string, password: string) {
     const session = await this.neon.signInTestAccount(email, password);
     try {

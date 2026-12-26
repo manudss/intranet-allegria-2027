@@ -45,19 +45,28 @@ export function makeCapture({ lookup, deliver, now = Date.now, allowBootstrapOpe
     const allowed = typeof email==='string' && (tester.test(email) || (allowBootstrapOperator && email===operator));
     if (kind==='user.before_create') return response(200, allowed && event.event_data?.auth_provider==='credential' ?
       {allowed:true} : {allowed:false,error_code:'TEST_ADDRESS_REQUIRED',error_message:'Adresse fictive de recette requise.'});
-    // Both delivery events must be subscribed, even though the only accepted delivery is the configured verification link.
-    if (!allowed || kind!=='send.magic_link' || event.event_data?.link_type!=='email-verification') return response(403,{});
-    let url;
-    try { url = new URL(event.event_data.link_url); } catch { return response(400,{}); }
-    const exact = new URL(issuer+'/verify-email');
-    if (url.origin!==exact.origin || url.pathname!==exact.pathname || url.hash || url.username || url.password ||
-        url.searchParams.getAll('token').length!==1 || !url.searchParams.get('token') ||
-        url.searchParams.getAll('callbackURL').length!==1 || url.searchParams.get('callbackURL')!==callback ||
-        [...url.searchParams.keys()].some(x=>!['token','callbackURL'].includes(x)) || url.href.length>3072) return response(400,{});
+    if (!allowed) return response(403,{});
+    let message;
+    if (kind==='send.otp' && event.event_data?.otp_type==='email-verification' &&
+        (!event.event_data.delivery_preference || event.event_data.delivery_preference==='email')) {
+      const code=event.event_data.otp_code;
+      const expiry=Date.parse(event.event_data.expires_at ?? '');
+      if (typeof code!=='string' || !/^[0-9]{6}$/.test(code) || !(expiry>now() && expiry<=now()+360000)) return response(400,{});
+      message=`Code de verification : ${code}`;
+    } else if (kind==='send.magic_link' && event.event_data?.link_type==='email-verification') {
+      let url;
+      try { url = new URL(event.event_data.link_url); } catch { return response(400,{}); }
+      const exact = new URL(issuer+'/verify-email');
+      if (url.origin!==exact.origin || url.pathname!==exact.pathname || url.hash || url.username || url.password ||
+          url.searchParams.getAll('token').length!==1 || !url.searchParams.get('token') ||
+          url.searchParams.getAll('callbackURL').length!==1 || url.searchParams.get('callbackURL')!==callback ||
+          [...url.searchParams.keys()].some(x=>!['token','callbackURL'].includes(x)) || url.href.length>3072) return response(400,{});
+      message=url.href;
+    } else return response(403,{});
     for (const [k,v] of pending) if (v.until<now()) pending.delete(k);
     if (!pending.has(id)) {
       if (pending.size>=128) return response(429,{});
-      const record = { until:now()+120000, delivery:Promise.resolve().then(()=>deliver(email,url.href,id)) };
+      const record = { until:now()+120000, delivery:Promise.resolve().then(()=>deliver(email,message,id)) };
       pending.set(id,record);
       record.delivery.catch(()=>{ if (pending.get(id)===record) pending.delete(id); });
     }
@@ -81,7 +90,7 @@ function publicKeys() {
   };
 }
 
-async function localMailpit(email,link,id) {
+async function localMailpit(email,message,id) {
   const socket=net.createConnection({host:'127.0.0.1',port:1026});
   socket.on('error',()=>{});
   let channel=socket;
@@ -115,7 +124,7 @@ async function localMailpit(email,link,id) {
     await command(`MAIL FROM:<preprod-verify@${domain}>`,'250');
     await command(`RCPT TO:<${email}>`,'250');
     await command('DATA','354');
-    const body=Buffer.from('Compte de recette uniquement.\r\n'+link+'\r\n').toString('base64').match(/.{1,76}/g).join('\r\n');
+    const body=Buffer.from('Compte de recette uniquement.\r\n'+message+'\r\n').toString('base64').match(/.{1,76}/g).join('\r\n');
     await command([
       `From: preprod-verify@${domain}`,`To: ${email}`,'Subject: Alegria preprod : verification fictive',
       `Message-ID: <${id}@${domain}>`,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8',

@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { assertIdentityWritesEnabled, durableDemoSignInTarget, durableEndpointPair, isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
+import { assertIdentityWritesEnabled, durableDemoSignInTarget, durableEndpointPair, isDurableAuthCanary, durableSignupEnabled, durableSignupUsesOtp, isDurableSignupAddress } from './ovh-durable-auth';
 
 const SESSION = '__Secure-neon-auth.session_token';
 const COOKIE_NAME = /^__Secure-neon-auth\.(session_token|session_data|dont_remember)$/;
@@ -109,6 +109,22 @@ export class NeonAuth {
     if (cookie) {
       await this.signOut(cookie);
       throw new ServiceUnavailableException('La vérification du compte de recette est mal configurée.');
+    }
+  }
+
+  async verifyTestAccount(email: string, otp: string) {
+    this.assertTestAddress(email);
+    if (!durableSignupUsesOtp() || !/^[0-9]{6}$/.test(otp)) throw new UnauthorizedException('Vérification de recette indisponible.');
+    const response = await this.request('email-otp/verify-email', { body: { email, otp } });
+    if (!response.ok) throw new UnauthorizedException('Code de vérification non confirmé.');
+    const cookie = neonCookie(response.headers.getSetCookie().map((x) => x.split(';')[0]).join('; '));
+    if (cookie) {
+      await this.signOut(cookie);
+      throw new ServiceUnavailableException('Session inattendue après vérification ; reconnectez-vous.');
+    }
+    const out = await response.json().catch(() => null) as { status?: boolean; user?: { email?: string; emailVerified?: boolean } } | null;
+    if (out?.status !== true || out.user?.email !== email || out.user.emailVerified !== true) {
+      throw new UnauthorizedException('Compte vérifié non confirmé.');
     }
   }
 

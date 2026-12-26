@@ -99,3 +99,7 @@ export function isDurableSignupAddress(email: string, env: NodeJS.ProcessEnv = p
   return email.length <= 254 && extra.length === 0 && /^recette-[a-z0-9-]{1,42}$/.test(local) &&
     dnsName.test(captureDomain) && domain === captureDomain;
 }
+
+export function durableSignupUsesOtp(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NEON_AUTH_OVH_TEST_SIGNUP === DURABLE_SEEDED_CAPTURE && !!durableDemoSignInTarget(env);
+}

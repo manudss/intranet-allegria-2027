@@ -13,7 +13,8 @@ const mail='recette-webhook@test.alegria2027.fr';
 function build(type, opts={}) {
   const link=new URL(base+'/verify-email'); link.searchParams.set('token','fake-fixture-only'); link.searchParams.set('callbackURL',opts.callback??callback);
   const e={event_id:randomUUID(),event_type:type,context:{endpoint_id:opts.endpoint??endpoint,project_name:'alegria-ovh-preproduction-auth'},
-    user:{email:opts.email??mail},event_data:{auth_provider:opts.provider??'credential',link_type:opts.intent??'email-verification',link_url:link.href}};
+    user:{email:opts.email??mail},event_data:{auth_provider:opts.provider??'credential',link_type:opts.intent??'email-verification',link_url:link.href,otp_type:opts.otpType??'sign-in',otp_code:opts.otp??'028465',
+      delivery_preference:opts.channel??'email',expires_at:new Date(opts.expiry??now+300000).toISOString()}};
   const raw=Buffer.from(JSON.stringify(e));
   const header=Buffer.from(JSON.stringify({alg:'EdDSA',kid})).toString('base64url');
   const stamp=String(opts.time??now);
@@ -40,4 +41,14 @@ test('exact credential signup fits the allowed test aliases, malformed or altere
   const [body,headers]=build('user.before_create');
   assert.equal((await handle(Buffer.concat([body,Buffer.from(' ')]),headers)).status,401);
   assert.equal((await handle(body,{...headers,'neon-better-auth-event-id':randomUUID()})).status,403);
+});
+
+test('only six-digit email-verification OTPs for fictional recipients are captured', async()=>{
+  const calls=[];const handle=makeCapture({lookup:async()=>publicKey,deliver:async(...x)=>calls.push(x),now:()=>now});
+  const request=build('send.otp',{otpType:'email-verification'});
+  assert.equal((await handle(...request)).status,200);
+  assert.equal(calls[0][1],'Code de verification : 028465');
+  for(const [opts,status] of [[{email:'tester@example.net'},403],[{channel:'sms'},403],[{otp:'1234567'},400],[{expiry:now-1},400]])
+    assert.equal((await handle(...build('send.otp',{otpType:'email-verification',...opts}))).status,status);
+  assert.equal(calls.length,1);
 });

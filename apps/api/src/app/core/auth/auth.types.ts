@@ -15,6 +15,17 @@ export class LoginDto {
   password!: string;
 }
 
+export class TestVerificationDto {
+  @IsString()
+  @MaxLength(254)
+  @Matches(/^[^@\s]+@[^@\s]+\.[^@\s]+$/)
+  email!: string;
+
+  @IsString()
+  @Matches(/^[0-9]{6}$/)
+  otp!: string;
+}
+
 export class AuthMailRequestDto {
   @IsString()
   @MaxLength(254)

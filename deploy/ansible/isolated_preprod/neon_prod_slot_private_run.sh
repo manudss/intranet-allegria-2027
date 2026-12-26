@@ -46,20 +46,19 @@ readarray -t release < deploy/ansible/isolated_preprod/neon_prod_slot_release.tx
 export NEON_PROD_CANDIDATE=${release[0]} NEON_PROD_RUNTIME=${release[1]} NEON_PROD_MIGRATOR=${release[2]} NEON_PROD_FINGERPRINT=${release[3]}
 [[ "$NEON_PROD_CANDIDATE" =~ ^[a-f0-9]{40}$ && "$NEON_PROD_RUNTIME" =~ ^sha256:[a-f0-9]{64}$ && "$NEON_PROD_MIGRATOR" =~ ^sha256:[a-f0-9]{64}$ && "$NEON_PROD_FINGERPRINT" =~ ^[a-f0-9]{64}$ ]]
 [[ "${NEON_PROD_SLOT_CIPHERTEXT:?}" =~ ^[A-Za-z0-9+/]{512}$ ]]
-for pair in '52015861913 ci.yml' '52015861911 vps-production.yml'; do
+for pair in '52015864528 ci.yml' '52015864516 vps-production.yml'; do
   read -r run workflow <<< "$pair"
   gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e \
     --arg sha "$NEON_PROD_CANDIDATE" --arg path ".github/workflows/$workflow" --arg repo "$GITHUB_REPOSITORY" \
-    '.head_sha == $sha and .path == $path and .event == "push" and .conclusion == "success" and .head_repository.full_name == $repo and .head_branch == "release/alegria-production-better-auth-candidate"' >/dev/null
+    '.head_sha == $sha and .path == $path and .event == "push" and .conclusion == "success" and .head_repository.full_name == $repo and .head_branch == "release/alegria-production-better-auth-hardened"' >/dev/null
 done
 [[ $(git ls-remote https://github.com/manudss/intranet-allegria-2027.git refs/heads/prod | cut -f1) == 8452323f9ea1fa32fce78f4faed6f74d28d06cf6 ]]
 export NEON_PROD_PACKET_DIR="$tmp"
 printf '%s' "$NEON_PROD_SLOT_CIPHERTEXT" > "$tmp/packet"
-printf '%s\n' "$GH_TOKEN" > "$tmp/registry-token"
-printf '%s\n' "$GITHUB_ACTOR" > "$tmp/registry-actor"
 unset NEON_PROD_SLOT_CIPHERTEXT GH_TOKEN
 if ! "$bin/ansible-playbook" -i "$tmp/inventory" deploy/ansible/isolated_preprod/neon_prod_slot_private.yml > "$tmp/edge.log" 2>&1; then
   awk '/^TASK /{task=$0} /^fatal:/{print task}' "$tmp/edge.log" >&2
+  grep -Eo 'Read-only retry checkpoint: (image_pull_started|images_attested|recheck_abandoned_files|abandoned_files_quarantined|role_bootstrap_started|owner_credential_loaded|owner_session_attested|bootstrap_schema_guard_passed|nologin_roles_committed|role_transaction_committed|default_privileges_committed|scoped_roles_created|scoped_roles_attested|migration_started|migration_completed|private_release_verified|stopped_before_known_stage)' "$tmp/edge.log" | tail -1 >&2 || true
   echo 'Private production not verified. Do not repeat. Reconcile the new slot and DB before any follow-up.' >&2
   exit 4
 fi

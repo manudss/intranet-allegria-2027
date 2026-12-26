@@ -1,5 +1,5 @@
 import { Client } from 'pg';
-import { readFileSync, openSync, writeFileSync, closeSync, fsyncSync } from 'node:fs';
+import { readFileSync, openSync, writeFileSync, closeSync, fsyncSync, renameSync } from 'node:fs';
 import { randomBytes, pbkdf2Sync, createHmac, createHash } from 'node:crypto';
 
 const host = 'ep-gentle-dawn-bhqub7pb.c-10.eu-central-1.aws.neon.tech';
@@ -35,6 +35,12 @@ function envFile(name, values) {
     fsyncSync(fd);
   } finally { closeSync(fd); }
 }
+function progress(stage) {
+  const temp=`${root}/.stage-node-${process.pid}`;
+  const fd=openSync(temp,'wx',0o600);
+  try { writeFileSync(fd,`${stage}\n`); fsyncSync(fd); } finally {closeSync(fd);}
+  renameSync(temp,`${root}/.bootstrap-stage`);
+}
 async function verify(client, role) {
   const { rows: [row] } = await client.query(`SELECT current_database() AS db,current_user AS role,
     current_setting('neon.branch_id',true) AS branch,current_setting('neon.endpoint_id',true) AS endpoint`);
@@ -43,17 +49,21 @@ async function verify(client, role) {
     socket?.authorized === true && socket?.encrypted === true);
 }
 async function main() {
+  const verifyOnly = process.argv[2] === '--verify-clean';
+  exact((process.argv.length===2) || (process.argv.length===3 && verifyOnly));
   const ownerPass = readFileSync(0, 'utf8').trim();
   exact(/^[\x21-\x7e]{8,128}$/.test(ownerPass));
+  if (!verifyOnly) progress('owner_credential_loaded');
   const client = new Client({ connectionString: dsn(bootstrap, ownerPass), connectionTimeoutMillis: 10000, statement_timeout: 15000 });
   let begun = false;
   let migrationPass;
   try {
     await client.connect();
     await verify(client, bootstrap);
-    await client.query('BEGIN');
+    if (!verifyOnly) progress('owner_session_attested');
+    await client.query(verifyOnly ? 'BEGIN READ ONLY' : 'BEGIN');
     begun = true;
-    await client.query('SELECT pg_advisory_xact_lock(72790426)');
+    if (!verifyOnly) await client.query('SELECT pg_advisory_xact_lock(72790426)');
     const { rows: [state] } = await client.query(`SELECT
       (SELECT count(*)::int FROM pg_catalog.pg_tables WHERE schemaname='public') AS count,
       EXISTS(SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname='neon_auth') AS auth,
@@ -61,10 +71,15 @@ async function main() {
       EXISTS(SELECT 1 FROM pg_catalog.pg_namespace n, aclexplode(n.nspacl) a
         WHERE n.nspname='public' AND a.grantee=0 AND a.privilege_type='CREATE') AS public_create`, [runtime,migrator]);
     exact(state?.count === 0 && state.auth && !state.collision && !state.public_create);
+    if (verifyOnly) {
+      console.log('Verified clean candidate before isolating uncommitted host files.');
+      return;
+    }
+    progress('bootstrap_schema_guard_passed');
     const appPass=randomBytes(32).toString('base64url');
     migrationPass=randomBytes(32).toString('base64url');
-    for (const [role, pass] of [[runtime,appPass],[migrator,migrationPass]]) {
-      await client.query(`CREATE ROLE ${ident(role)} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD ${literal(verifier(pass))}`);
+    for (const role of [runtime,migrator]) {
+      await client.query(`CREATE ROLE ${ident(role)} NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`);
       await client.query(`GRANT CONNECT ON DATABASE ${ident(db)} TO ${ident(role)}`);
     }
     await client.query(`GRANT USAGE ON SCHEMA public TO ${ident(runtime)}`);
@@ -73,8 +88,17 @@ async function main() {
       PROD_BLOCKED_PREPROD_HOST:'ep-sparkling-water-b2lp27ov.c-6.eu-central-1.aws.neon.tech',PROD_BLOCKED_PREPROD_BRANCH:'br-twilight-frog-b2skyqwr'});
     envFile('migration.env',{DATABASE_URL:dsn(migrator,migrationPass)});
     envFile('runtime.env',{DATABASE_URL:dsn(runtime,appPass), CORS_ORIGIN:[intranet,site,mobile].join(','), FAMILY_MAIL_PROVIDER:'disabled', FAMILY_HEALTH_ENCRYPTION_KEY:'', FAMILY_HEALTH_APPROVAL_REFERENCE:'', FAMILY_HEALTH_DEMO_OPEN:'', FAMILY_PREVIEW_MAIL_ENABLED:'', FAMILY_PREVIEW_HEALTH_ENABLED:'', ALEGRIA_PROD_AUTH_BRANCH:branch, ALEGRIA_PROD_AUTH_ENDPOINT:endpoint, ALEGRIA_PROD_AUTH_DATABASE:db, ALEGRIA_PROD_AUTH_RUNTIME_ROLE:runtime, ALEGRIA_PROD_AUTH_MIGRATION_ROLE:migrator, ALEGRIA_PROD_AUTH_ORIGIN:intranet, ALEGRIA_PROD_AUTH_CLIENT_ORIGINS:mobile, ALEGRIA_PROD_AUTH_ISSUER:issuer});
-    await client.query('COMMIT');
+    exact((await client.query('COMMIT')).command === 'COMMIT');
     begun=false;
+    progress('nologin_roles_committed');
+    await client.query('BEGIN');
+    begun=true;
+    for (const [role, pass] of [[runtime,appPass],[migrator,migrationPass]]) {
+      await client.query(`ALTER ROLE ${ident(role)} LOGIN PASSWORD ${literal(verifier(pass))}`);
+    }
+    exact((await client.query('COMMIT')).command === 'COMMIT');
+    begun=false;
+    progress('role_transaction_committed');
     const migrationClient = new Client({ connectionString: dsn(migrator,migrationPass), connectionTimeoutMillis: 10000, statement_timeout: 15000 });
     try {
       await migrationClient.connect();
@@ -83,6 +107,7 @@ async function main() {
       await migrationClient.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ident(runtime)}`);
       await migrationClient.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ${ident(runtime)}`);
       await migrationClient.query('COMMIT');
+      progress('default_privileges_committed');
     } finally { await migrationClient.end().catch(()=>undefined); }
     envFile('.roles-committed',{result:'alegria-newprod-roles-v1'});
     console.log('Scoped production database roles created. Managed Auth schema not changed.');

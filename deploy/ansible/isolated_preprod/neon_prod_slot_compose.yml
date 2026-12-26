@@ -10,6 +10,7 @@ services:
       NODE_ENV: production
       PORT: '3000'
       ALEGRIA_PRODUCTION_STRICT_DB: 'true'
+      ALEGRIA_DISABLE_SWAGGER: 'true'
       PREVIEW_DEPLOYMENT: 'false'
       FAMILY_HEALTH_DEMO_OPEN: ''
       FAMILY_PREVIEW_DEMO_ENABLED: ''

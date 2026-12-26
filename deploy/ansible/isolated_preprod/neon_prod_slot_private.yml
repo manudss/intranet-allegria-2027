@@ -60,20 +60,31 @@
             - neon_prod_slot_compose.yml
             - neon_prod_slot_smoke.sh
             - neon_prod_slot_check.cjs
-        - name: Copy only the sealed packet and short-lived GHCR job input, without logging
+        - name: Copy only the sealed packet, without logging
           ansible.builtin.copy:
             src: "{{ lookup('ansible.builtin.env', 'NEON_PROD_PACKET_DIR') }}/{{ item }}"
             dest: '{{ scratch }}/{{ item }}'
             owner: root
             group: root
             mode: '0600'
-          loop: ['packet', 'registry-token', 'registry-actor']
+          loop: ['packet']
           no_log: true
           diff: false
-        - name: Attest images and Neon identity, migrate without seeds and smoke API and three shells only on loopback
-          ansible.builtin.command:
-            argv: ['/bin/bash', '{{ scratch }}/neon_prod_slot_deploy.sh', '{{ candidate }}', '{{ runtime }}', '{{ migrator }}', '{{ fingerprint }}', '{{ scratch }}']
-          no_log: true
+        - name: Run the deployment, printing only a fixed safe stage if it stops
+          block:
+            - name: Attest images and Neon identity, migrate without seeds and smoke API and three shells only on loopback
+              ansible.builtin.command:
+                argv: ['/bin/bash', '{{ scratch }}/neon_prod_slot_deploy.sh', '{{ candidate }}', '{{ runtime }}', '{{ migrator }}', '{{ fingerprint }}', '{{ scratch }}']
+              no_log: true
+          rescue:
+            - name: Read a single allowlisted stage label, never runtime or command output
+              ansible.builtin.command:
+                argv: ['/usr/bin/python3', '-c', "from pathlib import Path; p=Path('/opt/alegria-production-neon/.bootstrap-stage'); allowed=set('image_pull_started images_attested recheck_abandoned_files abandoned_files_quarantined role_bootstrap_started owner_credential_loaded owner_session_attested bootstrap_schema_guard_passed nologin_roles_committed role_transaction_committed default_privileges_committed scoped_roles_created scoped_roles_attested migration_started migration_completed private_release_verified'.split()); s=p.read_text().strip() if p.is_file() and not p.is_symlink() else ''; print(s if s in allowed else 'stopped_before_known_stage')"]
+              register: private_stage
+              changed_when: false
+            - name: Stop on the safe stage receipt
+              ansible.builtin.fail:
+                msg: 'Private release failed. Read-only retry checkpoint: {{ private_stage.stdout }}'
         - name: Return only fixed success evidence without credentials or private content
           ansible.builtin.debug:
             msg: 'New private production verified: tested digests, new Neon branch and two scoped roles, migrations without seed, three frontends, protected API, managed mode and allowed origins. Nothing published.'

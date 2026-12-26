@@ -79,8 +79,11 @@ def deploy(mode):
         phase='exact edge and retained service verification'
         curr=checked(CFG,0o644)
         before=curr if mode=='promote' else checked(W/'edge-before-18089.caddy',0o600)
+        phase='current edge fingerprint and one-line delta'
         after=change(before)
+        phase='previous slot HTTP checks'
         previous={host:site(host,OLD_PORT) for host in BASES}
+        phase='retained API image identifier'
         need(run(*D,'inspect','--format','{{.Config.Image}}',OLD)==OLD_REF,'original_runtime_exact')
         if mode=='return':
             need(curr==after,'active_config_not_this_candidate')
@@ -91,7 +94,9 @@ def deploy(mode):
                 need(checked(CFG,0o644)==curr,'concurrent_edge_update')
                 load(backup);edge(previous);need(checked(CFG,0o644)==before,'exact_restored_config')
             print(json.dumps({'mode':mode,'activePort':OLD_PORT,'edgeSha':digest(before),'noMigration':True,'noSeed':True}));return
+        phase='public HTTP checks and retained service health'
         edge(previous)
+        phase='private candidate slot preflight'
         need(not os.path.lexists(W),'no_duplicate_stage')
         protect(ROOT/'runtime.env',stat.S_ISREG,0,0o600)
         protect(SOCK,stat.S_ISDIR,1000,0o750)
@@ -134,5 +139,6 @@ COMPOSE=b'# Root-owned manifest only; host validates the slot and hands each ser
 if __name__=='__main__':
     try:
         need(len(sys.argv)==2,'mode_required');deploy(sys.argv[1])
-    except BaseException:
-        raise SystemExit('Volunteer feedback operation stopped at '+phase+'; verify the active route before retrying.') from None
+    except BaseException as exc:
+        reason=str(exc) if isinstance(exc,RuntimeError) and re.fullmatch(r'[a-z_]+',str(exc)) else type(exc).__name__
+        raise SystemExit('Volunteer feedback operation stopped at '+phase+' ('+reason+'); verify the active route before retrying.') from None

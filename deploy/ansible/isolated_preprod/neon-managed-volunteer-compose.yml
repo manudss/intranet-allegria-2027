@@ -1,0 +1,76 @@
+# Root-owned manifest only; host validates the slot and hands each service its own secret file.
+services:
+  api:
+    image: ${ALEGRIA_RUNTIME_IMAGE:?immutable runtime image required}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    user: '1000:1000'
+    read_only: true
+    tmpfs: [/tmp:size=64m,nosuid,nodev,noexec]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+    logging:
+      driver: local
+      options: {max-size: 8m, max-file: '2'}
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      CORS_ORIGIN: https://test-intranet.alegria2027.fr
+      ALEGRIA_PREPROD_STRICT_DB: 'true'
+      NEON_AUTH_DURABLE_CANARY: 'true'
+      NEON_AUTH_OVH_DEMO_SIGN_IN: seeded-preprod-v1
+      NEON_AUTH_OVH_TEST_SIGNUP: capture-domain-with-seed-v1
+      OVH_MANAGED_VOLUNTEER_PROVISION: v1
+      PREPROD_DISABLE_EXTERNAL_MAP_SERVICES: 'true'
+      FAMILY_HEALTH_DEMO_OPEN: ''
+      FAMILY_MAIL_PROVIDER: disabled
+    env_file:
+      - path: ${ALEGRIA_RUNTIME_ENV_FILE:?runtime secrets file required}
+        format: raw
+    volumes:
+      - type: bind
+        source: ${ALEGRIA_VOLUNTEER_SOCKET_DIR:?private release directory required}
+        target: /run/alegria-volunteer
+        read_only: true
+        bind: {create_host_path: false}
+    ports:
+      - '127.0.0.1:${ALEGRIA_SLOT_PORT:?verified local port required}:3000'
+    healthcheck:
+      test: ['CMD','node','-e',"fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+      start_period: 15s
+  volunteer-broker:
+    image: ${ALEGRIA_RUNTIME_IMAGE:?immutable runtime image required}
+    pull_policy: never
+    init: true
+    user: '1000:1000'
+    read_only: true
+    restart: unless-stopped
+    command: [node, /app/deploy/ovh/managed-auth/volunteer-broker.mjs]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+    memswap_limit: 128m
+    logging:
+      driver: local
+      options: {max-size: 2m, max-file: '2'}
+    env_file:
+      - path: ${ALEGRIA_VOLUNTEER_ENV_FILE:?broker secrets file required}
+        format: raw
+    volumes:
+      - type: bind
+        source: ${ALEGRIA_VOLUNTEER_SOCKET_DIR:?private release directory required}
+        target: /run/alegria-volunteer
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ['CMD','node','-e',"const n=require('node:net');const c=n.createConnection('/run/alegria-volunteer/provision.sock',()=>{c.end();process.exit(0)});c.on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 2s
+      retries: 8

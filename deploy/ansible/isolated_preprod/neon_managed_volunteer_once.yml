@@ -1,0 +1,51 @@
+---
+- name: Stage and prove the managed volunteer feature on private loopback only
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    work: /opt/alegria-managed-neon-preprod/volunteer-v1
+    proof: '{{ lookup("ansible.builtin.env", "VOLUNTEER_RELEASE_RECEIPT") }}'
+    ciphertext: '{{ lookup("ansible.builtin.env", "VOLUNTEER_SEALED_TRANSFER") }}'
+    transport_pub_sha: '{{ lookup("ansible.builtin.env", "VOLUNTEER_TRANSPORT_PUB_SHA") }}'
+    exact_publish: '51964407574'
+    compose_sha: '5ba81bd6293ddb28edc05658249bf9f0f720e0de4736f932ca9aa29634b4dcea'
+  tasks:
+    - name: Install only candidate-specific scripts and immutable build receipt
+      ansible.builtin.copy:
+        src: '{{ item.src }}'
+        dest: '{{ work }}/{{ item.dst }}'
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: neon_managed_volunteer_once.py, dst: stage.py}
+        - {src: neon-managed-volunteer-compose.yml, dst: compose.yml}
+        - {src: neon-managed-volunteer-ledger.cjs, dst: ledger.cjs}
+        - {src: '{{ proof }}', dst: receipt.json}
+    - name: Install only the one-use protected ciphertext
+      ansible.builtin.copy:
+        content: '{{ ciphertext }}'
+        dest: '{{ work }}/secret.b64'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      no_log: true
+    - name: Apply reviewed additive migration and prove both volunteer creation modes and first login, without routing
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -B
+          - -c
+          - 'import sys,runpy; sys.path.insert(0,"/opt/alegria-managed-neon-preprod"); runpy.run_path("/opt/alegria-managed-neon-preprod/volunteer-v1/stage.py",run_name="__main__")'
+          - '{{ exact_publish }}'
+          - '{{ transport_pub_sha }}'
+          - '{{ compose_sha }}'
+      async: 1110
+      poll: 20
+      register: result
+    - name: Report private verification and unchanged public route
+      ansible.builtin.debug:
+        msg: '{{ result.stdout_lines[-1] | from_json }}'

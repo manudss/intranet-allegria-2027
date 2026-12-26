@@ -1,0 +1,132 @@
+---
+- name: Reconstruct only Nextcloud and Collectives on the isolated private origin
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-cloud
+    state: /var/lib/alegria-cloud
+    source_kit: "{{ lookup('ansible.builtin.env','OVH_ANNEX_CLOUD_KIT_PATH') }}"
+    source_password: "{{ lookup('ansible.builtin.env','OVH_ANNEX_CLOUD_ADMIN_PATH') }}"
+    base: ['/usr/bin/python3','/opt/alegria-cloud/cloud.py','--state','/var/lib/alegria-cloud']
+    boot_password: /run/alegria-cloud/bootstrap-secret
+  tasks:
+    - name: Require exact transport, local packet and authorized revision marker
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','OVH_ANNEX_PHASE') == 'new-nextcloud-loopback-no-import'
+          - source_kit is match('^/[a-zA-Z0-9/._-]+$')
+          - source_password is match('^/[a-zA-Z0-9/._-]+$')
+    - name: Read Nextcloud persistent installation marker without following symlinks
+      ansible.builtin.stat:
+        path: '{{ state }}/installed'
+        follow: false
+      register: installed
+    - name: Read intended loopback port before staging
+      ansible.builtin.command:
+        argv: ['ss','-H','-l','-t','-n','sport = :18083']
+      register: port
+      changed_when: false
+    - name: Refuse a conflicting or non-loopback service
+      ansible.builtin.assert:
+        that:
+          - port.stdout_lines | length <= 1
+          - port.stdout_lines | length == 0 or (installed.stat.isreg | default(false) and '127.0.0.1:18083' in port.stdout)
+          - not installed.stat.exists or (installed.stat.isreg | default(false) and installed.stat.uid == 0)
+    - name: Create the root-run code directories with reviewed read permissions
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      loop: ['{{ root }}','{{ root }}/vendor']
+    - name: Install only the reviewed kit files
+      ansible.builtin.copy:
+        src: '{{ source_kit }}/{{ item }}'
+        dest: '{{ root }}/{{ item }}'
+        owner: root
+        group: root
+        mode: '0644'
+      loop: ['cloud.py','compose.yml','bootstrap.compose.yml','php-pilot.ini','apache-pilot.conf','alegria-cloud-cron.service','alegria-cloud-cron.timer','vendor/collectives-4.9.0.tar.gz']
+    - name: Create the private project layout and keep any existing settings and secrets
+      ansible.builtin.command:
+        argv: "{{ base + ['prepare','--fqdn','cloud.alegria2027.fr','--web-port','18083'] }}"
+      register: setup
+      changed_when: "'State prepared locally' in setup.stdout"
+      no_log: true
+    - name: Validate Compose without changing any container
+      ansible.builtin.command:
+        argv: "{{ base + ['plan'] }}"
+      changed_when: false
+      no_log: true
+    - name: First setup with the historical administrator credential only when the marker is absent
+      when: not installed.stat.exists
+      block:
+        - name: Private boot directory on the volatile filesystem
+          ansible.builtin.file:
+            path: /run/alegria-cloud
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Stage the vault-backed secret on the host only for first initialization
+          ansible.builtin.copy:
+            src: '{{ source_password }}'
+            dest: '{{ boot_password }}'
+            owner: root
+            group: root
+            mode: '0600'
+          no_log: true
+          diff: false
+        - name: Bootstrap the exact fresh Nextcloud and activate Collectives locally
+          ansible.builtin.command:
+            argv: "{{ base + ['apply','--admin','alegria-admin','--admin-password-file',boot_password] }}"
+          no_log: true
+      always:
+        - name: Remove the temporary first-install credential from the host
+          ansible.builtin.file:
+            path: '{{ boot_password }}'
+            state: absent
+          no_log: true
+    - name: Replay the official kit without any admin password or reinitialization
+      ansible.builtin.command:
+        argv: "{{ base + ['apply'] }}"
+      register: replay
+      changed_when: false
+      no_log: true
+    - name: Require Nextcloud health, installed marker and exact Collectives app
+      ansible.builtin.command:
+        argv: "{{ base + ['status'] }}"
+      changed_when: false
+      no_log: true
+    - name: Check post-replay local listener ownership boundary
+      ansible.builtin.command:
+        argv: ['ss','-H','-l','-t','-n','sport = :18083']
+      register: live_port
+      changed_when: false
+      failed_when: live_port.stdout_lines | length != 1 or '127.0.0.1:18083' not in live_port.stdout
+    - name: Install the exact dedicated Nextcloud background service and timer
+      ansible.builtin.copy:
+        src: '{{ source_kit }}/{{ item }}'
+        dest: '/etc/systemd/system/{{ item }}'
+        owner: root
+        group: root
+        mode: '0644'
+      loop: ['alegria-cloud-cron.service','alegria-cloud-cron.timer']
+    - name: Run Nextcloud background jobs only
+      ansible.builtin.systemd_service:
+        name: alegria-cloud-cron.timer
+        daemon_reload: true
+        state: started
+        enabled: true
+    - name: Prove the independent test application was unaffected
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false

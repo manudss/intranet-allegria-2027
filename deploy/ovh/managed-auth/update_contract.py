@@ -6,6 +6,10 @@ import re
 REPOSITORY='manudss/intranet-allegria-2027'
 HOSTS=(b'test-intranet.alegria2027.fr',b'test-m.alegria2027.fr',b'test-site.alegria2027.fr')
 SLOTS=(18087,18089,18090,18091)
+ADOPTION_SCHEMA='alegria-main-adopt-mixed-v1'
+ADOPTION_PROJECT='alegria-legacy-mixed'
+# The one observed legacy split. Port 18092 may be retained but is never a new slot.
+ADOPTION_ROUTES=dict(zip(HOSTS,(18092,18089,18089),strict=True))
 CAPTURE=b'\treverse_proxy @neon_preprod_capture 127.0.0.1:18088\n'
 SHA=r'[a-f0-9]{40}'
 HASH=r'[a-f0-9]{64}'
@@ -51,27 +55,81 @@ def validate_release(release):
 def sha(data):return hashlib.sha256(data).hexdigest()
 
 
-def edge_delta(raw,old,new):
-    require(old in SLOTS and new in SLOTS and old!=new and 0<len(raw)<=65536,'invalid-slot')
-    def line(p):return b'\treverse_proxy 127.0.0.1:'+str(p).encode('ascii')+b'\n'
-    a,b=line(old),line(new)
-    require(raw.count(a)==3 and raw.count(b)==0 and raw.count(CAPTURE)==1,'unexpected-edge-shape')
+def _upstream(port):
+    return b'\treverse_proxy 127.0.0.1:'+str(port).encode('ascii')+b'\n'
+
+
+def _route_edits(raw,routes,new):
+    require(0<len(raw)<=65536 and new in SLOTS and new not in routes.values() and
+      set(routes)==set(HOSTS) and (dict(routes)==ADOPTION_ROUTES or
+      len(set(routes.values()))==1 and all(p in SLOTS for p in routes.values())), 'invalid-slot')
+    require(raw.count(CAPTURE)==1 and raw.count(_upstream(new))==0,'unexpected-edge-shape')
+    for port in set(routes.values()):
+        require(raw.count(_upstream(port))==sum(p==port for p in routes.values()),'unexpected-edge-shape')
+    edits=[]
     for host in HOSTS:
         anchor=host+b' {\n'
-        require(raw.count(anchor)==1,'duplicate-test-host')
-        block=raw.split(anchor,1)[1].split(b'\n}\n',1)[0]+b'\n'
-        require(block.count(a)==1 and (CAPTURE in block)==(host==HOSTS[0]),'unexpected-test-host')
-    new_raw=raw.replace(a,b)
-    require(new_raw.count(b)==3 and new_raw.replace(b,a)==raw,'unbounded-edge-delta')
-    return new_raw
+        # Match the literal, top-level vhost (not a comment or a similarly named site).
+        markers=list(re.finditer(rb'^'+re.escape(anchor),raw,re.M))
+        require(len(markers)==1 and raw.count(anchor)==1,'duplicate-test-host')
+        start=markers[0].end();end=raw.find(b'\n}\n',start)
+        require(end>=start,'unclosed-test-host')
+        block=raw[start:end+1];old=_upstream(routes[host])
+        require(block.count(old)==1 and sum(block.count(_upstream(p)) for p in set(routes.values()))==1 and
+          (CAPTURE in block)==(host==HOSTS[0]),'unexpected-test-host')
+        # Reject a second fallback even if its port is outside managed slots.
+        # The only other permitted proxy in this vhost is the unchanged capture route.
+        proxies=[x+b'\n' for x in re.findall(rb'^[ \t]*reverse_proxy(?:[ \t][^\r\n]*)?$',block,re.M)]
+        require(sorted(proxies)==sorted([old]+([CAPTURE] if host==HOSTS[0] else [])),'unexpected-test-proxy')
+        pos=start+block.index(old);edits.append((pos,old,_upstream(new)))
+    return edits
+
+
+def edge_transition(raw,routes,new):
+    edits=_route_edits(raw,routes,new)
+    result=raw
+    for pos,old,replacement in sorted(edits,reverse=True):
+        result=result[:pos]+replacement+result[pos+len(old):]
+    require(len(result)==len(raw) and result.count(_upstream(new))==3,'unbounded-edge-delta')
+    inverse=result
+    for pos,old,replacement in sorted(edits,reverse=True):
+        inverse=inverse[:pos]+old+inverse[pos+len(replacement):]
+    require(inverse==raw,'unbounded-edge-delta')
+    return result
+
+
+def edge_delta(raw,old,new):
+    return edge_transition(raw,dict.fromkeys(HOSTS,old),new)
+
+
+def state_routes(state):
+    common={'source_sha','run_id','edgeSha256','ledger','project'}
+    require(isinstance(state,dict) and re.fullmatch(SHA,state.get('source_sha','')) and
+      type(state.get('run_id')) is int and 0<state['run_id']<=10**16 and re.fullmatch(HASH,state.get('ledger','')) and
+      re.fullmatch(HASH,state.get('edgeSha256','')) and re.fullmatch(r'alegria-[a-z0-9-]{8,90}',state.get('project','')),
+      'invalid-release-state')
+    if set(state)==common|{'port'}:
+        require(type(state['port']) is int and state['port'] in SLOTS and state['project']!=ADOPTION_PROJECT,'active-marker-mismatch')
+        return dict.fromkeys(HOSTS,state['port'])
+    require(set(state)==common|{'schema','routes'} and state['schema']==ADOPTION_SCHEMA and
+      state['project']==ADOPTION_PROJECT and isinstance(state['routes'],dict) and
+      state['routes']=={h.decode():p for h,p in ADOPTION_ROUTES.items()},'invalid-adoption-state')
+    return dict(ADOPTION_ROUTES)
 
 
 def active_state(state,release,raw):
-    require(set(state)=={'source_sha','run_id','port','edgeSha256','ledger','project'} and re.fullmatch(SHA,state['source_sha']) and
-      type(state['run_id']) is int and state['port'] in SLOTS and re.fullmatch(HASH,state['ledger']) and
-      re.fullmatch(r'alegria-[a-z0-9-]{8,90}',state['project']) and state['edgeSha256']==sha(raw),'active-marker-mismatch')
+    routes=state_routes(state)
+    require(state['edgeSha256']==sha(raw),'active-marker-mismatch')
     require(release['run_id']>state['run_id'] and release['source_sha']!=state['source_sha'],'stale-or-repeated-release')
-    return 18090 if state['port']==18089 else 18089
+    return routes
+
+
+def standby_state(standby,previous,routes):
+    if standby is None:return {}
+    ports=state_routes(standby)
+    require('port' in previous and standby['run_id']<previous['run_id'] and
+      standby['edgeSha256']!=previous['edgeSha256'] and not (set(ports.values()) & set(routes.values())), 'unexpected-standby-state')
+    return ports
 
 
 def validate_plan(plan,source,ledger):

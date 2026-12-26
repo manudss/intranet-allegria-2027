@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 
-from update_contract import CAPTURE, HOSTS, REPOSITORY, active_state, bounded_message, edge_delta, pairs, require, sha, validate_plan, validate_release
+from update_contract import CAPTURE, HOSTS, REPOSITORY, active_state, bounded_message, edge_transition, pairs, require, sha, standby_state, validate_plan, validate_release
 
 ROOT=Path('/opt/alegria-managed-neon-preprod')
 OPS=ROOT/'main-release-v1'
@@ -183,6 +183,11 @@ def install_edge(data):
     finally:tmp.unlink(missing_ok=True)
 
 
+def previous_health(routes,via_edge=False):
+    for host,port in routes.items():
+        require(request(host.decode(),'/health',None if via_edge else port)[0]==200,'previous-runtime-not-retained')
+
+
 def main(release):
     os.umask(0o077);require(os.geteuid()==0,'root-managed-executor-required');validate_release(release)
     check(ROOT,0o700,stat.S_ISDIR);check(OPS,0o700,stat.S_ISDIR)
@@ -192,13 +197,14 @@ def main(release):
     with locks():
         require(not os.path.lexists(OPS/'pending.json'),'uncertain-previous-release')
         previous=obj(OPS/'active.json'); edge=root_bytes(CFG,0o644,65536)
-        active_state(previous,release,edge)
+        routes=active_state(previous,release,edge)
         standby=obj(OPS/'standby.json') if os.path.lexists(OPS/'standby.json') else None
-        unavailable={previous['port'],*([] if standby is None else [standby['port']])}
+        unavailable=set(routes.values()) | set(standby_state(standby,previous,routes).values())
         listeners={int(x.split()[3].rsplit(':',1)[-1]) for x in cmd('/usr/bin/ss','-H','-ltn').splitlines()}
         candidates=[x for x in TARGET_PORTS if x not in unavailable and x not in listeners]
         require(candidates,'no-free-local-slot');slot=candidates[0]
-        next_edge=edge_delta(edge,previous['port'],slot)
+        next_edge=edge_transition(edge,routes,slot)
+        previous_health(routes)
         project=f'alegria-managed-main-{slot}'
         require(not cmd(*D,'ps','-a','--filter','label=com.docker.compose.project='+project,'--quiet'),'unused-slot-still-has-containers')
         production=cmd(*D,'inspect','--format','{{.Id}} {{.State.Status}}','alegria-production-api-1')
@@ -216,10 +222,14 @@ def main(release):
         require(root_bytes(CFG,0o644,65536)==edge,'edge-changed-during-stage')
         try:
             install_edge(next_edge);checks(None,smoke)
-            require(root_bytes(CFG,0o644,65536)==next_edge and request(HOSTS[0].decode(),'/health',previous['port'])[0]==200 and
+            previous_health(routes)
+            require(root_bytes(CFG,0o644,65536)==next_edge and
               cmd(*D,'inspect','--format','{{.Id}} {{.State.Status}}','alegria-production-api-1')==production,'previous-runtime-not-retained')
         except BaseException:
-            install_edge(edge);require(root_bytes(CFG,0o644,65536)==edge,'edge-rollback-unconfirmed');raise
+            install_edge(edge);require(root_bytes(CFG,0o644,65536)==edge,'edge-rollback-unconfirmed')
+            previous_health(routes,via_edge=True)
+            require(cmd(*D,'inspect','--format','{{.Id}} {{.State.Status}}','alegria-production-api-1')==production,'production-rollback-unconfirmed')
+            raise
         current={'source_sha':release['source_sha'],'run_id':release['run_id'],'port':slot,'edgeSha256':sha(next_edge),'ledger':plan['ledgerAfter'],'project':project}
         put(OPS/'active.json',current,existing=True)
         put(OPS/'standby.json',previous,existing=standby is not None)
@@ -227,7 +237,7 @@ def main(release):
           'ledger':current['ledger'],'migrationsApplied':len(plan['migrations']),'seedRun':False,'testHosts':3,
           'oldTargetRetained':True,'productionUnchanged':True}
         put(run/'complete.json',receipt)
-        if standby and PREVIEW_LABEL.fullmatch(standby['project']) and standby['port'] not in (previous['port'],slot):
+        if standby and 'port' in standby and PREVIEW_LABEL.fullmatch(standby['project']) and standby['port'] not in {*routes.values(),slot}:
             for service in ('api','volunteer-broker'):
                 matches=cmd(*D,'ps','-a','--filter','label=com.docker.compose.project='+standby['project'],
                    '--filter','label=com.docker.compose.service='+service,'--quiet').splitlines()

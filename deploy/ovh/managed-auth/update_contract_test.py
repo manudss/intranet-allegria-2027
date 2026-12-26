@@ -25,9 +25,39 @@ class ManagedReleaseTests(unittest.TestCase):
 
     def test_keep_previous_running_and_refuse_stale_or_false_state(self):
         active={'source_sha':'c'*40,'run_id':7,'port':18089,'edgeSha256':sha(self.old),'ledger':'a'*64,'project':'alegria-verified-old'}
-        self.assertEqual(active_state(active,self.release,self.old),18090)
+        self.assertEqual(active_state(active,self.release,self.old),dict.fromkeys(HOSTS,18089))
         for bad in [dict(active,run_id=8),dict(active,source_sha='a'*40),dict(active,edgeSha256='f'*64)]:
             with self.assertRaises(ValueError):active_state(bad,self.release,self.old)
+
+    def test_explicit_adoption_switches_only_each_exact_host(self):
+        mixed=self.old.replace(b':18089\n',b':18092\n',1)
+        active={'source_sha':'c'*40,'run_id':7,'schema':ADOPTION_SCHEMA,
+                'routes':{h.decode():p for h,p in ADOPTION_ROUTES.items()},
+                'edgeSha256':sha(mixed),'ledger':'a'*64,'project':ADOPTION_PROJECT}
+        routes=active_state(active,self.release,mixed)
+        switched=edge_transition(mixed,routes,18090)
+        self.assertEqual(switched,self.old.replace(b':18089\n',b':18090\n'))
+        self.assertEqual(mixed.count(CAPTURE),switched.count(CAPTURE))
+        self.assertEqual(mixed.split(b'legacy-prod.example')[1],switched.split(b'legacy-prod.example')[1])
+        for raw in (self.old,mixed.replace(b':18092\n',b':18091\n',1),
+                    mixed.replace(b':18086\n',b':18092\n'),mixed.replace(b':18086\n',b':18090\n'),
+                    mixed.replace(CAPTURE,b''),mixed.replace(HOSTS[0],b'another-'+HOSTS[0]),
+                    mixed.replace(CAPTURE,CAPTURE+b'\treverse_proxy 127.0.0.1:18086\n'),
+                    mixed+HOSTS[0]+b' {\n}\n'):
+            with self.assertRaises(ValueError):edge_transition(raw,routes,18090)
+        for fresh in (18086,18089,18092):
+            with self.assertRaises(ValueError):edge_transition(mixed,routes,fresh)
+        for bad in (dict(active,edgeSha256='b'*64),dict(active,run_id=True),dict(active,run_id=8),
+                    dict(active,project='alegria-managed-main-18089'),dict(active,port=18089),
+                    dict(active,routes={**active['routes'],HOSTS[2].decode():18092}),
+                    dict(active,routes={**active['routes'],'other.invalid':18089})):
+            with self.assertRaises(ValueError):active_state(bad,self.release,mixed)
+        # Before normalization only the mixed state is valid and cannot itself have a standby.
+        with self.assertRaises(ValueError):standby_state(active,active,routes)
+        current={'source_sha':'a'*40,'run_id':8,'port':18090,'edgeSha256':sha(switched),
+                 'ledger':'a'*64,'project':'alegria-managed-main-18090'}
+        self.assertEqual(standby_state(active,current,state_routes(current)),routes)
+        with self.assertRaises(ValueError):standby_state(active,dict(current,port=18089),dict.fromkeys(HOSTS,18089))
 
     def test_verified_artifacts_and_narrow_release_scope(self):
         self.assertEqual(validate_release(self.release),self.release)

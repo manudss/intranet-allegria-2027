@@ -4,7 +4,7 @@ This change is an API-side candidate, not an installation. No tool flag is enabl
 
 ## Access and database
 
-`TeamToolAccess1792210000000` adds `public.team_tool_access` without granting access. Grant a tool only to an explicitly approved existing Alegria account. The account must also be active and bound to the exact issuer/subject pair in the production-managed profile. Verify that the DB runtime role can read the new table but cannot grant rights; apply grants through the reviewed administrative path. Review the new ledger and any bootstrap pins before scheduling migration; do not overwrite a seeded database or reuse an old migration plan.
+`TeamToolAccess1792210000000` adds `public.team_tool_access` without granting access. Grant a tool only to an explicitly approved existing Alegria account. The account must also be active and bound to the exact issuer/subject pair in the production-managed profile. In strict production pass the pinned `PROD_RUNTIME_ROLE` to the migration runner. The migration verifies the role is distinct, retracts default writes and requires effective read-only access; verify it against the live resolved role before activation and apply grants through the reviewed administrative path. Review the new ledger and any bootstrap pins before scheduling migration; do not overwrite a seeded database or reuse an old migration plan.
 
 ## Nextcloud
 

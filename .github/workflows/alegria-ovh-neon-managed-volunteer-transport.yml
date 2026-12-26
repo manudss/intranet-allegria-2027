@@ -1,0 +1,73 @@
+name: Alegria OVH prepare a distinct private volunteer candidate transport only
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [.github/workflows/alegria-ovh-neon-managed-volunteer-transport.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: alegria-isolated-managed-volunteer-transport
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install locked Ansible core
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ansible-ovh"
+          "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
+      - name: Attest current slots and create a private transport for loopback 18089
+        env:
+          ISOLATED_OVH_SSH_PRIVATE_KEY: ${{ secrets.ISOLATED_OVH_SSH_PRIVATE_KEY }}
+          ISOLATED_OVH_SSH_HOST_PIN: ${{ secrets.ISOLATED_OVH_SSH_HOST_PIN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "${GITHUB_REPOSITORY-}" == manudss/intranet-allegria-2027 && "${GITHUB_REF-}" == refs/heads/review/alegria-preprod-ovh-authoff-dec26 && "${GITHUB_RUN_ATTEMPT-}" == 1 && "${GITHUB_EVENT_NAME-}" == push ]] || exit 2
+          tmp=$(mktemp -d "$RUNNER_TEMP/alegria-ssh.XXXXXXXX")
+          trap 'rm -rf -- "$tmp"' EXIT
+          printf '%s\n' "${ISOLATED_OVH_SSH_PRIVATE_KEY:?}" > "$tmp/key"
+          printf '%s\n' "${ISOLATED_OVH_SSH_HOST_PIN:?}" > "$tmp/known_hosts"
+          unset ISOLATED_OVH_SSH_PRIVATE_KEY ISOLATED_OVH_SSH_HOST_PIN SSH_AUTH_SOCK
+          [[ $(wc -l < "$tmp/known_hosts") -eq 1 ]]
+          read -r host kind pub extra < "$tmp/known_hosts"
+          [[ "$host" =~ ^vps-[0-9a-f]{8}\.vps\.ovh\.net$ && "$kind" == ssh-ed25519 && "$pub" =~ ^[A-Za-z0-9+/=]{68}$ && -z "$extra" ]]
+          ssh-keygen -lf "$tmp/known_hosts" > "$tmp/host-fingerprint"
+          [[ $(cut -d ' ' -f 2 "$tmp/host-fingerprint") == SHA256:RiO3XZEaKZx3MY9YvQrVjzVbEx++2xBYcJu8iDt+cBg ]]
+          ssh-keygen -lf "$tmp/key" > "$tmp/client-fingerprint"
+          [[ $(cut -d ' ' -f 2 "$tmp/client-fingerprint") == SHA256:DJ9B4x4/CDOZeZVwdOd3QJzYViA1gceVec0wk3ttPfk ]]
+          [[ "$tmp" =~ ^[a-zA-Z0-9/._-]+$ ]]
+          cat > "$tmp/ssh_config" <<CFG
+          Host alegria-ovh-isolated
+              HostName $host
+              User ubuntu
+              Port 22
+              BatchMode yes
+              PasswordAuthentication no
+              KbdInteractiveAuthentication no
+              IdentitiesOnly yes
+              IdentityAgent none
+              IdentityFile $tmp/key
+              StrictHostKeyChecking yes
+              UserKnownHostsFile $tmp/known_hosts
+              GlobalKnownHostsFile /dev/null
+              HostKeyAlgorithms ssh-ed25519
+              UpdateHostKeys no
+              ConnectTimeout 8
+          CFG
+          printf '%s\n' 'alegria-ovh-isolated ansible_connection=ssh ansible_user=ubuntu ansible_python_interpreter=/usr/bin/python3' > "$tmp/inventory"
+          export ANSIBLE_HOST_KEY_CHECKING=True
+          export ANSIBLE_SSH_USETTY=false
+          export ANSIBLE_PIPELINING=true
+          export ANSIBLE_SSH_ARGS="-F $tmp/ssh_config -o ControlMaster=no -o RequestTTY=no"
+          export ANSIBLE_NOCOLOR=1
+          bin="$RUNNER_TEMP/ansible-ovh/bin"
+          "$bin/ansible-playbook" -i "$tmp/inventory" deploy/ansible/isolated_preprod/neon_managed_volunteer_transport.yml

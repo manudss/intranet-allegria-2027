@@ -1,0 +1,35 @@
+---
+- name: Bootstrap only the exact empty dedicated managed preproduction schema
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-managed-neon-preprod
+    input: '{{ lookup("ansible.builtin.env", "MANAGED_BOOTSTRAP_RECEIPT_DIR") }}'
+  tasks:
+    - name: Copy only authenticated candidate receipt and reviewed readback helper
+      ansible.builtin.copy:
+        src: '{{ item.src }}'
+        dest: '{{ root }}/{{ item.dest }}'
+        owner: root
+        group: root
+        mode: '{{ item.mode }}'
+        force: false
+      loop:
+        - {src: '{{ input }}/managed-otp-candidate.json', dest: candidate.json, mode: '0600'}
+        - {src: neon-managed-database-readonly.cjs, dest: db-readonly.cjs, mode: '0644'}
+    - ansible.builtin.stat:
+        path: '{{ root }}/db-readonly.cjs'
+        checksum_algorithm: sha256
+      register: probe
+    - ansible.builtin.assert:
+        that:
+          - probe.stat.checksum == '071585554c27bae34d1b59cc4bed0980d6fd060ca4a98ca58903abee927a9'
+    - name: Attest DB identity and emptiness, apply exact migration, independently verify ledger
+      ansible.builtin.script: 'neon_managed_bootstrap.py {{ root }}/candidate.json'
+      args:
+        executable: /usr/bin/python3
+      register: result
+    - ansible.builtin.debug:
+        msg: '{{ result.stdout | trim | from_json }}'

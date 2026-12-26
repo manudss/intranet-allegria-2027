@@ -1,1 +1,1 @@
-Inventory current Alegria VPS services, production slot status, and headroom. Read-only.
+Reconcile the private slot attempt: read port occupancy and root-owned slot existence, without secret content.

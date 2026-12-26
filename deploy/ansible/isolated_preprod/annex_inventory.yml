@@ -20,12 +20,12 @@
               return subprocess.check_output(cmd, text=True).strip()
           mem = {k.strip():int(v.split()[0])//1024 for k,v in (x.split(':',1) for x in pathlib.Path('/proc/meminfo').read_text().splitlines()) if k in ('MemTotal','MemAvailable','SwapTotal','SwapFree')}
           listening = {}
-          for protocol, ports in [('tcp',(25,80,443,465,18080,18081,18082,18083,18085,18086,18087,18089)),('udp',(10000,))]:
+          for protocol, ports in [('tcp',(25,80,443,465,18080,18081,18082,18083,18085,18086,18087,18088,18089,18090,18091)),('udp',(10000,))]:
               for port in ports:
                   listening[f'{protocol}/{port}'] = bool(output('ss','-H','-l','-t' if protocol=='tcp' else '-u','-n',f'sport = :{port}'))
           conf = json.loads(output('/usr/bin/caddy','adapt','--config','/etc/caddy/Caddyfile','--adapter','caddyfile'))
           hosts = sorted(h for s in conf['apps']['http']['servers'].values() for r in s.get('routes',[]) for m in r.get('match',[]) for h in m.get('host',[]))
-          states = {k:pathlib.Path(k).exists() for k in ('/opt/alegria-cloud','/opt/alegria-visio','/opt/alegria-mailpit','/var/lib/alegria-cloud','/var/lib/alegria-visio-pilot','/var/lib/alegria-mailpit','/opt/alegria-production','/opt/alegria-mailman','/opt/alegria-managed-neon-preprod','/opt/alegria-production-recovery')}
+          states = {k:pathlib.Path(k).exists() for k in ('/opt/alegria-cloud','/opt/alegria-visio','/opt/alegria-mailpit','/var/lib/alegria-cloud','/var/lib/alegria-visio-pilot','/var/lib/alegria-mailpit','/opt/alegria-production','/opt/alegria-mailman','/opt/alegria-managed-neon-preprod','/opt/alegria-production-recovery','/opt/alegria-production-neon','/opt/alegria-production-neon/.transport-private.pem')}
           docker_volume_format = chr(123)*2 + '.Name' + chr(125)*2
           names = [n for n in output('docker','volume','ls','--format',docker_volume_format).splitlines() if n.startswith(('alegria-cloud','alegria-visio','alegria-mailpit','alegria-production'))]
           safe_projects = ('alegria-', 'mailman', 'jitsi', 'nextcloud', 'mailpit')

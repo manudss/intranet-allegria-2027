@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AuthService } from './auth.service';
+import { AuthService, signupRestricted } from './auth.service';
 import { neonConfig, neonCookie } from './neon-auth';
-import { durableDemoSignInTarget, isDurableDemoOrigin, isDurableAuthCanary, isDurableSignupAddress } from './ovh-durable-auth';
+import { durableDemoSignInTarget, isDurableDemoOrigin } from './ovh-durable-auth';
 
 export function assertAuthOrigin(request: Pick<Request, 'headers'>) {
   const allowed = durableDemoSignInTarget()
@@ -23,7 +23,7 @@ export class AuthTokenGuard implements CanActivate {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) assertAuthOrigin(request);
     const user = await this.authService.resolveSession(request.headers.cookie);
     if (!user) throw new UnauthorizedException('Session invalide');
-    if (isDurableAuthCanary() && !durableDemoSignInTarget() && isDurableSignupAddress(user.email) &&
+    if (user[signupRestricted] &&
         (request.method !== 'GET' || !['/api/users/me', '/api/home'].includes(request.path))) {
       throw new ForbiddenException('Ce compte de recette ne peut ouvrir que son profil et l’accueil.');
     }

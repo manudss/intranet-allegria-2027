@@ -1,0 +1,42 @@
+---
+- name: Point only the three existing test HTTPS hosts to verified managed preproduction
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-managed-neon-preprod
+    edge_mode: '{{ lookup("ansible.builtin.env", "MANAGED_TEST_EDGE_MODE") }}'
+    helper_sha:
+      neon_managed_test_edge.py: d574da2dac127b60667901c82868dbc67172f7ab5944b36aa8fd900a4dfab9bd
+      auth_edge_plan.py: a9a74f15ed18e7b1c7c11c61f0f81b6c1ca0e353f1d7aa7b5bb1305df59c2787
+  tasks:
+    - ansible.builtin.assert:
+        that: edge_mode in ["promote", "return"]
+    - name: Stage only the reviewed reversible test vhost adapter
+      ansible.builtin.copy:
+        src: '{{ item }}'
+        dest: '{{ root }}/{{ item }}'
+        mode: '0600'
+        owner: root
+        group: root
+        force: false
+      loop: '{{ helper_sha.keys() | list }}'
+    - ansible.builtin.stat:
+        path: '{{ root }}/{{ item }}'
+        checksum_algorithm: sha256
+      loop: '{{ helper_sha.keys() | list }}'
+      register: pinned
+    - ansible.builtin.assert:
+        that: item.stat.checksum == helper_sha[item.item]
+      loop: '{{ pinned.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+    - name: Run the exact test edge transition under the existing shared lock
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -B, '{{ root }}/neon_managed_test_edge.py', '{{ edge_mode }}']
+      environment:
+        PYTHONDONTWRITEBYTECODE: '1'
+      register: edge
+    - ansible.builtin.debug:
+        msg: '{{ edge.stdout_lines[-1] | from_json }}'

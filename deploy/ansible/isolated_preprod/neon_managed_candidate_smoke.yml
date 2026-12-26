@@ -1,0 +1,48 @@
+---
+- name: Verify whole-domain OTP, Mailpit and separate fixture access only on the pinned private candidate
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-managed-neon-preprod
+    src: '{{ lookup("ansible.builtin.env", "MANAGED_SMOKE_ENVELOPE_DIR") }}'
+  tasks:
+    - name: Copy only the reviewed private verification runner
+      ansible.builtin.copy:
+        src: neon_managed_candidate_smoke.py
+        dest: '{{ root }}/neon_managed_candidate_smoke.py'
+        mode: '0600'
+        owner: root
+        group: root
+        force: false
+    - name: Read pinned private verifier checksum
+      ansible.builtin.stat:
+        path: '{{ root }}/neon_managed_candidate_smoke.py'
+        checksum_algorithm: sha256
+      register: verifier
+    - ansible.builtin.assert:
+        that: verifier.stat.checksum == "d850af77e742c2c10d7a82adb24f720cdd4fee7dd6a16106bcce9c979004f124"
+    - name: Exercise reviewed private paths and remove even unused ciphertext
+      block:
+        - ansible.builtin.tempfile:
+            state: file
+            path: '{{ root }}'
+            prefix: .smoke-transport.
+          register: smoke_transport
+        - ansible.builtin.copy:
+            src: '{{ src }}/envelope.b64'
+            dest: '{{ smoke_transport.path }}'
+            mode: '0600'
+          no_log: true
+        - name: Test all private sessions, signed no-prefix delivery and role denial
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, -B, '{{ root }}/neon_managed_candidate_smoke.py', '{{ smoke_transport.path }}', '{{ lookup("ansible.builtin.env", "MANAGED_SMOKE_PUBKEY_SHA") }}']
+          register: result
+        - ansible.builtin.debug:
+            msg: '{{ result.stdout_lines[-1] | from_json }}'
+      always:
+        - ansible.builtin.file:
+            path: '{{ smoke_transport.path }}'
+            state: absent
+          when: smoke_transport.path is defined

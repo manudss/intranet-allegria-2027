@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { User, UserRole } from '../entities';
 import { NeonAuth, neonConfig, neonCookie, validMailValue, type NeonIdentity } from './neon-auth';
 import { MagicMailAttempt, newMagicAttempt, type MailSurface } from './magic-mail-attempt';
-import { isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
+import { durableDemoSignInTarget, isDurableDemoEmail, isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
 
 @Injectable()
 export class AuthService {
@@ -18,12 +18,17 @@ export class AuthService {
 
   async login(email: string, password: string) {
     const session = await this.neon.signIn(email, password);
-    const user = await this.findApplicationUser(session.user);
-    if (!user) {
-      await this.neon.signOut(session.cookie);
-      throw new UnauthorizedException('Ce compte n’a pas accès à Alegria.');
+    try {
+      const demo = durableDemoSignInTarget();
+      const identity = demo ? await this.neon.getSession(session.cookie) : session.user;
+      const user = identity && (!demo || (identity.id === session.user.id && identity.email === email))
+        ? await this.findApplicationUser(identity) : null;
+      if (!user) throw new UnauthorizedException('Ce compte n’a pas accès à Alegria.');
+      return { user, cookies: session.cookies };
+    } catch (error) {
+      await this.neon.signOut(session.cookie).catch(() => undefined);
+      throw error;
     }
-    return { user, cookies: session.cookies };
   }
 
   requestTestSignup(email: string, password: string) {
@@ -102,6 +107,21 @@ export class AuthService {
   }
 
   private async findApplicationUser(identity: NeonIdentity) {
+    const demo = durableDemoSignInTarget();
+    if (demo) {
+      if (identity.emailVerified !== true || !isDurableDemoEmail(identity.email, demo.captureDomain)) return null;
+      const [linked] = await this.users.query(`SELECT u.id FROM public.ovh_managed_demo_seed s
+        JOIN public.ovh_managed_demo_accounts b ON b.seed = s.singleton
+        JOIN public.users u ON u.id=b.user_id
+        WHERE s.singleton AND s.status='complete' AND s.issuer=$3 AND s.origin=$4 AND s.capture_domain=$5
+          AND current_database()=$6 AND current_user=$7
+          AND current_setting('neon.branch_id',true)=$8 AND current_setting('neon.endpoint_id',true)=$9
+          AND b.subject=$1 AND b.email=$2 AND u.neon_auth_id=$1 AND u.email=$2 AND u."isActive"`,
+      [identity.id, identity.email, demo.issuer, demo.origin, demo.captureDomain, demo.database, demo.runtimeRole, demo.branch, demo.endpoint]);
+      if (!Number.isSafeInteger(linked?.id) || linked.id <= 0) return null;
+      const roles = await this.userRoles.find({ where: { userId: linked.id }, relations: { role: true } });
+      return { id: linked.id, email: identity.email, roles: roles.map((row) => row.role.code) };
+    }
     if (isDurableAuthCanary()) {
       if (!durableSignupEnabled() || identity.emailVerified !== true || !isDurableSignupAddress(identity.email)) return null;
       const [binding] = await this.users.query(`SELECT u.id FROM public.ovh_test_signup_bindings b

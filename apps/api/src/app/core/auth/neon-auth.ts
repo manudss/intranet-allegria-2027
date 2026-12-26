@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { assertIdentityWritesEnabled, durableEndpointPair, isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
+import { assertIdentityWritesEnabled, durableDemoSignInTarget, durableEndpointPair, isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
 
 const SESSION = '__Secure-neon-auth.session_token';
 const COOKIE_NAME = /^__Secure-neon-auth\.(session_token|session_data|dont_remember)$/;
@@ -93,7 +93,7 @@ export class NeonAuth {
   }
 
   async signIn(email: string, password: string) {
-    assertIdentityWritesEnabled();
+    if (!durableDemoSignInTarget()) assertIdentityWritesEnabled();
     return this.passwordSession(email, password);
   }
 

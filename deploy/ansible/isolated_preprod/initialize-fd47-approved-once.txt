@@ -1,0 +1,1 @@
+Exact isolated database only. Verified restricted logins receipt 51926060597. Run historical migrations once, one guarded fictitious seed, then migration-only replay.

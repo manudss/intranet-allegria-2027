@@ -5,7 +5,6 @@ on:
   push:
     # Relay-only maintenance must not trigger existing deployments (see docs/alegria-preview2.md).
     paths-ignore:
-      - '.github/workflows/ci.yml'
       - '.github/workflows/neon-db.yml'
       - '.github/workflows/oracle-demo-deploy.yml'
       - '.github/workflows/pr-previews.yml'

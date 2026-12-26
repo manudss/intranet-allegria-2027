@@ -1,0 +1,44 @@
+---
+- name: Generate a distinct protected public transport attestation, no DB access
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Create a private distinct managed preproduction deployment base
+      ansible.builtin.file:
+        path: /opt/alegria-managed-neon-preprod
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Generate a dedicated one-use transport key if absent
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+        out=/opt/alegria-managed-neon-preprod/transport.pem
+        for name in runtime.env migration.env seed.env; do test ! -e "/opt/alegria-managed-neon-preprod/$name"; done
+        tmp=$(mktemp /opt/alegria-managed-neon-preprod/.key.XXXXXXXX)
+        trap 'rm -f -- "$tmp"' EXIT
+        openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$tmp" 2> "$tmp.progress" || { rm -f -- "$tmp.progress"; exit 1; }
+        rm -f -- "$tmp.progress"
+        chmod 600 "$tmp"
+        ln -- "$tmp" "$out"
+      args:
+        executable: /bin/bash
+        creates: /opt/alegria-managed-neon-preprod/transport.pem
+      no_log: true
+    - name: Read only the public DER and its checksum
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+        key=/opt/alegria-managed-neon-preprod/transport.pem
+        test -f "$key" && test ! -L "$key" && test "$(stat -c '%u:%g:%a' "$key")" = 0:0:600
+        openssl pkey -in "$key" -pubout -outform DER | base64 -w0
+      args:
+        executable: /bin/bash
+      changed_when: false
+      register: transport_pub
+    - name: List the one-time host public key only, no password or private key
+      ansible.builtin.debug:
+        msg: '{{ transport_pub.stdout | trim }}'

@@ -109,7 +109,7 @@ export function demoLine(a: Place, b: Place, bend: [number, number]): [number, n
  * nom est conservé tel quel (les modifications des bénévoles ne sont jamais écrasées). Un trajet dont un lieu
  * manque ou n'a pas de GPS est ignoré. Ne lie aucun créneau.
  */
-export async function insertTrajetsDemo(dataSource: DataSource): Promise<{ created: number; skipped: number }> {
+export async function insertTrajetsDemo(dataSource: Pick<DataSource, 'getRepository' | 'query'>): Promise<{ created: number; skipped: number }> {
   const places = await dataSource.getRepository(Place).find();
   const byName = new Map(places.map((p) => [p.name.toLowerCase(), p]));
   const repo = dataSource.getRepository(Trajet);

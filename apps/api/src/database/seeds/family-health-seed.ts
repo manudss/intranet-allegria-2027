@@ -63,7 +63,7 @@ export function demoHealth(index: number, signerName = ''): StructuredHealth {
  * Validation santé fictive : quelques dossiers validés, en suivi (avec groupes), avec demande
  * d'informations, et des notes en clair. Rien n'est ajouté si les tables n'existent pas encore.
  */
-async function seedHealthReview(dataSource: DataSource, done: { family: string; youth: string; index: number }[]) {
+async function seedHealthReview(dataSource: Pick<DataSource, 'getRepository' | 'query'>, done: { family: string; youth: string; index: number }[]) {
   const actor = demoEmail('sante');
   const groups: { id: number; presetKey: string | null }[] = await dataSource.query('SELECT id,"presetKey" FROM health_follow_groups');
   const group = (k: string) => groups.find((g) => g.presetKey === k)?.id;
@@ -105,7 +105,7 @@ async function seedHealthReview(dataSource: DataSource, done: { family: string; 
 }
 
 export async function seedFamilyHealth(
-  dataSource: DataSource,
+  dataSource: Pick<DataSource, 'getRepository' | 'query'>,
   participants: { id: number; firstName: string; lastName: string }[],
   env: NodeJS.ProcessEnv = process.env,
 ) {

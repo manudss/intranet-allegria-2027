@@ -4,7 +4,7 @@ import { applyInitialOvhTestContents } from './seeds/ovh-initial-test-contents';
 import { ovhDurableTarget } from './seeds/ovh-auth-durable-target';
 
 async function run(mode: string) {
-  if (mode !== 'initial-seed' && mode !== 'additive') throw new Error('Unknown preprod maintenance operation.');
+  if (mode !== 'initial-seed' && mode !== 'additive' && mode !== 'managed-demo-seed') throw new Error('Unknown preprod maintenance operation.');
   const target = ovhDurableTarget();
   const source = process.env.OVH_AUTH_SOURCE_COMMIT ?? '';
   const migrationManifest = process.env.OVH_AUTH_BUILD_MANIFEST ?? '';
@@ -15,6 +15,13 @@ async function run(mode: string) {
   const log = () => undefined;
   dataSource.setOptions({ schema: 'public', installExtensions: false, extra: { options: '-c search_path=public' },
     logger: { log, logMigration:log, logQuery:log, logQueryError:log, logQuerySlow:log, logSchemaBuild:log } });
+  if (mode === 'managed-demo-seed') {
+    const { seedManagedDemo } = require('./seeds/seed') as typeof import('./seeds/seed');
+    const receipt = await seedManagedDemo();
+    process.stdout.write(JSON.stringify({ mode, ...receipt, source, migrationManifest, runtimeManifest,
+      application: 'alegria', environment: 'preproduction', sql: 'committed' }) + '\n');
+    return;
+  }
   await dataSource.initialize();
   const q = dataSource.createQueryRunner();
   let state = 'before-transaction';
@@ -52,7 +59,8 @@ async function run(mode: string) {
     migrationManifest, runtimeManifest, application: 'alegria', environment: 'preproduction', sql: 'committed' }) + '\n');
 }
 
-run(process.argv[2]).catch(() => {
+run(process.argv[2]).catch((error) => {
+  if (error instanceof Error && error.name === 'DemoSeedError') process.stderr.write(`${error.message}\n`);
   process.stderr.write('Refused persistent preproduction operation. No retry was performed.\n');
   process.exitCode = 1;
 });

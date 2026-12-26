@@ -9,8 +9,8 @@ import { digest } from '../../app/core/family-registration/family-registration.s
 import 'dotenv/config';
 
 import { randomUUID } from 'node:crypto';
-import { seedAccessTestkit } from './access-testkit';
-import { seedGatheringDemo } from './gathering-demo-seed';
+import { QR_TEST_ACCOUNTS, seedAccessTestkit } from './access-testkit';
+import { gatheringDemoEmails, seedGatheringDemo } from './gathering-demo-seed';
 import { fakerFR as faker } from '@faker-js/faker';
 import type { DataSource } from 'typeorm';
 import { assertDisposableDatabase, assertDisposableSeed, demoSeedPassword, linkDemoIdentities } from './neon-demo-identities';
@@ -91,9 +91,10 @@ import { insertPlacesDemo, loadPlaceIndex, type PlaceIndex } from './places-demo
 import { insertTrajetsDemo } from './trajets-demo-seed';
 import { seedRgpdAudit } from './rgpd-demo-seed';
 import dataSource from '../typeorm.config';
+import { runOvhManagedDemoSeed, type DemoIdentityLookup } from './ovh-managed-demo-seed';
 import { computeTeamMaxSize, hasSecondaryAnimator } from './team-fill';
 
-type SeedProfileName = 'small' | 'medium' | 'large';
+export type SeedProfileName = 'small' | 'medium' | 'large';
 
 type SeedProfile = {
   groups: number;
@@ -579,7 +580,7 @@ const teamNameFrom = (group: Group, groupTeamIndex: number, globalTeamIndex: num
 
 /** Programme des 4 jours : chaîne principale (Grande salle) + lieux parallèles rattachés aux créneaux. */
 async function seedProgram(
-  source: DataSource,
+  source: Pick<DataSource, 'getRepository' | 'query' | 'manager'>,
   users: User[],
   volunteerTeams: VolunteerTeam[],
   placeIndex: PlaceIndex,
@@ -598,7 +599,7 @@ async function seedProgram(
 
 /** Données de démo du contrôle d'accès QR (plan validé le 12/11/2026). */
 async function seedAccessControl(
-  dataSource: DataSource,
+  dataSource: Pick<DataSource, 'getRepository' | 'query'>,
   args: {
     adminUser: User;
     scannerUsers: User[];
@@ -830,6 +831,72 @@ async function run(): Promise<void> {
       await queryRunner.release();
     }
 
+    await populateDemoData(dataSource, profileName);
+    await linkDemoIdentities(dataSource, demoPassword);
+    console.log('Comptes de demo utilisables :');
+    console.log(`- admin@${demoEmailDomain()} (ADMIN)`);
+    console.log(`- sante@${demoEmailDomain()} (sante)`);
+    console.log(`- groupes.sans-agenda@${demoEmailDomain()}, groupes.responsable@${demoEmailDomain()} (groupes de rassemblement sans droit agenda ; le second limite a ses groupes)`);
+    console.log(`- coordination@${demoEmailDomain()} (coordination)`);
+    for (const extra of EXTRA_DELEGATION_MANAGERS)
+      console.log(`- ${extra.email} (responsable de ${extra.groupName})`);
+    console.log(
+      `- ${DELEGATION_MANAGER_EMAIL} (responsable de ${DELEGATION_MANAGER_GROUP_NAME} : participants de sa delegation, pas les equipes de rassemblement)`,
+      `- animator.1@${demoEmailDomain()}, animator.2@${demoEmailDomain()}, ... (benevoles lies a leur fiche, acces Mon espace)`,
+    );
+    console.log(
+      `- logistic.1@${demoEmailDomain()}, logistic.2@${demoEmailDomain()}, ... (logistique, gestion badges; les premiers ont aussi le role scanner)`,
+    );
+  } finally {
+    await dataSource.destroy();
+  }
+}
+
+function baseDemoUsers(profile: SeedProfile): Array<Partial<User>> {
+    const baseUsers: Array<Partial<User>> = [
+      { email: demoEmail('admin'), isActive: true },
+      { email: demoEmail('sante'), isActive: true },
+      { email: demoEmail('coordination'), isActive: true },
+    ];
+
+    for (let i = 0; i < profile.volunteers; i += 1) {
+      baseUsers.push({
+        email: demoEmail(`animator.${i + 1}`),
+        isActive: true,
+      });
+    }
+
+    const logisticCount = Math.max(8, Math.ceil(profile.groups * 1.5));
+    for (let i = 0; i < logisticCount; i += 1) {
+      baseUsers.push({
+        email: demoEmail(`logistic.${i + 1}`),
+        isActive: true,
+      });
+    }
+
+    // Compte de demo d'un responsable de delegation (nom fictif, meme mot de passe de demo) :
+    // il voit les participants de sa delegation (Lyon), jamais les equipes de rassemblement.
+    baseUsers.push({
+      email: DELEGATION_MANAGER_EMAIL,
+      isActive: true,
+    });
+    for (const extra of EXTRA_DELEGATION_MANAGERS)
+      baseUsers.push({ email: extra.email, isActive: true });
+
+    return baseUsers;
+}
+
+export function managedDemoEmails() {
+  return [...baseDemoUsers(PROFILES.small).map(({ email }) => email!), ...gatheringDemoEmails(), ...QR_TEST_ACCOUNTS.map(({ email }) => email)];
+}
+
+export async function seedManagedDemo() {
+  return runOvhManagedDemoSeed(dataSource, managedDemoEmails(), (db, identity) => populateDemoData(db, 'small', identity));
+}
+
+export async function populateDemoData(dataSource: Pick<DataSource, 'getRepository' | 'query' | 'manager'>, profileName: SeedProfileName, identity?: DemoIdentityLookup) {
+  const profile = PROFILES[profileName];
+  {
     const userRepository = dataSource.getRepository(User);
     const roleRepository = dataSource.getRepository(Role);
     const userRoleRepository = dataSource.getRepository(UserRole);
@@ -840,14 +907,14 @@ async function run(): Promise<void> {
     const teamParticipantRepository = dataSource.getRepository(TeamParticipant);
     const volunteerTeamRepository = dataSource.getRepository(VolunteerTeam);
     // La matrice de droits est vidée avec le reste : on remet les droits de départ proposés.
-    for (const rule of DEFAULT_ACCESS_RULES) {
+    for (const rule of identity ? [] : DEFAULT_ACCESS_RULES) {
       await dataSource.query(
         `INSERT INTO "access_rules" ("subject_kind", "subject_key", "module", "level", "scope") VALUES ($1, $2, $3, $4, $5)`,
         [rule.subjectKind, rule.subjectKey, rule.module, rule.level, rule.scope],
       );
     }
     // La table des types est vidée avec le reste : on remet la liste de départ.
-    for (const [index, [code, label, description]] of PROPOSED_VOLUNTEER_TEAM_TYPES.entries()) {
+    for (const [index, [code, label, description]] of (identity ? [] : PROPOSED_VOLUNTEER_TEAM_TYPES).entries()) {
       await dataSource.query(
         `INSERT INTO "volunteer_team_types" ("code", "label", "description", "sortOrder") VALUES ($1, $2, $3, $4)`,
         [code, label, description, (index + 1) * 10],
@@ -868,14 +935,13 @@ async function run(): Promise<void> {
     const assignmentRepository = dataSource.getRepository(ParticipantHostFamilyAssignment);
     const participantHealthRepository = dataSource.getRepository(ParticipantHealth);
 
-    const roles = await roleRepository.save(
-      Object.values(ROLE_CODES).map((code) =>
-        roleRepository.create({
-          code,
-          label: roleLabels[code],
-        }),
+    const migrationRoles = identity ? await roleRepository.find() : [];
+    const knownCodes = new Set(migrationRoles.map(({ code }) => code));
+    const roles = [...migrationRoles, ...await roleRepository.save(
+      Object.values(ROLE_CODES).filter((code) => !knownCodes.has(code)).map((code) =>
+        roleRepository.create({ code, label: roleLabels[code] }),
       ),
-    );
+    )];
 
     const { family: familyDemo, rules: familyDemoRules } = buildFamilyDemo();
     await dataSource.query('INSERT INTO registration_families(id,email,dossier) VALUES($1,$2,$3)', [
@@ -950,38 +1016,9 @@ async function run(): Promise<void> {
     const teamCountsPerGroup = participantsPerGroup.map((count) => computeTeamCount(count));
     const volunteersPerGroup = allocateVolunteersPerGroup(teamCountsPerGroup, profile.volunteers);
 
-    const baseUsers: Array<Partial<User>> = [
-      { email: demoEmail('admin'), isActive: true },
-      { email: demoEmail('sante'), isActive: true },
-      { email: demoEmail('coordination'), isActive: true },
-    ];
-
-    for (let i = 0; i < profile.volunteers; i += 1) {
-      baseUsers.push({
-        email: demoEmail(`animator.${i + 1}`),
-        isActive: true,
-      });
-    }
-
-    const logisticCount = Math.max(8, Math.ceil(profile.groups * 1.5));
-    for (let i = 0; i < logisticCount; i += 1) {
-      baseUsers.push({
-        email: demoEmail(`logistic.${i + 1}`),
-        isActive: true,
-      });
-    }
-
-    // Compte de demo d'un responsable de delegation (nom fictif, meme mot de passe de demo) :
-    // il voit les participants de sa delegation (Lyon), jamais les equipes de rassemblement.
-    baseUsers.push({
-      email: DELEGATION_MANAGER_EMAIL,
-      isActive: true,
-    });
-    for (const extra of EXTRA_DELEGATION_MANAGERS)
-      baseUsers.push({ email: extra.email, isActive: true });
-
+    const baseUsers = baseDemoUsers(profile);
     const users = await userRepository.save(
-      baseUsers.map((user) => userRepository.create(user)),
+      baseUsers.map((user) => userRepository.create(identity ? { ...user, neonAuthId: identity(user.email!) } : user)),
       { chunk: 1000 },
     );
     const [adminUser, healthUser, coordinatorUser, ...remainingUsers] = users;
@@ -2259,6 +2296,7 @@ async function run(): Promise<void> {
       coordinator: users.find((user) => user.email === demoEmail('coordination')) ?? null,
       volunteerTeams: savedVolunteerTeams,
       demoUsers: true,
+      identity,
     });
     console.log(
       `Groupes de rassemblement: ${gatheringDemo.repartitions} repartitions, ${gatheringDemo.groups} groupes, ${gatheringDemo.placements} equipes placees`,
@@ -2271,14 +2309,13 @@ async function run(): Promise<void> {
       adultParticipants: savedAdultParticipants,
     });
 
-    await seedAccessTestkit(dataSource, adminUser);
+    await seedAccessTestkit(dataSource, adminUser, new Date(), identity);
 
     const documentLibrary = await insertDocumentLibraryDemo(dataSource);
 
     const rgpdEvents = await seedRgpdAudit(dataSource, users);
 
     console.log(`RGPD audit events: ${rgpdEvents}`);
-    await linkDemoIdentities(dataSource, demoPassword);
     console.log('Seed termine.');
     console.log(`Profil: ${profileName}`);
     console.log(`Users: ${users.length}`);
@@ -2308,26 +2345,10 @@ async function run(): Promise<void> {
     console.log(
       `Unassigned participants (team): ${participants.length - teamParticipantsToCreate.length}`,
     );
-    console.log('Comptes de demo utilisables :');
-    console.log(`- admin@${demoEmailDomain()} (ADMIN)`);
-    console.log(`- sante@${demoEmailDomain()} (sante)`);
-    console.log(`- groupes.sans-agenda@${demoEmailDomain()}, groupes.responsable@${demoEmailDomain()} (groupes de rassemblement sans droit agenda ; le second limite a ses groupes)`);
-    console.log(`- coordination@${demoEmailDomain()} (coordination)`);
-    for (const extra of EXTRA_DELEGATION_MANAGERS)
-      console.log(`- ${extra.email} (responsable de ${extra.groupName})`);
-    console.log(
-      `- ${DELEGATION_MANAGER_EMAIL} (responsable de ${DELEGATION_MANAGER_GROUP_NAME} : participants de sa delegation, pas les equipes de rassemblement)`,
-      `- animator.1@${demoEmailDomain()}, animator.2@${demoEmailDomain()}, ... (benevoles lies a leur fiche, acces Mon espace)`,
-    );
-    console.log(
-      `- logistic.1@${demoEmailDomain()}, logistic.2@${demoEmailDomain()}, ... (logistique, gestion badges; les premiers ont aussi le role scanner)`,
-    );
-  } finally {
-    await dataSource.destroy();
   }
 }
 
-run().catch((error) => {
+if (require.main === module) run().catch((error) => {
   console.error('Echec du seed:', error);
   process.exitCode = 1;
 });

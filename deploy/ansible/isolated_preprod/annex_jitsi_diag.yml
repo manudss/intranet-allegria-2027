@@ -17,7 +17,7 @@
         stdin: !unsafe |
           import json,re,stat,subprocess
           from pathlib import Path
-          p=Path('/var/lib/alegria-visio-pilot/data/storage/prosody')
+          p=Path('/var/lib/alegria-visio-pilot/data/storage/prosody/data')
           accounts=sorted(p.glob('*/accounts/emmanuel.dat'))
           svc=subprocess.check_output(['/usr/bin/docker','--host','unix:///var/run/docker.sock','ps','-a','--filter','label=com.docker.compose.project=alegria-visio-pilot','--format','{{.Label "com.docker.compose.service"}} {{.State}}'],text=True)
           assert all(re.fullmatch(r'(jicofo|jvb|prosody|web) (created|exited|running|restarting|dead)',s) for s in svc.splitlines())

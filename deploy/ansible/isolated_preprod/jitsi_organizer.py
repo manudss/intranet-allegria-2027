@@ -3,7 +3,7 @@
 import errno, os, pty, re, select, signal, stat, sys, time
 from pathlib import Path
 
-ROOT=Path('/var/lib/alegria-visio-pilot/data/storage/prosody')
+ROOT=Path('/var/lib/alegria-visio-pilot/data/storage/prosody/data')
 PASSWORD=Path('/run/alegria-visio/organizer-secret')
 CMD=['/usr/bin/python3','/opt/alegria-visio/pilot.py','--state','/var/lib/alegria-visio-pilot','organizer','emmanuel']
 

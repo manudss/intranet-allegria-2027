@@ -41,5 +41,5 @@ export ANSIBLE_SSH_ARGS="-F $tmp/ssh_config -o ControlMaster=no -o RequestTTY=no
 export ANSIBLE_NOCOLOR=1
 bin="$RUNNER_TEMP/ansible-ovh/bin"
 [[ "${OVH_ANNEX_PHASE-}" == jitsi-reconcile-readonly ]]
-[[ "$(cat deploy/ansible/isolated_preprod/annex-jitsi-readonly-once.txt)" == 51931561630 ]]
+[[ "$(cat deploy/ansible/isolated_preprod/annex-jitsi-readonly-once.txt)" == 51931561630-prosody13 ]]
 "$bin/ansible-playbook" -i "$tmp/inventory" deploy/ansible/isolated_preprod/annex_jitsi_diag.yml

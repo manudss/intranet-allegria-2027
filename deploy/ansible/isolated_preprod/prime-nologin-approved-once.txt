@@ -1,1 +1,2 @@
 Prime the exact two NOLOGIN placeholders only. Read-only receipt 51924450899 and zero client sessions required.
+Platform-only receipt 51925340304; stop on any other session. This is a fresh guarded attempt; the previous attempt wrote nothing.

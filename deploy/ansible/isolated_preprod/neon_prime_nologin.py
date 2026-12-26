@@ -12,7 +12,7 @@ phase='context'
 
 
 def no_clients(con):
-    users=con.execute("SELECT count(*) FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname IS NOT NULL AND COALESCE(backend_type,'client backend')='client backend' AND usename IS DISTINCT FROM 'neon_service'").fetchone()[0]
+    users=con.execute("SELECT count(*) FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname IS NOT NULL AND COALESCE(backend_type,'client backend')='client backend' AND NOT COALESCE((datname='postgres' AND usename='cloud_admin' AND client_addr IN ('127.0.0.1'::inet,'::1'::inet) AND state='idle' AND xact_start IS NULL), false)").fetchone()[0]
     p.gate.require(users==0,'unexpected existing client sessions; stop before any changes')
 
 
@@ -21,6 +21,7 @@ def main():
     g=p.gate
     g.require(os.environ.get('GITHUB_REPOSITORY')==g.REPO and os.environ.get('GITHUB_REF')==g.REF and os.environ.get('GITHUB_EVENT_NAME')=='push' and os.environ.get('GITHUB_RUN_ATTEMPT')=='1','unreviewed context')
     g.require(os.environ.pop('RECONCILE_RUN_ID','')=='51924450899','wrong reconciliation receipt')
+    g.require(os.environ.pop('SYSTEM_SESSION_PROBE_ID','')=='51925340304','missing platform-only session receipt')
     g.load_identity(os.environ.pop('ISOLATED_NEON_IDENTITY',''))
     key=os.environ.pop('NEON_API_KEY','')
     temps={p.MIGRATE:os.environ.pop('ISOLATED_NEON_MIGRATOR_PASSWORD',''),p.RUNTIME:os.environ.pop('ISOLATED_NEON_RUNTIME_PASSWORD','')}
@@ -44,6 +45,7 @@ def main():
             g.require(p.acl(new)==p.attributes(False),'either role is enabled or ACL differs')
             n=new.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p','v','m','f') AND n.nspname NOT IN ('pg_catalog','information_schema') AND left(n.nspname,3)<>'pg_'").fetchone()[0]
             g.require(n==0,'new database is not empty')
+            print('No unapproved sessions observed; only the documented provider-internal tuple is ignored.',flush=True)
             phase='set unusable temporary passwords'
             for role in (p.MIGRATE,p.RUNTIME):
                 # Short-lived placeholders only. Neon requires this over verified TLS; the

@@ -26,6 +26,7 @@ jobs:
       - name: Require zero neighboring client sessions and prime only two fixed NOLOGIN roles
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          SYSTEM_SESSION_PROBE_ID: "51925340304"
           RECONCILE_RUN_ID: "51924450899"
           ISOLATED_NEON_MIGRATOR_PASSWORD: ${{ secrets.ISOLATED_NEON_MIGRATOR_PASSWORD }}
           ISOLATED_NEON_RUNTIME_PASSWORD: ${{ secrets.ISOLATED_NEON_RUNTIME_PASSWORD }}

@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHmac, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { attestPreviewDatabase, provisionPreview } from './provision-neon-auth-preview.mjs';
+import { attestPreviewDatabase, previewProvisionDiagnostic, provisionPreview } from './provision-neon-auth-preview.mjs';
 
 export const REPO = 'manudss/intranet-allegria-2027';
 const OWNER_USER = 1046806;
@@ -364,13 +364,20 @@ async function cli(e) {
   } else if (mode === 'managed-create') {
     if (e.PREVIEW2_AUTH !== 'managed' || !permit(profile)) throw new Error('Unexpected Auth profile.');
     const demoPassword = managedDemoPassword(e.PREVIEW2_DEMO_ROOT, t, e.PREVIEW2_SHA);
-    const vars = await provisionPreview({ ...e, PR_NUMBER: pr, NEON_BRANCH_ID: e.PREVIEW2_CREATED_BRANCH,
-      NEON_AUTH_PREVIEW2_RUN: e.GITHUB_RUN_ID, NEON_AUTH_PREVIEW2_EXPIRY: e.PREVIEW2_EXPIRES,
-      NEON_AUTH_PROVISION_SCOPE: 'fictional-preview-only', NEON_AUTH_APP_ORIGIN: t.origin,
-    }, { attestDatabase: attestPreviewDatabase });
-    saveEnvironment(secrets, { ...vars, GITHUB_ACTIONS: 'true', NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD: demoPassword,
-      FAMILY_HEALTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'), PREVIEW_DEPLOYMENT: 'true',
-      ALEGRIA_FULL_ORGANIZATION_PREVIEW: 'true', CORS_ORIGIN: t.origin });
+    let phase = 'input';
+    try {
+      const vars = await provisionPreview({ ...e, PR_NUMBER: pr, NEON_BRANCH_ID: e.PREVIEW2_CREATED_BRANCH,
+        NEON_AUTH_PREVIEW2_RUN: e.GITHUB_RUN_ID, NEON_AUTH_PREVIEW2_EXPIRY: e.PREVIEW2_EXPIRES,
+        NEON_AUTH_PROVISION_SCOPE: 'fictional-preview-only', NEON_AUTH_APP_ORIGIN: t.origin,
+      }, { attestDatabase: attestPreviewDatabase, observeStage: (stage) => { phase = stage; } });
+      phase = 'runtime-file';
+      saveEnvironment(secrets, { ...vars, GITHUB_ACTIONS: 'true', NEON_AUTH_HOSTED_DEMO_SEED_PASSWORD: demoPassword,
+        FAMILY_HEALTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'), PREVIEW_DEPLOYMENT: 'true',
+        ALEGRIA_FULL_ORGANIZATION_PREVIEW: 'true', CORS_ORIGIN: t.origin });
+    } catch (error) {
+      console.error(previewProvisionDiagnostic(phase, error));
+      throw error;
+    }
   } else if (mode === 'neon-cleanup') await neon('cleanup', t, e);
   else if (mode === 'render-preflight') await render('preflight', t, e);
   else if (mode === 'render-create') {

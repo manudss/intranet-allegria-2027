@@ -2,7 +2,7 @@ name: Alegria /preview2 checks (no cloud keys)
 
 on:
   push:
-    branches: [feat/alegria-preview2, fix/alegria-preview2-publication, fix/alegria-preview2-better-auth]
+    branches: [feat/alegria-preview2, fix/alegria-preview2-publication, fix/alegria-preview2-better-auth, fix/alegria-preview2-managed-diagnostics]
   pull_request:
     paths:
       - '.github/workflows/alegria-preview2*.yml'
@@ -30,7 +30,7 @@ jobs:
       - name: Check scope, access, target, TTL, cleanup and first-account preview tests
         env:
           RELAY_CHECK_CHANGED_FILES: 'true'
-          RELAY_DEDICATED_BRANCH: ${{ contains(fromJSON('["feat/alegria-preview2","fix/alegria-preview2-publication","fix/alegria-preview2-better-auth"]'), github.head_ref || github.ref_name) }}
+          RELAY_DEDICATED_BRANCH: ${{ contains(fromJSON('["feat/alegria-preview2","fix/alegria-preview2-publication","fix/alegria-preview2-better-auth","fix/alegria-preview2-managed-diagnostics"]'), github.head_ref || github.ref_name) }}
         run: node --test scripts/alegria-preview2.test.mjs scripts/render-pr-previews.test.mjs scripts/provision-neon-auth-preview.test.mjs
       - uses: actions/setup-go@v5
         with:

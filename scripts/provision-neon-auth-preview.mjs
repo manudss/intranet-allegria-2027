@@ -14,7 +14,33 @@ const branchId = /^br-[a-z0-9-]{1,59}$/;
 const projectId = /^[a-z0-9-]{1,60}$/;
 const noDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, attestDatabase, attestSmtp, now = Date.now } = {}) {
+const diagnosticStages = new Set([
+  'input', 'child', 'template', 'auth-absence', 'database-absence', 'role-absence', 'role-create', 'database-create',
+  'endpoint', 'direct-connection', 'pooled-connection', 'auth-create', 'auth-url', 'webhooks-readback',
+  'magic-link-disable', 'magic-link-readback', 'oauth-inventory', 'oauth-disable', 'oauth-readback',
+  'password-open', 'fictional-identity', 'fictional-role', 'password-close', 'password-readback',
+  'origin-allow', 'localhost-close', 'origin-readback', 'database-attestation', 'runtime-file',
+]);
+
+class PreviewProviderError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function previewProvisionDiagnostic(stage, error) {
+  const safeStage = diagnosticStages.has(stage) ? stage : 'unknown';
+  const status = error instanceof PreviewProviderError && Number.isInteger(error.status) && error.status >= 100 && error.status <= 599
+    ? `http-${error.status}` : null;
+  const detail = status ?? (error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'timeout-or-abort' : 'check-failed');
+  return `Managed preview provision failed: ${safeStage} (${detail}).`;
+}
+
+export async function provisionPreview(env, {
+  fetcher = fetch, delay = noDelay, attestDatabase, attestSmtp, now = Date.now, observeStage = () => {},
+} = {}) {
+  observeStage('input');
   const pr = env.PR_NUMBER ?? '';
   const run = env.NEON_AUTH_PROOF_RUN_ID ?? '';
   const relayRun = env.NEON_AUTH_PREVIEW2_RUN;
@@ -58,7 +84,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
       signal: AbortSignal.timeout(15_000),
     });
     if (notFound && res.status === 404) return null;
-    if (!res.ok) throw new Error(`Neon ${method} ${path.split('?')[0]}: HTTP ${res.status}`);
+    if (!res.ok) throw new PreviewProviderError(`Neon ${method} ${path.split('?')[0]}: HTTP ${res.status}`, res.status);
     if (res.status === 204 || (emptyCreated && res.status === 201)) return {};
     try {
       return await res.json();
@@ -78,6 +104,7 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
       if (status !== 'finished') throw new Error('Neon operation did not finish.');
     }
   };
+  observeStage('child');
   const { branch: child } = await api('GET', target);
   if (child.id !== branch || child.project_id !== project || child.name !== expectedName ||
       child.default !== false || child.protected !== false || !branchId.test(child.parent_id ?? '')) {
@@ -91,11 +118,13 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
       throw new Error('Preview2 must have an exact fresh expiry on the attested child.');
     }
   }
+  observeStage('template');
   const { branch: parent } = await api('GET', `${projectPath}/branches/${child.parent_id}`);
   if (parent.id !== child.parent_id || parent.project_id !== project || parent.name !== 'preview/template' || parent.default !== false ||
       ((proof || relay) && parent.id !== FICTIONAL_TEMPLATE) || (relay && (parent.protected !== false || parent.expires_at))) {
     throw new Error('Unverified preview/template parent. No Neon writes made.');
   }
+  observeStage('auth-absence');
   if (await api('GET', `${target}/auth`, undefined, { notFound: true })) {
     throw new Error('This branch already has auth. Refusing to adopt or overwrite it.');
   }
@@ -103,18 +132,23 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
     if (typeof attestSmtp !== 'function') throw new Error('Verified TLS and SMTP authentication are required.');
     await attestSmtp({ host: receiver, port: mailPort, user: env.NEON_AUTH_CAPTURE_SMTP_USERNAME, pass: env.NEON_AUTH_CAPTURE_SMTP_PASSWORD });
   }
+  observeStage('database-absence');
   const { databases } = await api('GET', `${target}/databases`);
   if (databases.some(({ name }) => name === DATABASE)) {
     throw new Error('Dedicated database already exists. Refusing to adopt or overwrite a partial run.');
   }
+  observeStage('role-absence');
   const { roles } = await api('GET', `${target}/roles`);
   if (roles.some(({ name }) => name === ROLE)) throw new Error('Dedicated role already exists.');
+  observeStage('role-create');
   const { role, operations: roleOperations } = await api('POST', `${target}/roles`, { role: { name: ROLE } });
   if (role.branch_id !== branch || role.name !== ROLE) throw new Error('Unexpected branch role.');
   await waitOperations(roleOperations);
+  observeStage('database-create');
   const { database, operations: dbOperations } = await api('POST', `${target}/databases`, { database: { name: DATABASE, owner_name: ROLE } });
   if (database.branch_id !== branch || database.name !== DATABASE || database.owner_name !== ROLE) throw new Error('Unexpected dedicated database.');
   await waitOperations(dbOperations);
+  observeStage('endpoint');
   const { endpoints } = await api('GET', `${target}/endpoints`);
   const writable = endpoints.filter((ep) => ep.branch_id === branch && ep.type === 'read_write');
   if (writable.length !== 1 || !/^ep-[a-z0-9-]+$/.test(writable[0].id)) throw new Error('Expected exactly one dedicated read/write endpoint.');
@@ -133,9 +167,13 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
     }
     return url.href;
   };
+  observeStage('direct-connection');
   const direct = await conn(false);
+  observeStage('pooled-connection');
   const pooled = await conn(true);
+  observeStage('auth-create');
   const { base_url: base, auth_provider: provider } = await api('POST', `${target}/auth`, { auth_provider: 'better_auth', database_name: DATABASE });
+  observeStage('auth-url');
   const endpoint = new URL(base);
   if (provider !== 'better_auth' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
       endpoint.protocol !== 'https:' || endpoint.port || !endpoint.hostname.startsWith(`${ep}.neonauth.`) ||
@@ -144,17 +182,23 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
   }
   if (relay) {
     // The relay does not configure SMTP or exercise mail; bind only the password flow.
+    observeStage('webhooks-readback');
     const hook = await api('GET', `${target}/auth/webhooks`);
     if (hook.enabled !== false) throw new Error('Preview2 requires webhook delivery to be disabled.');
+    observeStage('magic-link-disable');
     await api('PATCH', `${target}/auth/plugins/magic-link`, { enabled: false, disable_sign_up: true });
+    observeStage('magic-link-readback');
     const plugins = await api('GET', `${target}/auth/plugins`);
     if (plugins.magic_link?.enabled !== false) throw new Error('Preview2 password-only settings did not pass readback.');
+    observeStage('oauth-inventory');
     const providers = await api('GET', `${target}/auth/oauth_providers`);
     if (!Array.isArray(providers.providers) || providers.providers.length > 1 || providers.providers.some((provider) =>
       provider.id !== 'google' || provider.type !== 'shared')) {
       throw new Error('Unexpected Neon Auth OAuth provider on the disposable preview2 branch.');
     }
+    observeStage('oauth-disable');
     for (const provider of providers.providers) await api('DELETE', `${target}/auth/oauth_providers/${provider.id}`);
+    observeStage('oauth-readback');
     if ((await api('GET', `${target}/auth/oauth_providers`)).providers?.length !== 0) {
       throw new Error('Preview2 OAuth was not disabled.');
     }
@@ -164,25 +208,37 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
     send_verification_email_on_sign_in: false,
     ...(capture || relay ? { revoke_sessions_on_password_reset: true } : {}),
   };
+  observeStage('password-open');
   await api('PATCH', `${target}/auth/email_and_password`, { ...conf, disable_sign_up: false });
   const email = `provision-${randomBytes(8).toString('hex')}@allegria.local`;
   const password = randomBytes(32).toString('base64url');
+  let signupStage = 'fictional-identity';
+  let signupFailed = false;
   try {
     // The management API creates a user without a password. Bootstrap one service identity
     // using ordinary documented signup, only on this unpublished branch, then close signup.
+    observeStage('fictional-identity');
     const signUp = await fetcher(new URL(`${endpoint.href.replace(/\/$/, '')}/sign-up/email`), {
       method: 'POST', redirect: 'error',
       headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' },
       body: JSON.stringify({ email, password, name: 'Alegria preview provisioning service' }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (!signUp.ok) throw new Error(`Neon signup on disposable branch: HTTP ${signUp.status}`);
+    if (!signUp.ok) throw new PreviewProviderError(`Neon signup on disposable branch: HTTP ${signUp.status}`, signUp.status);
     const { user } = await signUp.json();
     if (user?.email !== email || !/^[a-zA-Z0-9_-]{1,128}$/.test(user?.id ?? '')) throw new Error('Unverified service identity.');
+    signupStage = 'fictional-role';
+    observeStage(signupStage);
     await api('PUT', `${target}/auth/users/${encodeURIComponent(user.id)}/role`, { roles: ['admin'] });
+  } catch (error) {
+    signupFailed = true;
+    throw error;
   } finally {
+    observeStage('password-close');
     await api('PATCH', `${target}/auth/email_and_password`, { ...conf, disable_sign_up: true });
+    if (signupFailed) observeStage(signupStage);
   }
+  observeStage('password-readback');
   const settings = await api('GET', `${target}/auth/email_and_password`);
   if (settings.disable_sign_up !== true || settings.enabled !== true || settings.require_email_verification !== false ||
       (relay && (settings.send_verification_email_on_sign_up !== false || settings.send_verification_email_on_sign_in !== false))) {
@@ -207,14 +263,18 @@ export async function provisionPreview(env, { fetcher = fetch, delay = noDelay, 
         plugins.magic_link?.enabled !== true || plugins.magic_link?.disable_sign_up !== true || plugins.magic_link?.expires_in !== 5 ||
         settings.revoke_sessions_on_password_reset !== true) throw new Error('Preview mail settings did not pass readback.');
   }
+  observeStage('origin-allow');
   if (!localProof) await api('POST', `${target}/auth/domains`, { domain: appOrigin, auth_provider: 'better_auth' }, { emptyCreated: true });
+  observeStage('localhost-close');
   await api('PATCH', `${target}/auth/allow_localhost`, { allow_localhost: localProof });
+  observeStage('origin-readback');
   const [authCheck, domainsCheck, localhostCheck] = await Promise.all([
     api('GET', `${target}/auth`), api('GET', `${target}/auth/domains`), api('GET', `${target}/auth/allow_localhost`),
   ]);
   if (authCheck.branch_id !== branch || authCheck.db_name !== DATABASE || authCheck.auth_provider !== 'better_auth' ||
       authCheck.base_url?.replace(/\/$/, '') !== endpoint.href.replace(/\/$/, '') || localhostCheck.allow_localhost !== localProof ||
       (!localProof && !domainsCheck.domains?.some((x) => x.domain === appOrigin))) throw new Error('Neon branch and origin review failed.');
+  observeStage('database-attestation');
   await attestDatabase(direct);
   return {
     DATABASE_URL: pooled, DATABASE_URL_DIRECT: direct, DB_SSL: 'true',

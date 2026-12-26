@@ -1,0 +1,169 @@
+name: Alegria OVH production recovery private resume without schema
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [.github/workflows/alegria-ovh-production-recovery-resume.yml]
+permissions:
+  contents: read
+concurrency:
+  group: alegria-isolated-preprod-readiness
+  cancel-in-progress: false
+jobs:
+  resume:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install locked Ansible core
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "${GITHUB_REPOSITORY-}" == manudss/intranet-allegria-2027 && "${GITHUB_REF-}" == refs/heads/review/alegria-preprod-ovh-authoff-dec26 && "${GITHUB_RUN_ATTEMPT-}" == 1 && "${GITHUB_EVENT_NAME-}" == push ]] || exit 2
+          tmp=$(mktemp -d "$RUNNER_TEMP/alegria-ssh.XXXXXXXX")
+          trap 'rm -rf -- "$tmp"' EXIT
+          printf '%s\n' "${ISOLATED_OVH_SSH_PRIVATE_KEY:?}" > "$tmp/key"
+          printf '%s\n' "${ISOLATED_OVH_SSH_HOST_PIN:?}" > "$tmp/known_hosts"
+          unset ISOLATED_OVH_SSH_PRIVATE_KEY ISOLATED_OVH_SSH_HOST_PIN SSH_AUTH_SOCK
+          [[ $(wc -l < "$tmp/known_hosts") -eq 1 ]]
+          read -r host kind pub extra < "$tmp/known_hosts"
+          [[ "$host" =~ ^vps-[0-9a-f]{8}\.vps\.ovh\.net$ && "$kind" == ssh-ed25519 && "$pub" =~ ^[A-Za-z0-9+/=]{68}$ && -z "$extra" ]]
+          ssh-keygen -lf "$tmp/known_hosts" > "$tmp/host-fingerprint"
+          [[ $(cut -d ' ' -f 2 "$tmp/host-fingerprint") == SHA256:RiO3XZEaKZx3MY9YvQrVjzVbEx++2xBYcJu8iDt+cBg ]]
+          ssh-keygen -lf "$tmp/key" > "$tmp/client-fingerprint"
+          [[ $(cut -d ' ' -f 2 "$tmp/client-fingerprint") == SHA256:DJ9B4x4/CDOZeZVwdOd3QJzYViA1gceVec0wk3ttPfk ]]
+          [[ "$tmp" =~ ^[a-zA-Z0-9/._-]+$ ]]
+          cat > "$tmp/ssh_config" <<CFG
+          Host alegria-ovh-isolated
+              HostName $host
+              User ubuntu
+              Port 22
+              BatchMode yes
+              PasswordAuthentication no
+              KbdInteractiveAuthentication no
+              IdentitiesOnly yes
+              IdentityAgent none
+              IdentityFile $tmp/key
+              StrictHostKeyChecking yes
+              UserKnownHostsFile $tmp/known_hosts
+              GlobalKnownHostsFile /dev/null
+              HostKeyAlgorithms ssh-ed25519
+              UpdateHostKeys no
+              ConnectTimeout 8
+          CFG
+          printf '%s\n' 'alegria-ovh-isolated ansible_connection=ssh ansible_user=ubuntu ansible_python_interpreter=/usr/bin/python3' > "$tmp/inventory"
+          export ANSIBLE_HOST_KEY_CHECKING=True
+          export ANSIBLE_SSH_USETTY=false
+          export ANSIBLE_PIPELINING=true
+          export ANSIBLE_SSH_ARGS="-F $tmp/ssh_config -o ControlMaster=no -o RequestTTY=no"
+          export ANSIBLE_NOCOLOR=1
+          bin="$RUNNER_TEMP/ansible-ovh/bin"
+          [[ $(git ls-remote https://github.com/manudss/intranet-allegria-2027.git refs/heads/prod | cut -f1) == 8452323f9ea1fa32fce78f4faed6f74d28d06cf6 ]]
+          cat > "$tmp/production-resume.sh" <<'RESTORE'
+          #!/usr/bin/env bash
+          # No migrations, seed, old release gate, proxy, or public listener on this path.
+          set -euo pipefail
+          umask 077
+          phase=10
+          launched=0
+          finish() {
+            local rc=$?
+            if ((rc != 0)); then
+              if ((launched == 1)); then "${compose[@]}" stop api > /dev/null 2>&1 || exit 29; fi
+              exit "$phase"
+            fi
+          }
+          trap finish EXIT
+          export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+          unset COMPOSE_FILE COMPOSE_PROJECT_NAME DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG NODE_OPTIONS
+          [[ $(id -u) == 0 && $# == 0 ]]
+          root=/opt/alegria-production
+          [[ ! -L $root && $(stat -c '%u:%g:%a' "$root") == 0:0:750 ]]
+          cd -- "$root"
+          [[ ! -L .deploy.lock ]]
+          exec 9>.deploy.lock
+          flock -n 9
+          for file in identity.env runtime.env; do
+            [[ -f $file && ! -L $file && $(stat -c '%u:%g:%a' "$file") == 0:0:600 ]]
+          done
+          for file in .cutover-approved migration.env .recovered-private .recovery-transport/private.pem; do
+            [[ ! -e $file && ! -L $file ]]
+          done
+          for file in compose.yml check-database.cjs smoke.sh; do
+            [[ -f $file && ! -L $file && $(stat -c '%u:%g' "$file") == 0:0 ]]
+          done
+          sha256sum --check --strict --status <<'HISTORICAL'
+          7b4859f5593b1366a0a0a89c1c2d4266bd90638e2f80a029c0b3c4d11fb6d697  compose.yml
+          c8baac1b822403ccc199a21e8b469741b55799174bcbd6b6f053e0e16965df40  check-database.cjs
+          b3d074a019b3a5a13684208af576aa599f67894faf8fbdd017895b2d229373a9  smoke.sh
+          HISTORICAL
+          [[ -z $(ss -Hlt 'sport = :18086') ]]
+          source=8452323f9ea1fa32fce78f4faed6f74d28d06cf6
+          config=sha256:a6b9a8a085e9a1304a9ce4028bbddc2734236deb755a84ef65d22cbce6438a2a
+          export PROD_RUNTIME_IMAGE=ghcr.io/manudss/intranet-allegria-2027-vps-production@sha256:4ce87aad4ec59f21ea587352b13bd8ffddf6f9a6bdfae460d9a72d69265a126b
+          compose=(docker --host unix:///var/run/docker.sock compose --env-file /dev/null --project-name alegria-production -f "$root/compose.yml")
+          [[ -z $("${compose[@]}" ps -aq api) ]]
+          phase=11
+          # Expected digest relation is checked byte-for-byte against the public OCI manifest in GHCR.
+          # Docker with containerd identifies this single-platform image by its manifest; legacy storage uses the config digest.
+          docker --host unix:///var/run/docker.sock image inspect "$PROD_RUNTIME_IMAGE" | jq -e --arg ref "$PROD_RUNTIME_IMAGE" --arg manifest "${PROD_RUNTIME_IMAGE##*@}" --arg config "$config" --arg rev "$source" '
+            type == "array" and length == 1 and (.[0] |
+              (.Id == $config or .Id == $manifest) and
+              (.RepoDigests | index($ref) != null) and
+              .Os == "linux" and .Architecture == "amd64" and
+              .Config.Labels["org.opencontainers.image.revision"] == $rev)
+          ' > /dev/null
+          phase=12
+          "${compose[@]}" config --quiet
+          phase=13
+          docker --host unix:///var/run/docker.sock run --pull never --rm --user node --cap-drop ALL --security-opt no-new-privileges --memory 320m --cpus 0.75 --read-only \
+            --env-file runtime.env --env-file identity.env --mount "type=bind,src=$root/check-database.cjs,dst=/app/check-database.cjs,readonly" \
+            "$PROD_RUNTIME_IMAGE" node /app/check-database.cjs runtime
+          phase=14
+          launched=1
+          "${compose[@]}" up --detach --wait --wait-timeout 120 --pull never --no-build api
+          phase=15
+          bash smoke.sh http://127.0.0.1:18086
+          phase=16
+          [[ $(ss -Hlt 'sport = :18086' | awk '{print $4}') == 127.0.0.1:18086 ]]
+          ( set -o noclobber; printf 'source=%s\nimage=%s\nconfig=%s\nloopback=127.0.0.1:18086\n' "$source" "$PROD_RUNTIME_IMAGE" "$config" > .recovered-private )
+          printf 'Exact immutable production runtime passed private smoke; no edge, migration, seed, mail or health data activation.\n'
+          RESTORE
+          cat > "$tmp/start.yml" <<'PLAY'
+          ---
+          - name: Resume already-installed historical production in private
+            hosts: alegria-ovh-isolated
+            become: true
+            gather_facts: false
+            tasks:
+              - name: Confirm prior 18081 remains healthy
+                ansible.builtin.uri:
+                  url: http://127.0.0.1:18081/health
+                  status_code: [200]
+                  follow_redirects: none
+                  use_proxy: false
+                changed_when: false
+              - name: Require at least 1536 MiB available
+                ansible.builtin.command:
+                  argv: ['/usr/bin/awk','/^MemAvailable:/ { exit ($2 >= 1572864) ? 0 : 1 }','/proc/meminfo']
+                changed_when: false
+              - name: Resume only the exact private release with existing root-only credentials
+                ansible.builtin.script: production-resume.sh
+                args:
+                  executable: /bin/bash
+                no_log: true
+                register: restore
+                failed_when: false
+              - name: Report only a reviewed stage code, never stdout or stderr
+                ansible.builtin.debug:
+                  msg: "Private resume stage={{ restore.rc if restore.rc is defined and (restore.rc|int) in [0,10,11,12,13,14,15,16,29] else 'unknown' }}"
+              - name: Mark successful only after complete private smoke receipt
+                ansible.builtin.assert:
+                  that: restore.rc is defined and restore.rc == 0
+                  quiet: true
+                no_log: true
+          PLAY
+          "$bin/ansible-playbook" -i "$tmp/inventory" "$tmp/start.yml"

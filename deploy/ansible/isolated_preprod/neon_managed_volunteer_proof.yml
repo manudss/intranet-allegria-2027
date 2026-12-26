@@ -1,0 +1,41 @@
+---
+- name: Resume volunteer candidate on private loopback with no migration
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    work: /opt/alegria-managed-neon-preprod/volunteer-v1
+    ciphertext: '{{ lookup("ansible.builtin.env", "VOLUNTEER_PROOF_TRANSFER") }}'
+  tasks:
+    - name: Place only the corrected compose manifest
+      ansible.builtin.copy:
+        src: neon-managed-volunteer-proof-compose.yml
+        dest: '{{ work }}/proof-compose.yml'
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Place single encrypted smoke payload only
+      ansible.builtin.copy:
+        content: '{{ ciphertext }}'
+        dest: '{{ work }}/proof-secret.b64'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      no_log: true
+    - name: Verify existing ledger, start exact private candidate and test volunteer modes
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -B
+          - '-'
+          - '{{ lookup("ansible.builtin.env", "VOLUNTEER_PROOF_PUB_SHA") }}'
+          - '{{ lookup("ansible.builtin.env", "VOLUNTEER_PROOF_COMPOSE_SHA") }}'
+        stdin: '{{ lookup("ansible.builtin.file", "neon_managed_volunteer_proof.py") }}'
+      async: 700
+      poll: 15
+      register: proof
+    - name: Return only receipt for successful first login and both volunteer modes
+      ansible.builtin.debug:
+        msg: '{{ proof.stdout_lines[-1] | from_json }}'

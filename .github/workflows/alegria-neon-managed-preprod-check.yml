@@ -1,0 +1,24 @@
+name: Check isolated managed Better Auth preproduction
+on:
+  push:
+    branches: [review/alegria-neon-managed-preprod-dec26]
+    paths:
+      - '.github/workflows/alegria-neon-managed-preprod-check.yml'
+      - '.ci/alegria-release/neon-managed-preprod-check.mjs'
+permissions:
+  contents: read
+jobs:
+  read-only:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-neon-managed-preprod-dec26'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: alegria-ovh-managed-preprod
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the dedicated project with a read-only Neon check
+        env:
+          NEON_MANAGED_PREPROD_API_KEY: ${{ secrets.NEON_MANAGED_PREPROD_API_KEY }}
+        run: node .ci/alegria-release/neon-managed-preprod-check.mjs

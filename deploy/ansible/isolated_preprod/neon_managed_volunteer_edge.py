@@ -2,7 +2,7 @@
 import fcntl,json,os,stat,subprocess,sys
 from pathlib import Path
 sys.path.insert(0,'/opt/alegria-managed-neon-preprod')
-from neon_managed_bootstrap import ROOT,write
+from neon_managed_bootstrap import D,ROOT,image,run,write
 from neon_managed_test_edge import BASES,CAP,CAP_PATH,CFG,LOCK,checked,cli,digest,load,need,req,staged,sync_dir
 CADDY='88725b7664e2dac0e936b42f3d11e944619f4ffc1dd10af032ee53ba47d7aeba'
 S='4af75c2f4582036494de6a3094e4d345c4f6d732'
@@ -48,7 +48,10 @@ def go(mode):
         prior={host:snapshot(host,18087) for host in BASES}; candidate={}
         if mode=='promote':
             candidate={host:snapshot(host,18089) for host in BASES}
-            need(all(prior[h]!=candidate[h] for h in BASES),'different_build_identity')
+            receipt=json.loads(checked(WORK/'receipt.json',0o600)); need(receipt['source']==S and receipt['run']=='51964407574','bad_image_receipt')
+            runtime=receipt['images']['runtime']; ref=image(runtime)
+            actual=run(*D,'inspect','--format','{{.Image}} {{.Config.Image}} {{.State.Health.Status}}','alegria-managed-volunteer-v1-api-1').split()
+            need(len(actual)==3 and actual[0] in (runtime['config_digest'],runtime['manifest_digest']) and actual[1:]==[ref,'healthy'],'candidate_image_attestation')
         cur=checked(CFG,0o644); backup=WORK/'edge-before-18087.caddy'; mark=WORK/'edge-volunteer.complete.json'
         if mode=='promote':
             before=cur; after=delta(before);proxy_matches(prior)

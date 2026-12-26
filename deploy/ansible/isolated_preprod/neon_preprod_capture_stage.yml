@@ -1,0 +1,44 @@
+---
+- name: Install the isolated HTTPS callback path without changing test upstreams
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Verify the immutable receiver source digest before copying
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.file', 'neon-preprod-capture.mjs', rstrip=false) | hash('sha256') == lookup('ansible.builtin.file', 'neon-preprod-capture.sha256')
+      delegate_to: localhost
+      become: false
+      run_once: true
+    - name: Create dedicated callback program directory
+      ansible.builtin.file:
+        path: /opt/alegria-neon-managed-preprod-capture
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Place the pinned callback code
+      ansible.builtin.copy:
+        src: neon-preprod-capture.mjs
+        dest: /opt/alegria-neon-managed-preprod-capture/capture.mjs
+        owner: root
+        group: root
+        mode: '0644'
+        force: false
+    - name: Check installed source did not differ from the reviewed digest
+      ansible.builtin.stat:
+        path: /opt/alegria-neon-managed-preprod-capture/capture.mjs
+        checksum_algorithm: sha256
+      register: capture_src
+    - ansible.builtin.assert:
+        that:
+          - capture_src.stat.checksum == lookup('ansible.builtin.file', 'neon-preprod-capture.sha256')
+    - name: Start private callback and add the single signed HTTPS path under the edge lock
+      ansible.builtin.script: neon_preprod_capture_stage.py
+      args:
+        executable: /usr/bin/python3
+      register: capture_receipt
+    - name: Return only local readiness evidence, no actual mail or verification link
+      ansible.builtin.debug:
+        msg: '{{ capture_receipt.stdout | trim | from_json }}'

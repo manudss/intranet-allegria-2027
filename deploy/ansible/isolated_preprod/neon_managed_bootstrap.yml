@@ -25,7 +25,17 @@
       register: probe
     - ansible.builtin.assert:
         that:
-          - probe.stat.checksum == '071585554c27bae34d1b59cc4bed0980d6fd060ca4a98ca58903abee927a9'
+          - probe.stat.checksum == '071585554c27bae34d1b59cc4bed0980d6fd060ca4a98ca58903abee369927a9'
+    - name: Verify receipt already staged matches the authenticated artifact byte-for-byte
+      ansible.builtin.stat:
+        path: '{{ root }}/candidate.json'
+        checksum_algorithm: sha256
+      register: candidate_receipt
+    - ansible.builtin.assert:
+        that:
+          - candidate_receipt.stat.checksum == '46cc6cf7b359c5dac385041b5b59aedcbfc308679c64c16d41333c2644b51a8e'
+          - candidate_receipt.stat.pw_name == 'root'
+          - candidate_receipt.stat.mode == '0600'
     - name: Attest DB identity and emptiness, apply exact migration, independently verify ledger
       ansible.builtin.script: 'neon_managed_bootstrap.py {{ root }}/candidate.json'
       args:

@@ -38,6 +38,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51951449052" | jq -e '.conclusion == "success" and .head_sha == "70fbaef62ada7d8cae17641381d8a8a5f1a30ba1"' > /tmp/alegria-dsn-stage-run.json
           mkdir -m 0700 "$RUNNER_TEMP/candidate-receipt"
           gh run download 51952442863 --repo "$GITHUB_REPOSITORY" --name alegria-managed-otp-candidate-51952442863 --dir "$RUNNER_TEMP/candidate-receipt"
+          printf '%s  %s\n' '46cc6cf7b359c5dac385041b5b59aedcbfc308679c64c16d41333c2644b51a8e' "$RUNNER_TEMP/candidate-receipt/managed-otp-candidate.json" | sha256sum --check --status
           echo "MANAGED_BOOTSTRAP_RECEIPT_DIR=$RUNNER_TEMP/candidate-receipt" >> "$GITHUB_ENV"
       - name: Execute the single reviewed schema migration with independently verified emptiness
         env:

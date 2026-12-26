@@ -60,6 +60,14 @@
               except (ValueError,TypeError): nextcloud['apps']='unverified'
           slot=pathlib.Path('/opt/alegria-production-neon')
           marker={key:(slot/key).is_file() for key in ('.transport-lock','.transport-private.pem','identity.env','runtime.env','migration.env','.roles-committed','compose.yml','.release-pending','.release-current')}
+          import stat
+          def root_mode(path, mode, kind=stat.S_ISREG):
+              try: d=path.lstat()
+              except OSError: return False
+              return d.st_uid==d.st_gid==0 and stat.S_IMODE(d.st_mode)==mode and kind(d.st_mode)
+          marker['secure_owner_config_files']={f:root_mode(slot/f,0o600) for f in ('identity.env','runtime.env','migration.env')}
+          marker['prior_attempt_quarantine']=root_mode(slot/'.precommit-attempt-52017138534',0o700,stat.S_ISDIR)
+          marker['nologin_bootstrap_checkpoint']=root_mode(slot/'.bootstrap-stage',0o600) and (slot/'.bootstrap-stage').read_text().strip()=='nologin_roles_committed'
           marker['scratch']=pathlib.Path('/run/alegria-neon-newprod-deploy').is_dir()
           marker['prior_release_listener']=listening['tcp/18086']
           if marker['.transport-private.pem']:

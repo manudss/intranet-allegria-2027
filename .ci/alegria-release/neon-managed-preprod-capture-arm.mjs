@@ -7,12 +7,12 @@ const hook=origin+'/_alegria-neon-preprod-verification';
 const issuer='https://ep-falling-boat-bhax47ko.neonauth.c-10.eu-central-1.aws.neon.tech/allegria_auth_preprod/auth';
 const events=['send.magic_link','send.otp','user.before_create'];
 const key=process.env.NEON_MANAGED_PREPROD_API_KEY;
-const mode='link';
+const mode='otp';
 async function api(method,p,body) {
   const r=await fetch(base+p,{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),
     headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
   if(!r.ok) throw new Error(`${method} ${p.slice(path.length)} code ${r.status}`);
-  return r.json();
+  const raw=await r.text();return raw?JSON.parse(raw):{};
 }
 const setting=()=>api('GET',path+'/email_and_password');
 const capture=()=>api('GET',path+'/webhooks');

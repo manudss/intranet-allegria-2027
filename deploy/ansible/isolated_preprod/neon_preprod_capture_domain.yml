@@ -1,0 +1,62 @@
+---
+- name: After the exact seed succeeds, allow the whole test domain in the signed callback
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-neon-managed-preprod-capture
+    previous: '{{ lookup("ansible.builtin.file", "neon-preprod-capture-seed.sha256") }}'
+    next: '{{ lookup("ansible.builtin.file", "neon-preprod-capture-domain.sha256") }}'
+  tasks:
+    - name: Place new public callback source in the dedicated path
+      ansible.builtin.copy:
+        src: neon-preprod-capture-domain.mjs
+        dest: '{{ root }}/capture.domain.candidate.mjs'
+        owner: root
+        group: root
+        mode: '0644'
+        force: false
+    - name: Replace the callback only; prove the mounted code and exact endpoint then roll back on failure
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+        exec 9>/run/alegria-edge-update.lock
+        flock -n 9
+        caddy_hash=b163869a6af00cfb5ef14207c47a161da4971c978c5336b62ea14c9da667b44c
+        test "$(sha256sum /etc/caddy/Caddyfile|cut -d ' ' -f1)" = "$caddy_hash"
+        root=/opt/alegria-neon-managed-preprod-capture
+        name=alegria-neon-managed-preprod-capture
+        docker=(/usr/bin/docker --host unix:///var/run/docker.sock)
+        live="$root/capture.mjs"
+        candidate="$root/capture.domain.candidate.mjs"
+        test "$(sha256sum "$live"|cut -d ' ' -f1)" = "$EXPECT_PREVIOUS"
+        test "$(sha256sum "$candidate"|cut -d ' ' -f1)" = "$EXPECT_NEXT"
+        test "$("${docker[@]}" inspect --type container --format '{% raw %}{{index .Config.Labels "alegria.scope"}} {{.State.Running}}{% endraw %}' "$name")" = 'managed-preprod-capture-v1 true'
+        cp -p -- "$live" "$root/capture.seed.domain.previous.mjs"
+        rollback() {
+          install -m0644 -- "$root/capture.seed.domain.previous.mjs" "$root/.capture.restore.mjs"
+          mv -f -- "$root/.capture.restore.mjs" "$live"
+          "${docker[@]}" restart "$name" >/dev/null
+        }
+        trap rollback ERR
+        mv -f -- "$candidate" "$live"
+        "${docker[@]}" restart "$name" >/dev/null
+        test "$("${docker[@]}" exec "$name" /usr/local/bin/node -e 'console.log(require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync("/capture.mjs")).digest("hex"))')" = "$EXPECT_NEXT"
+        passed=false
+        for n in 1 2 3 4 5; do
+          if test "$(curl --silent --max-time 4 --output /dev/null --write-out '%{http_code}' --request POST --header 'Content-Type: application/json' --data '{}' --resolve test-intranet.alegria2027.fr:443:127.0.0.1 https://test-intranet.alegria2027.fr/_alegria-neon-preprod-verification)" = 401; then passed=true; break; fi
+          sleep 1
+        done
+        test "$passed" = true
+        test "$(sha256sum /etc/caddy/Caddyfile|cut -d ' ' -f1)" = "$caddy_hash"
+        trap - ERR
+        echo 'Updated exact capture code, no edge config change, unsigned receiver request declined; no mail submitted.'
+      args:
+        executable: /bin/bash
+      environment:
+        EXPECT_PREVIOUS: '{{ previous }}'
+        EXPECT_NEXT: '{{ next }}'
+      register: decision
+    - ansible.builtin.debug:
+        msg: '{{ decision.stdout }}'

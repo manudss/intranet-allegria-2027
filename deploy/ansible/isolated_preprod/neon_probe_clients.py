@@ -15,8 +15,8 @@ def main():
     n1,n2=sorted(g.NEIGHBORS)
     sql='''SELECT
       CASE datname WHEN %s THEN 'new' WHEN %s THEN 'neighbor-1' WHEN %s THEN 'neighbor-2' ELSE 'provider-or-other' END,
-      CASE WHEN usename=%s THEN 'owner' WHEN usename IN (%s,%s) THEN 'restricted' WHEN usename='neon_service' THEN 'neon-service' WHEN usename IS NULL THEN 'hidden' ELSE 'other' END,
-      CASE application_name WHEN 'alegria_ovh_provision_once' THEN 'our-action' WHEN 'alegria_ovh_qualification_readonly' THEN 'our-readiness' WHEN '' THEN 'unset' ELSE 'other' END,
+      CASE WHEN usename=%s THEN 'owner' WHEN usename IN (%s,%s) THEN 'restricted' WHEN usename='neon_service' THEN 'neon-service' WHEN usename='cloud_admin' AND datname='postgres' AND client_addr IN ('127.0.0.1'::inet,'::1'::inet) AND state='idle' AND xact_start IS NULL THEN 'documented-neon-system' WHEN usename='cloud_admin' THEN 'unexpected-cloud-admin-shape' WHEN usename IS NULL THEN 'hidden' ELSE 'other' END,
+      CASE application_name WHEN 'compute_ctl:compute_activity_monitor' THEN 'provider-compute-activity' WHEN 'compute_ctl:compute_liveness_monitor' THEN 'provider-compute-liveness' WHEN 'compute_ctl:compute_monitor' THEN 'provider-compute-monitor' WHEN 'vm-monitor' THEN 'provider-vm-monitor' WHEN 'postgres-exporter' THEN 'provider-exporter' WHEN 'alegria_ovh_provision_once' THEN 'our-action' WHEN 'alegria_ovh_qualification_readonly' THEN 'our-readiness' WHEN '' THEN 'unset' ELSE 'other' END,
       CASE WHEN state IN ('active','idle','idle in transaction') THEN state ELSE 'unknown' END,
       CASE WHEN client_addr IS NULL THEN 'local-or-hidden' ELSE 'network' END,
       CASE WHEN backend_start>clock_timestamp()-interval '15 seconds' THEN 'under-15s'
@@ -32,6 +32,7 @@ def main():
             stats=c.execute(sql,(p.DB,n1,n2,g.OWNER,p.MIGRATE,p.RUNTIME)).fetchall()
             print(f'Client metadata sample {i+1}: {sum(r[-1] for r in stats)} total.',flush=True)
             for r in stats: print(' / '.join(map(str,r)),flush=True)
+            g.require(all(r[1]=='documented-neon-system' for r in stats),'unexpected non-platform client; no mutation permitted')
 
 
 if __name__=='__main__':

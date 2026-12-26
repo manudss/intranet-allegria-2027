@@ -1,1 +1,2 @@
 Read-only probe after the no-clients guard stopped run 51925076170.
+Read-only classification against exact documented cloud_admin/loopback/postgres/idle tuple; still no mutation.

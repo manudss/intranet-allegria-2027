@@ -1,0 +1,80 @@
+name: Publish only images for the read-only managed receiver rehearsal
+on:
+  push:
+    branches: [review/alegria-main-receiver-rehearsal-publish-dec26]
+    paths: ['.github/workflows/alegria-main-receiver-rehearsal-images.yml']
+permissions:
+  actions: read
+  contents: read
+  packages: write
+concurrency:
+  group: alegria-main-receiver-rehearsal-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-main-receiver-rehearsal-publish-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    env:
+      RELEASE_SHA: 3603fe8a912e33aedc6b9831f83d6505d1ccda78
+      RELEASE_BRANCH: review/alegria-managed-main-receiver-dec26
+      CI_RUN: '51969147014'
+      IMAGE: ghcr.io/manudss/intranet-allegria-2027-preproduction
+    steps:
+      - name: Require source branch pin and green exact ordinary CI before packaging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$RELEASE_BRANCH" --jq .object.sha)" == "$RELEASE_SHA" ]]
+          data=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN")
+          jq -e --arg sha "$RELEASE_SHA" --arg branch "$RELEASE_BRANCH" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_branch==$branch and .head_repository.full_name==$repo and .name=="CI" and .event=="push"' <<< "$data" > "$RUNNER_TEMP/ci-bound.json"
+          if [[ "$(jq -r .status <<< "$data")" != completed ]]; then
+            timeout 900 gh run watch "$CI_RUN" --repo "$GITHUB_REPOSITORY" --interval 25 --exit-status
+          fi
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN" --jq .conclusion)" == success ]]
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Build and publish both independently pinned images, no host or database access
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$(git rev-parse HEAD)" == "$RELEASE_SHA" ]]
+          state=$(mktemp -d "$RUNNER_TEMP/candidate.XXXXXXXX")
+          trap 'docker logout ghcr.io || true; rm -rf -- "$state"' EXIT
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
+          for component in runtime migration; do
+            target=$component
+            if [[ "$target" == migration ]]; then target=build; fi
+            tag="$IMAGE:managed-main-rehearsal-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$component"
+            if skopeo inspect --raw --authfile "$HOME/.docker/config.json" "docker://$tag" > "$state/preexisting" 2> "$state/registry-check"; then
+              echo 'Candidate tag already exists.'; exit 2
+            fi
+            grep -Fqi 'manifest unknown' "$state/registry-check" || { echo 'Cannot establish tag absence.'; exit 2; }
+            docker buildx build --platform linux/amd64 --target "$target" -f Dockerfile.preview --provenance=false --sbom=false \
+              --label "org.opencontainers.image.revision=$RELEASE_SHA" \
+              --label "org.opencontainers.image.title=alegria-ovh-durable-$component" \
+              --tag "$tag" --push --metadata-file "$state/$component.meta.json" .
+            digest=$(jq -er '."containerimage.digest"|select(test("^sha256:[a-f0-9]{64}$"))' "$state/$component.meta.json")
+            skopeo inspect --raw --authfile "$HOME/.docker/config.json" "docker://$IMAGE@$digest" > "$state/$component.manifest.json"
+            [[ "sha256:$(sha256sum "$state/$component.manifest.json" | cut -d' ' -f1)" == "$digest" ]]
+            conf=$(jq -er '.config.digest|select(test("^sha256:[a-f0-9]{64}$"))' "$state/$component.manifest.json")
+            jq -cn --arg ref "$IMAGE@$digest" --arg digest "$digest" --arg config "$conf" '{ref:$ref,manifest_digest:$digest,config_digest:$config}' > "$state/$component.json"
+          done
+          tree=$(git rev-parse 'HEAD^{tree}')
+          jq -cn --arg schema alegria-managed-main-rehearsal-v1 --arg source "$RELEASE_SHA" --arg tree "$tree" --arg run "$GITHUB_RUN_ID" --arg ci "$CI_RUN" \
+            --slurpfile runtime "$state/runtime.json" --slurpfile migration "$state/migration.json" \
+            '{schema:$schema,source:$source,tree:$tree,run:$run,ci:$ci,images:{runtime:$runtime[0],migration:$migration[0]}}' > "$RUNNER_TEMP/managed-main-rehearsal.json"
+          jq -r '.images|to_entries[]|"\(.key): \(.value.ref)"' "$RUNNER_TEMP/managed-main-rehearsal.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: alegria-managed-main-rehearsal-${{ github.run_id }}
+          path: ${{ runner.temp }}/managed-main-rehearsal.json
+          if-no-files-found: error
+          retention-days: 7

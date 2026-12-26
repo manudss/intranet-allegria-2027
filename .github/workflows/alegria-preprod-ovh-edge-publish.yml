@@ -1,0 +1,36 @@
+name: Alegria isolated OVH expose and verify three test HTTPS hosts
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [deploy/ansible/isolated_preprod/edge-publish-approved-once.txt]
+permissions:
+  contents: read
+concurrency:
+  group: alegria-isolated-preprod-readiness
+  cancel-in-progress: false
+jobs:
+  attest:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install locked Ansible core
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ansible-ovh"
+          "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
+      - name: Enable reviewed three-test-host configuration only
+        env:
+          ISOLATED_OVH_SSH_PRIVATE_KEY: ${{ secrets.ISOLATED_OVH_SSH_PRIVATE_KEY }}
+          ISOLATED_OVH_SSH_HOST_PIN: ${{ secrets.ISOLATED_OVH_SSH_HOST_PIN }}
+          ISOLATED_EDGE_STAGE: exact-test-hosts-only
+        run: |
+          test "$(cat deploy/ansible/isolated_preprod/edge-publish-approved-once.txt)" = 51929709890
+          python3 deploy/ansible/isolated_preprod/edge_verify.py dns
+          bash deploy/ansible/isolated_preprod/edge_run.sh
+      - name: Verify the three public HTTPS routes from outside the VPS
+        run: python3 deploy/ansible/isolated_preprod/edge_verify.py verify

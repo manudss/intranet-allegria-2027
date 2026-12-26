@@ -89,3 +89,61 @@
       register: after_stage
       changed_when: false
       failed_when: after_stage.stdout | trim | length != 0
+    - name: Activate only the reviewed test routes with a safe stop on failure
+      when: mode == 'exact-test-hosts-only'
+      block:
+        - name: Record package Caddyfile before first activation
+          ansible.builtin.copy:
+            remote_src: true
+            src: /etc/caddy/Caddyfile
+            dest: /etc/caddy/alegria-candidate/package-original.caddy
+            owner: root
+            group: root
+            mode: '0644'
+            force: false
+        - name: Install the separately staged three-host configuration
+          ansible.builtin.copy:
+            remote_src: true
+            src: '{{ edge_candidate }}'
+            dest: /etc/caddy/Caddyfile
+            owner: root
+            group: root
+            mode: '0644'
+        - name: Validate the exact installed configuration using the Caddy account
+          ansible.builtin.command:
+            argv: ['/usr/sbin/runuser','--user','caddy','--','/usr/bin/caddy','validate','--config','/etc/caddy/Caddyfile','--adapter','caddyfile']
+          changed_when: false
+        - name: Start the test-only edge
+          ansible.builtin.systemd_service:
+            name: caddy.service
+            enabled: true
+            state: started
+        - name: Confirm fresh local Caddy listener before independent public HTTPS checks
+          ansible.builtin.wait_for:
+            host: 127.0.0.1
+            port: 443
+            timeout: 20
+        - name: Confirm runtime still responds privately after starting test HTTPS
+          ansible.builtin.uri:
+            url: http://127.0.0.1:18081/health
+            status_code: [200]
+            follow_redirects: none
+            use_proxy: false
+          changed_when: false
+      rescue:
+        - name: Stop and disable only the newly introduced Caddy unit
+          ansible.builtin.systemd_service:
+            name: caddy.service
+            state: stopped
+            enabled: false
+        - name: Restore the previously inactive package configuration
+          ansible.builtin.copy:
+            remote_src: true
+            src: /etc/caddy/alegria-candidate/package-original.caddy
+            dest: /etc/caddy/Caddyfile
+            owner: root
+            group: root
+            mode: '0644'
+        - name: Stop instead of opening anything else
+          ansible.builtin.fail:
+            msg: Test-only edge could not be safely started; no service was left listening.

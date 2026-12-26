@@ -112,7 +112,12 @@ def deploy(mode):
         run(*D,'pull','--platform','linux/amd64',REF,t=330)
         fmt='{{.Id}} {{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{json .RepoDigests}}'
         actual,platform,source,repos=run(*D,'image','inspect','--format',fmt,REF).split(' ',3)
-        need(actual==CONFIG and platform=='linux/amd64' and source==SOURCE and REF in json.loads(repos),'runtime_image_attestation')
+        # The existing OVH runtime uses the containerd image store. Docker can report
+        # the manifest rather than the configuration as its local image ID.
+        need(actual in (CONFIG,MANIFEST),'exact_runtime_local_digest')
+        need(platform=='linux/amd64','exact_runtime_platform')
+        need(source==SOURCE,'exact_runtime_revision_label')
+        need(REF in json.loads(repos),'exact_runtime_repository_digest')
         phase='start loopback application only with the retained broker'
         W.mkdir(mode=0o700)
         put(W/'edge-before-18089.caddy',before)
@@ -125,7 +130,8 @@ def deploy(mode):
         def compose(*args,t=20):subprocess.run([*command,*args],env=env,capture_output=True,check=True,timeout=t)
         compose('config','--quiet')
         compose('up','-d','--no-build','--pull','never','--wait','--wait-timeout','120',t=145)
-        need(healthy(SERVICE) and run(*D,'inspect','--format','{{.Image}} {{.Config.Image}}',SERVICE)==CONFIG+' '+REF,'exact_running_candidate')
+        running,requested=run(*D,'inspect','--format','{{.Image}} {{.Config.Image}}',SERVICE).split()
+        need(healthy(SERVICE) and running in (CONFIG,MANIFEST) and requested==REF,'exact_running_candidate')
         phase='same host front and auth read-only probe'
         candidate={**previous,HOST:site(HOST,PORT)}
         need(candidate[HOST]!=previous[HOST],'new_front_is_distinct')

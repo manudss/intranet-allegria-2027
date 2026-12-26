@@ -1,0 +1,16 @@
+---
+- name: Read only the redacted recent volunteer request window
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Collect public-safe candidate status without printing secrets
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -B, '-']
+        stdin: '{{ lookup("ansible.builtin.file", "neon_managed_volunteer_recent_logs.py") }}'
+      register: receipt
+      changed_when: false
+    - name: Report the private candidate status and edge guard
+      ansible.builtin.debug:
+        msg: '{{ receipt.stdout | from_json }}'

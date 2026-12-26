@@ -1,0 +1,38 @@
+---
+- name: Inventory the exact OVH host before restoring the three auxiliary applications
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Bind the read-only phase to the fixed host and SSH transport
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','ISOLATED_EDGE_STAGE') == 'annex-inventory-only'
+    - name: Inspect only aggregate headroom, ports, existing project volumes and edge matches
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3','-']
+        stdin: |
+          import json, pathlib, shutil, subprocess, os
+          def output(*cmd):
+              return subprocess.check_output(cmd, text=True).strip()
+          mem = {k.strip():int(v.split()[0])//1024 for k,v in (x.split(':',1) for x in pathlib.Path('/proc/meminfo').read_text().splitlines()) if k in ('MemTotal','MemAvailable','SwapTotal','SwapFree')}
+          listening = {}
+          for protocol, ports in [('tcp',(25,80,443,465,18080,18081,18082,18083,18085,18086)),('udp',(10000,))]:
+              for port in ports:
+                  listening[f'{protocol}/{port}'] = bool(output('ss','-H','-l','-t' if protocol=='tcp' else '-u','-n',f'sport = :{port}'))
+          conf = json.loads(output('/usr/bin/caddy','adapt','--config','/etc/caddy/Caddyfile','--adapter','caddyfile'))
+          hosts = sorted(h for s in conf['apps']['http']['servers'].values() for r in s.get('routes',[]) for m in r.get('match',[]) for h in m.get('host',[]))
+          assert hosts == ['test-intranet.alegria2027.fr','test-m.alegria2027.fr','test-site.alegria2027.fr']
+          states = {k:pathlib.Path(k).exists() for k in ('/opt/alegria-cloud','/opt/alegria-visio','/opt/alegria-mailpit','/var/lib/alegria-cloud','/var/lib/alegria-visio-pilot','/var/lib/alegria-mailpit','/opt/alegria-production')}
+          names = [n for n in output('docker','volume','ls','--format','{{.Name}}').splitlines() if n.startswith(('alegria-cloud','alegria-visio','alegria-mailpit','alegria-production'))]
+          print(json.dumps({'memory_mib':mem,'disk_available_gib':shutil.disk_usage('/var/lib/docker').free//2**30,'cores':os.cpu_count(),'listeners':listening,'only_test_hosts':hosts,'state_paths_present':states,'matching_named_volumes':len(names)},sort_keys=True))
+      vars:
+        ansible_python_interpreter: /usr/bin/python3
+      register: inventory_read
+      changed_when: false
+    - name: Print the bounded resource and service summary only
+      ansible.builtin.debug:
+        var: inventory_read.stdout

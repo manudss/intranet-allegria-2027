@@ -1,0 +1,1 @@
+Read-only aggregate inventory after successful test HTTPS.

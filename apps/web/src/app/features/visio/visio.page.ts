@@ -8,24 +8,41 @@ import { openMeetingFrame } from './meeting-frame';
   template: `<main>
     <h1>Visio Alegria</h1>
     @if (origin) {
-      <button type="button" (click)="start()" [disabled]="loading()">Ouvrir un salon</button>
+      <button class="primary" type="button" (click)="start()" [disabled]="loading()">Ouvrir un salon</button>
       @if (invitationsEnabled) {
-      <form (submit)="join($event, code.value)">
+      <form class="join" (submit)="join($event, code.value)">
         <label for="visio-code">Code de salon</label>
-        <input #code id="visio-code" type="text" maxlength="128" autocomplete="off" spellcheck="false">
-        <button type="submit" [disabled]="loading()">Rejoindre</button>
+        <div class="join-fields">
+          <input #code id="visio-code" type="text" maxlength="128" autocomplete="off" spellcheck="false" required>
+          <button type="submit" [disabled]="loading()">Rejoindre</button>
+        </div>
       </form>
       }
       @if (invitation()) {
-        <p>Code valable 30 minutes pour un autre membre de l’équipe autorisé :</p>
-        <input aria-label="Code à transmettre" [value]="invitation()" readonly>
+        <div class="invitation">
+          <label for="visio-invitation">Code à transmettre</label>
+          <input id="visio-invitation" [value]="invitation()" aria-describedby="visio-invitation-help" readonly>
+          <small id="visio-invitation-help">Valable 30 minutes pour un autre membre de l’équipe autorisé.</small>
+        </div>
       }
       @if (loading()) { <p role="status">Préparation du salon…</p> }
       @if (error()) { <p role="alert">{{ error() }}</p> }
       <div #room class="room"></div>
     } @else { <p>La visio n’est pas encore activée.</p> }
   </main>`,
-  styles: [`.room:not(:empty) { margin-top: 1rem; min-height: 65vh; }`],
+  styles: [`
+    main { max-width: 72rem; padding: 1rem; margin-inline: auto; color: var(--tui-text-primary, #221a1f); }
+    h1 { margin-block: 0 1.25rem; }
+    .join, .invitation { display: grid; gap: .5rem; margin-block: 1rem; max-width: 32rem; }
+    .join-fields { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .join-fields input { flex: 1 1 12rem; min-width: 0; }
+    button, input { box-sizing: border-box; color: inherit; font: inherit; padding: .55rem .8rem;
+      border: 1px solid var(--tui-border-normal, #a39aa0); border-radius: .4rem; background: var(--tui-background-base, #fff); }
+    button { cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .65; }
+    button.primary { color: var(--tui-text-primary-on-accent-1, #fff); background: var(--tui-background-accent-1, #a21a46); border-color: transparent; }
+    .room:not(:empty) { margin-top: 1rem; min-height: 65vh; }
+  `],
 })
 export class VisioPage {
   protected readonly origin = configuredJitsiOrigin();

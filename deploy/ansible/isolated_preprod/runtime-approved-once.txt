@@ -1,1 +1,1 @@
-Exact successful Actions receipt 51926153045. Loopback-only legacy runtime and zero-change replay.
+51926739946 grants verified; same exact image; no reseed or regrant

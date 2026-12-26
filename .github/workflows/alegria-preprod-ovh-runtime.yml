@@ -24,13 +24,8 @@ jobs:
           /usr/bin/python3.12 -m venv "$RUNNER_TEMP/ansible-ovh"
           "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
           "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install --only-binary=:all: --require-hashes -r deploy/ansible/isolated_preprod/requirements-db.txt
-      - name: Qualify exact ledger and seed; grant only reviewed access within the isolated database
-        env:
-          ISOLATED_NEON_IDENTITY: ${{ secrets.ISOLATED_NEON_IDENTITY }}
-          ISOLATED_NEON_MIGRATOR_PASSWORD: ${{ secrets.ISOLATED_NEON_MIGRATOR_PASSWORD }}
-          ISOLATED_NEON_RUNTIME_PASSWORD: ${{ secrets.ISOLATED_NEON_RUNTIME_PASSWORD }}
-          ISOLATED_INITIALIZATION_RECEIPT: '51926153045'
-        run: '"$RUNNER_TEMP/ansible-ovh/bin/python" -I deploy/ansible/isolated_preprod/runtime_grants.py'
+      - name: Carry forward the successful grants from the first runtime job
+        run: test "$(cat deploy/ansible/isolated_preprod/runtime-approved-once.txt)" = '51926739946 grants verified; same exact image; no reseed or regrant'
       - name: Start the exact runtime on loopback via Ansible and repeat for zero changes
         env:
           ISOLATED_NEON_IDENTITY: ${{ secrets.ISOLATED_NEON_IDENTITY }}

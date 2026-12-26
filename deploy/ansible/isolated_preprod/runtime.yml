@@ -82,7 +82,9 @@
     - name: Require historical binary, architecture and startup command
       ansible.builtin.assert:
         that:
-          - (manifest.stdout | from_json | first).Id == config_sha
+          - (manifest.stdout | from_json | first).Id in [config_sha, image.split('@')[1]]
+          - image in (manifest.stdout | from_json | first).RepoDigests
+          - ((manifest.stdout | from_json | first).Descriptor | default({}, true)).get('digest', image.split('@')[1]) == image.split('@')[1]
           - (manifest.stdout | from_json | first).Architecture == 'amd64'
           - (manifest.stdout | from_json | first).Os == 'linux'
           - (manifest.stdout | from_json | first).Config.Cmd == ['node','dist/apps/api/main.js']

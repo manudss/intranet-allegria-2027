@@ -1,1 +1,1 @@
-Read-only aggregate inventory after successful test HTTPS.
+Read-only aggregate inventory after test HTTPS; Docker formatting kept literal in Ansible.

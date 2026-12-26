@@ -27,7 +27,8 @@
           hosts = sorted(h for s in conf['apps']['http']['servers'].values() for r in s.get('routes',[]) for m in r.get('match',[]) for h in m.get('host',[]))
           assert hosts == ['test-intranet.alegria2027.fr','test-m.alegria2027.fr','test-site.alegria2027.fr']
           states = {k:pathlib.Path(k).exists() for k in ('/opt/alegria-cloud','/opt/alegria-visio','/opt/alegria-mailpit','/var/lib/alegria-cloud','/var/lib/alegria-visio-pilot','/var/lib/alegria-mailpit','/opt/alegria-production')}
-          names = [n for n in output('docker','volume','ls','--format','{{.Name}}').splitlines() if n.startswith(('alegria-cloud','alegria-visio','alegria-mailpit','alegria-production'))]
+          docker_volume_format = chr(123)*2 + '.Name' + chr(125)*2
+          names = [n for n in output('docker','volume','ls','--format',docker_volume_format).splitlines() if n.startswith(('alegria-cloud','alegria-visio','alegria-mailpit','alegria-production'))]
           print(json.dumps({'memory_mib':mem,'disk_available_gib':shutil.disk_usage('/var/lib/docker').free//2**30,'cores':os.cpu_count(),'listeners':listening,'only_test_hosts':hosts,'state_paths_present':states,'matching_named_volumes':len(names)},sort_keys=True))
       vars:
         ansible_python_interpreter: /usr/bin/python3

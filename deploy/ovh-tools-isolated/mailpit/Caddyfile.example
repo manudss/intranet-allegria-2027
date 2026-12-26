@@ -1,0 +1,25 @@
+# Read/review first. This site block is not loaded by any deployment workflow.
+# Dedicated test hostname. Upstream is the isolated Mailpit's browser HTTP listener.
+{$MAILPIT_BROWSER_HOST} {
+	route {
+		@auth path /oauth2/signin /oauth2/start /oauth2/callback /oauth2/signout
+		reverse_proxy @auth {$MAILPIT_GATE_UPSTREAM:127.0.0.1:19443}
+		@internal path /internal /internal/* /oauth2 /oauth2/*
+		respond @internal 404
+		forward_auth {$MAILPIT_GATE_UPSTREAM:127.0.0.1:19443} {
+			uri /internal/authorize
+			@needsLogin {
+				status 401
+			}
+			handle_response @needsLogin {
+				@wantsPage header Accept *text/html*
+				redir @wantsPage /oauth2/signin 303
+				respond 401
+			}
+		}
+		reverse_proxy {$MAILPIT_BROWSER_UPSTREAM:127.0.0.1:18091} {
+			header_up -Cookie
+			header_up -Authorization
+		}
+	}
+}

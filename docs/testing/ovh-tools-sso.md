@@ -16,14 +16,18 @@ This change is an API-side candidate, not an installation. No tool flag is enabl
 ## Jitsi
 
 - Configure `ALEGRIA_JITSI_SSO_ENABLED`, `ALEGRIA_JITSI_DOMAIN`, `ALEGRIA_JITSI_APP_ID`, `ALEGRIA_JITSI_AUDIENCE` and `ALEGRIA_JITSI_APP_SECRET` only after checking the installed Jitsi/Prosody issuer, audience, subject/domain, room match and guest policy. The secret is server-side only and distinct from the Nextcloud credentials. Do not pass a Neon token to Jitsi.
-- Same-origin `POST /api/sso/team/jitsi/rooms` allocates a new room and issues a token for that room for 90 seconds. No launcher or invite flow is included. Decide whether guests can join, who may start or moderate a room, and how a second authorized participant joins the same room before wiring the launcher. Verify the installed Jitsi stack with two browsers, real meeting/media, and denial without valid session and entitlement. The short lifetime limits new token use; it does not actively remove participants from a running meeting.
+- Same-origin `POST /api/sso/team/jitsi/rooms` allocates a new room and issues a token for that room for 90 seconds. An isolated frame launcher is included; intranet navigation and an invite flow are not. Decide whether guests can join, who may start or moderate a room, and how a second authorized participant joins the same room before wiring the launcher. Verify the installed Jitsi stack with two browsers, real meeting/media, and denial without valid session and entitlement. The short lifetime limits new token use; it does not actively remove participants from a running meeting.
 
 ## Mailpit web
 
 - Install a dedicated OIDC-aware gateway in front of the human mailbox on its own HTTPS host. Mailpit itself offers HTTP authentication, not a Neon integration. Register a separate confidential Neon OAuth client with exact `/oauth2/callback`, PKCE S256 and `openid profile email`. The API expects `ALEGRIA_MAILPIT_OIDC_ENABLED`, `ALEGRIA_MAILPIT_OIDC_CLIENT_ID`, `ALEGRIA_MAILPIT_OIDC_CALLBACK` and a private `ALEGRIA_MAILPIT_ACCESS_TOKEN` distinct from Nextcloud's. The client secret stays with the gateway.
-- The gateway must verify the precise issuer, audience, signature, expiration and nonce (using UserInfo if required) and call `POST /api/sso/team/entitlements/mailpit` with the validated issuer and subject. Do not trust browser-supplied identity or put the bridge secret in browser cookies/JavaScript. Deny access when the gate is unavailable. No gateway is installed or configured by this patch.
+- The gateway must verify the precise issuer, audience, signature, expiration and nonce (using UserInfo if required) and call `POST /api/sso/team/entitlements/mailpit` with the validated issuer and subject. Do not trust browser-supplied identity or put the bridge secret in browser cookies/JavaScript. Deny access when the gate is unavailable. A single-process isolated gateway and Caddy example are included, but no real gateway is installed or activated by this patch.
 - Cover the whole browser-facing host, including static files, message previews/downloads, the web UI's API calls and the WebSocket upgrade. Both UI and API share Mailpit's HTTP listener; deny direct/unprotected access and ensure a separate existing machine route cannot bypass the web policy. Preserve the original Host when proxying. Leave SMTP and the private machine API with their existing routes and credentials. Document how the gateway treats an already-open WebSocket after revocation; a gate at connection establishment alone cannot evict active connections.
 - On a disposable Mailpit instance, verify sign-in with an entitled user, denial without entitlement and after its removal, no anonymous API/attachment access, and live notification of a new test message. Verify the existing machine API and SMTP separately. `https://mailpit.axllent.org/docs/configuration/proxy/` and `https://mailpit.axllent.org/docs/configuration/http/` cover the HTTP listener and proxy requirements.
+
+## Isolated adapter code
+
+See [the adapter notes](../../deploy/ovh-tools-isolated/README.md) for the Mailpit gateway, Nextcloud policy connector and Jitsi frame launcher. These do not change any live configuration.
 
 ## Evidence
 
@@ -34,4 +38,4 @@ npx vitest run --config apps/api/vitest.config.mts apps/api/src/app/core/auth
 npx tsc --noEmit -p apps/api/tsconfig.app.json
 ```
 
-The local tests use a Nest loopback server with fictional identities and a provider fixture, plus a disposable PostgreSQL-compatible database for the migration and access query. They do not run the installed Nextcloud/Jitsi/Mailpit stacks, contact Neon, authorize production rollout, or verify live session revocation.
+The local tests use a Nest loopback server with fictional identities and a provider fixture, plus a disposable PostgreSQL-compatible database for the migration and access query. They do not contact Neon, authorize production rollout, or verify native production session revocation. The separate gateway smoke can exercise disposable Mailpit and Caddy binaries; Nextcloud and Jitsi need their real integration checks.

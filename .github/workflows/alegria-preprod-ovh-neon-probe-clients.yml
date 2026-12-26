@@ -1,0 +1,30 @@
+name: Alegria isolated OVH preproduction client-session metadata (read-only)
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [deploy/ansible/isolated_preprod/probe-clients-ready.txt]
+permissions:
+  contents: read
+concurrency:
+  group: alegria-isolated-preprod-readiness
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Verify locked client dependencies
+        run: |
+          set -euo pipefail
+          /usr/bin/python3.12 -m venv "$RUNNER_TEMP/alegria-neon"
+          "$RUNNER_TEMP/alegria-neon/bin/pip" --disable-pip-version-check install --only-binary=:all: --require-hashes -r deploy/ansible/isolated_preprod/requirements-db.txt
+      - name: Observe three bounded metadata samples without writing
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          ISOLATED_NEON_IDENTITY: ${{ secrets.ISOLATED_NEON_IDENTITY }}
+        run: '"$RUNNER_TEMP/alegria-neon/bin/python" -I deploy/ansible/isolated_preprod/neon_probe_clients.py'

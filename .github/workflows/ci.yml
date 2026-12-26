@@ -92,6 +92,9 @@ jobs:
           address=$(docker port "$instance" 5432/tcp)
           [[ "$address" =~ ^127\.0\.0\.1:([1-9][0-9]{3,4})$ ]]
           export OVH_VOLUNTEER_FIXTURE_PORT="${BASH_REMATCH[1]}"
+          bridge_ip=$(docker inspect --format '{{ (index .NetworkSettings.Networks "bridge").IPAddress }}' "$instance")
+          [[ "$bridge_ip" =~ ^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)[0-9.]+$ ]]
+          export OVH_VOLUNTEER_FIXTURE_SERVER_IP="$bridge_ip"
           docker exec -i "$instance" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE fixture_migrator LOGIN;
           CREATE ROLE fixture_runtime LOGIN;

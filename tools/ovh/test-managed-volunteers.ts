@@ -1,6 +1,7 @@
 // Destructive only within the explicitly named localhost disposable fixture database.
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
+import { isIPv4 } from 'node:net';
 import { DataSource, type QueryRunner } from 'typeorm';
 import dataSource from '../../apps/api/src/database/typeorm.config';
 import { applyOvhDurableSql } from '../../apps/api/src/database/apply-ovh-durable-sql';
@@ -12,6 +13,9 @@ import { AuthService, signupRestricted } from '../../apps/api/src/app/core/auth/
 const portText=process.env.OVH_VOLUNTEER_FIXTURE_PORT??'';
 assert(/^[1-9][0-9]{3,4}$/.test(portText) && Number(portText)>1024 && Number(portText)<65536);
 const opts = {type:'postgres' as const,host:'127.0.0.1',port:Number(portText),database:'volunteer_fixture',ssl:false,installExtensions:false};
+// CI's Docker port is published only on loopback, while PostgreSQL sees its exact bridge IP.
+const serverIp=process.env.OVH_VOLUNTEER_FIXTURE_SERVER_IP??opts.host;
+assert(isIPv4(serverIp) && (serverIp===opts.host || /^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)/.test(serverIp)));
 const runtime = 'fixture_runtime';
 const broker = 'alegria_auth_preprod_volunteer';
 const source = 'a'.repeat(40);
@@ -37,7 +41,7 @@ async function run() {
   const q = migrate.createQueryRunner();
   try {
     const [fixture] = await q.query(`SELECT current_database() db, session_user AS who, inet_server_addr()::text AS address, current_setting('alegria.test_cluster',true) AS scope`);
-    assert.deepEqual(fixture,{db:opts.database,who:'fixture_migrator',address:opts.host+'/32',scope:'isolated-managed-volunteer-v1'});
+    assert.deepEqual(fixture,{db:opts.database,who:'fixture_migrator',address:serverIp+'/32',scope:'isolated-managed-volunteer-v1'});
     await q.query(`CREATE TABLE public.ovh_neon_auth_durable_target(singleton boolean NOT NULL,purpose text NOT NULL,
       issuer text NOT NULL,origin text NOT NULL,capture_domain text NOT NULL,runtime_role text NOT NULL)`);
     await q.query(`INSERT INTO public.ovh_neon_auth_durable_target VALUES(true,'fictional-ovh-auth-durable-preprod',$1,$2,$3,$4)`,

@@ -1,0 +1,41 @@
+---
+- name: Reconcile failed Jitsi stage without altering any account or container
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Reject all but the bounded diagnosis after the organizer-step failure
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','OVH_ANNEX_PHASE') == 'jitsi-reconcile-readonly'
+    - name: Read only the dedicated project process, account artifact count and scoped sockets
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3','-I','-']
+        stdin: !unsafe |
+          import json,re,stat,subprocess
+          from pathlib import Path
+          p=Path('/var/lib/alegria-visio-pilot/data/storage/prosody')
+          accounts=sorted(p.glob('*/accounts/emmanuel.dat'))
+          svc=subprocess.check_output(['/usr/bin/docker','--host','unix:///var/run/docker.sock','ps','-a','--filter','label=com.docker.compose.project=alegria-visio-pilot','--format','{{.Label "com.docker.compose.service"}} {{.State}}'],text=True)
+          assert all(re.fullmatch(r'(jicofo|jvb|prosody|web) (created|exited|running|restarting|dead)',s) for s in svc.splitlines())
+          tcp=subprocess.check_output(['/usr/bin/ss','-H','-ltn','sport = :18082'],text=True)
+          udp=subprocess.check_output(['/usr/bin/ss','-H','-lun','sport = :10000'],text=True)
+          print(json.dumps({'services':sorted(svc.splitlines()),'prosody_store':p.is_dir() and not p.is_symlink(),
+            'known_organizer_count':len(accounts),'known_organizer_type_verified':len(accounts)==1 and stat.S_ISREG(accounts[0].lstat().st_mode),
+            'organizer_domain_expected':len(accounts)==1 and accounts[0].parent.parent.name.lower() in ('meet%2ejitsi','meet.jitsi'),
+            'boot_secret_absent':not Path('/run/alegria-visio/organizer-secret').exists(), 'web_port_open':bool(tcp.strip()), 'media_port_open':bool(udp.strip())},sort_keys=True))
+      register: reconcile
+      changed_when: false
+    - name: Report only the anonymous service and artifact status fields
+      ansible.builtin.debug:
+        var: reconcile.stdout
+    - name: Confirm the independent test API is unaffected
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false

@@ -1,0 +1,31 @@
+---
+- name: Place exactly the attested preproduction role credentials on the named host only
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-managed-neon-preprod
+    artifacts: '{{ lookup("ansible.builtin.env", "MANAGED_ROLE_ENVELOPE_DIR") }}'
+  tasks:
+    - name: Place authenticated ciphertext and nonsecret receipt temporarily
+      ansible.builtin.copy:
+        src: '{{ artifacts }}/{{ item }}'
+        dest: '{{ root }}/{{ item }}'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      no_log: true
+      loop: [alegria-managed-role-envelope.b64, alegria-managed-role-receipt.json]
+    - name: Unseal on the target host, retire only this key and never connect to a database
+      ansible.builtin.script: 'neon_managed_unseal.py {{ root }}/alegria-managed-role-envelope.b64 {{ root }}/alegria-managed-role-receipt.json'
+      args:
+        executable: /usr/bin/python3
+      register: outcome
+    - name: Clean the no-longer-needed host ciphertext duplicate
+      ansible.builtin.file:
+        path: '{{ root }}/alegria-managed-role-envelope.b64'
+        state: absent
+    - ansible.builtin.debug:
+        msg: '{{ outcome.stdout }}'

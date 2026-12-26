@@ -19,8 +19,8 @@ SERVICE='alegria-managed-volunteer-feedback-api-1'
 W=ROOT/'volunteer-feedback-v1'; SOCK=ROOT/'volunteer-v1/socket'
 phase='checked entrypoint'
 
-def protect(path,kind,owner,mode):
-    s=path.lstat();need(kind(s.st_mode) and s.st_uid==s.st_gid==owner and stat.S_IMODE(s.st_mode)==mode,'protected_path')
+def protect(path,kind,owner,mode,reason='protected_path'):
+    s=path.lstat();need(kind(s.st_mode) and s.st_uid==s.st_gid==owner and stat.S_IMODE(s.st_mode)==mode,reason)
 
 def put(path,data):
     with os.fdopen(os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600),'wb') as f:
@@ -98,9 +98,10 @@ def deploy(mode):
         edge(previous)
         phase='private candidate slot preflight'
         need(not os.path.lexists(W),'no_duplicate_stage')
-        protect(ROOT/'runtime.env',stat.S_ISREG,0,0o600)
-        protect(SOCK,stat.S_ISDIR,1000,0o750)
-        protect(SOCK/'provision.sock',stat.S_ISSOCK,1000,0o660)
+        protect(ROOT/'runtime.env',stat.S_ISREG,0,0o600,'protected_runtime_env')
+        # The proved broker setup calls mkdir(0750) under umask 0077.
+        protect(SOCK,stat.S_ISDIR,1000,0o700,'protected_existing_socket_directory')
+        protect(SOCK/'provision.sock',stat.S_ISSOCK,1000,0o660,'protected_existing_socket')
         need(not any(s.split()[3].rsplit(':',1)[-1]==str(PORT) for s in run('/usr/bin/ss','-H','-ltn').splitlines()),'unused_candidate_port')
         need(not run(*D,'ps','-aq','--filter','label=com.docker.compose.project=alegria-managed-volunteer-feedback'),'unused_candidate_project')
         mem=re.search(r'^MemAvailable:\s+(\d+)\s+kB',Path('/proc/meminfo').read_text(),re.M)

@@ -25,6 +25,10 @@ async function run(mode: string) {
       application: 'alegria', environment: 'preproduction', sql: 'committed' }) + '\n');
     return;
   }
+  if (mode === 'additive' && process.env.OVH_AUTH_ADDITIVE_PROFILE === 'managed-auth-v1') {
+    // Fresh managed installs first prove the historical bootstrap and apply this overlay only after seeding.
+    dataSource.setOptions({migrations:['apps/api/src/database/migrations/*.ts','apps/api/src/database/managed-migrations/*.ts']});
+  }
   await dataSource.initialize();
   const q = dataSource.createQueryRunner();
   let state = 'before-transaction';

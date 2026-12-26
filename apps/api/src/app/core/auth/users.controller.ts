@@ -6,6 +6,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Param,
   ParseIntPipe,
   Patch,
@@ -125,10 +126,12 @@ export class UsersController {
   @ApiOperation({ summary: 'Ajouter un bénévole, avec compte si un email est donné (ADMIN)' })
   @AccessModule('ADMIN')
   @Post('admin/volunteers')
+  @Header('Cache-Control', 'no-store')
   addVolunteer(
     @Body() body: { firstName?: string; lastName?: string; email?: string; phone?: string; createAccount?: boolean },
+    @Req() request: { user?: { id: number } },
   ) {
-    return this.usersService.addVolunteer(body ?? {});
+    return this.usersService.addVolunteer(body ?? {}, request.user?.id);
   }
 
   @ApiOperation({ summary: "Créer le compte d'une fiche bénévole (ADMIN)" })

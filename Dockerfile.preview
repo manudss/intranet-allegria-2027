@@ -33,6 +33,7 @@ COPY --from=build /app/dist/apps/family-portal ./dist/apps/family-portal
 COPY --from=build /app/dist/apps/web ./dist/apps/web
 COPY --from=build /app/dist/apps/site/browser ./dist/apps/site/browser
 COPY --from=build /app/dist/apps/mobile/browser ./dist/apps/mobile/browser
+COPY --from=build /app/deploy/ovh/managed-auth/volunteer-broker.mjs ./deploy/ovh/managed-auth/volunteer-broker.mjs
 ENV WEB_STATIC_DIR=/app/dist/apps/web/browser
 ENV EXTRA_STATIC_MOUNTS=site=/app/dist/apps/site/browser,m=/app/dist/apps/mobile/browser
 # Render fournit PORT ; l'API ecoute dessus (defaut 3000 en local).

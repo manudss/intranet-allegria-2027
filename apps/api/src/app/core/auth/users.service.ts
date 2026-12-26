@@ -1,6 +1,7 @@
-import { assertIdentityWritesEnabled } from './ovh-durable-auth';
+import { assertIdentityWritesEnabled, isDurableAuthCanary, isDurableSignupAddress } from './ovh-durable-auth';
+import { managedVolunteerWritesEnabled, provisionManagedVolunteer } from './ovh-volunteer-broker';
 import { randomBytes } from 'node:crypto';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../entities';
@@ -294,13 +295,40 @@ export class UsersService {
   }
 
   /** Ajoute un nouveau bénévole (fiche), avec compte si un email est donné. */
-  async addVolunteer(input: { firstName?: string; lastName?: string; email?: string; phone?: string; createAccount?: boolean }) {
+  async addVolunteer(input: { firstName?: string; lastName?: string; email?: string; phone?: string; createAccount?: boolean }, actorId?: number) {
     const firstName = String(input.firstName ?? '').trim().slice(0, 120);
     const lastName = String(input.lastName ?? '').trim().slice(0, 120);
     if (!firstName || !lastName) throw new BadRequestException('Prénom et nom obligatoires.');
     const email = String(input.email ?? '').trim() || null;
-    if (input.createAccount) assertIdentityWritesEnabled();
     const phone = String(input.phone ?? '').trim().slice(0, 40) || null;
+    if (input.createAccount !== undefined && typeof input.createAccount !== 'boolean') throw new BadRequestException('Choix de création de compte non valide.');
+    if (input.createAccount && !email) throw new BadRequestException('Un e-mail est nécessaire pour créer le compte.');
+    if (isDurableAuthCanary()) {
+      if (!managedVolunteerWritesEnabled()) throw new ServiceUnavailableException('L’ajout de bénévoles n’est pas activé sur cette préprod.');
+      if (!actorId || !Number.isSafeInteger(actorId)) throw new ForbiddenException('Compte administrateur requis.');
+      const address = email?.toLowerCase() ?? null;
+      if (input.createAccount && (!address || !isDurableSignupAddress(address))) {
+        throw new BadRequestException('Le compte doit utiliser une adresse valide en @test.alegria2027.fr.');
+      }
+      const [actor] = await this.usersRepository.query(`SELECT public.ovh_can_add_managed_volunteer($1,NULL) AS ok`, [actorId]);
+      if (actor?.ok !== true) throw new ForbiddenException('Compte administrateur de recette requis.');
+      if (input.createAccount && address) {
+        const [check] = await this.usersRepository.query(`SELECT public.ovh_can_add_managed_volunteer($1,$2) AS ok`, [actorId,address]);
+        if (check?.ok !== true) throw new ConflictException('Cette adresse est déjà liée à un compte ou à une fiche bénévole.');
+        const provisionalPassword = randomBytes(24).toString('base64url');
+        const created = await provisionManagedVolunteer({actorId,firstName,lastName,email:address,phone,password:provisionalPassword});
+        return {...created,provisionalPassword};
+      }
+      try {
+        const result = await this.usersRepository.query(`SELECT * FROM public.ovh_add_managed_volunteer($1,$2,$3,$4,$5,NULL)`,
+          [actorId,firstName,lastName,address,phone]) as {volunteer_id:number;user_id:number|null}[];
+        if (result.length !== 1 || !Number.isSafeInteger(result[0].volunteer_id) || result[0].user_id!==null)
+          throw new Error('No exact confirmed volunteer.');
+        return {volunteerId:result[0].volunteer_id,userId:null,provisionalPassword:null};
+      } catch { throw new ServiceUnavailableException('La fiche bénévole n’a pas été enregistrée.'); }
+
+    }
+    if (input.createAccount) assertIdentityWritesEnabled();
     return this.usersRepository.manager.transaction(async (manager) => {
       const [row] = await manager.query(
         `INSERT INTO volunteers ("firstName", "lastName", email, phone) VALUES ($1, $2, $3, $4) RETURNING id`,

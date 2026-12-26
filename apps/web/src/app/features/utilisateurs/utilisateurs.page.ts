@@ -242,6 +242,7 @@ type AccessRequest = {
           </tui-textfield>
           <label class="check"><input type="checkbox" tuiCheckbox size="s" name="acc" [(ngModel)]="newAccount" /> Créer aussi son compte (rôle Animateur, e-mail nécessaire)</label>
           <p class="muted">Aucun e-mail n’est envoyé : le mot de passe provisoire s’affiche une fois.</p>
+          @if (addError()) { <p role="alert" aria-live="polite">{{ addError() }}</p> }
           <footer>
             <button tuiButton appearance="flat" type="button" (click)="closeDrawer()">Annuler</button>
             <button tuiButton type="submit" [disabled]="busy()">Ajouter</button>
@@ -299,6 +300,7 @@ export class UtilisateursPage implements OnInit {
   protected readonly query = signal('');
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
+  protected readonly addError = signal('');
   protected readonly drawer = signal<'person' | 'add' | 'application' | 'request' | 'override' | null>(null);
   protected readonly overrides = signal<Override[]>([]);
   protected readonly editLevel = signal('');
@@ -462,7 +464,12 @@ export class UtilisateursPage implements OnInit {
     this.created.set(null);
     request.subscribe({
       next: (r) => { this.busy.set(false); done?.(r); this.ok(success, closeDrawer); },
-      error: (e) => { this.busy.set(false); this.fail(e?.error?.message ? String(e.error.message) : error); },
+      error: (e) => {
+        this.busy.set(false);
+        const message = e?.error?.message ? String(e.error.message) : error;
+        if (this.drawer() === 'add') this.addError.set(message);
+        else this.fail(message);
+      },
     });
   }
 
@@ -508,6 +515,7 @@ export class UtilisateursPage implements OnInit {
     );
   }
   protected openAdd(): void {
+    this.addError.set('');
     this.drawer.set('add');
   }
   protected closeDrawer(): void {
@@ -524,9 +532,10 @@ export class UtilisateursPage implements OnInit {
   }
 
   protected addVolunteer(): void {
+    this.addError.set('');
     const email = this.newEmail.trim();
-    if (!this.newFirst.trim() || !this.newLast.trim()) return this.fail('Prénom et nom obligatoires.');
-    if (this.newAccount && !email) return this.fail('Un e-mail est nécessaire pour créer le compte.');
+    if (!this.newFirst.trim() || !this.newLast.trim()) return this.addError.set('Prénom et nom obligatoires.');
+    if (this.newAccount && !email) return this.addError.set('Un e-mail est nécessaire pour créer le compte.');
     this.run(
       this.http.post<Created>('/api/users/admin/volunteers', {
         firstName: this.newFirst, lastName: this.newLast, email, phone: this.newPhone, createAccount: this.newAccount,

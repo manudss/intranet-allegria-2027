@@ -6,6 +6,8 @@ import { NeonAuth, neonConfig, neonCookie, validMailValue, type NeonIdentity } f
 import { MagicMailAttempt, newMagicAttempt, type MailSurface } from './magic-mail-attempt';
 import { durableDemoSignInTarget, isDurableDemoEmail, isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
 
+import { managedVolunteerWritesEnabled } from './ovh-volunteer-broker';
+
 export const signupRestricted = Symbol('ovh-signup-restricted');
 
 @Injectable()
@@ -128,6 +130,20 @@ export class AuthService {
       if (Number.isSafeInteger(linked?.id) && linked.id > 0) {
         const roles = await this.userRoles.find({ where: { userId: linked.id }, relations: { role: true } });
         return { id: linked.id, email: identity.email, roles: roles.map((row) => row.role.code) };
+      }
+      if (managedVolunteerWritesEnabled() && isDurableSignupAddress(identity.email)) {
+        const [volunteer] = await this.users.query(`SELECT u.id FROM public.ovh_managed_demo_seed s
+          JOIN public.ovh_managed_volunteer_accounts b ON s.singleton
+          JOIN public.users u ON u.id=b.user_id JOIN public.volunteers v ON v.id=b.volunteer_id AND v.user_id=u.id
+          JOIN public.user_roles ur ON ur.user_id=u.id JOIN public.roles r ON r.id=ur.role_id AND r.code='ANIMATOR'
+          WHERE s.status='complete' AND s.issuer=$3 AND s.origin=$4 AND s.capture_domain=$5
+          AND current_database()=$6 AND current_user=$7
+          AND current_setting('neon.branch_id',true)=$8 AND current_setting('neon.endpoint_id',true)=$9
+          AND b.subject=$1 AND b.email=$2 AND u.neon_auth_id=$1 AND u.email=$2 AND u."isActive"`,
+        [identity.id,identity.email,demo.issuer,demo.origin,demo.captureDomain,demo.database,demo.runtimeRole,demo.branch,demo.endpoint]);
+        if (Number.isSafeInteger(volunteer?.id) && volunteer.id > 0) {
+          return {id:volunteer.id,email:identity.email,roles:['ANIMATOR']};
+        }
       }
       if (!durableSignupEnabled() || !isDurableSignupAddress(identity.email)) return null;
       const [signup] = await this.users.query(`SELECT u.id FROM public.ovh_managed_demo_seed s

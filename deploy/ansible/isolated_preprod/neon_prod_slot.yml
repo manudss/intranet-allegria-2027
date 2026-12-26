@@ -1,0 +1,45 @@
+---
+- name: Prepare only the new Alegria production private slot
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Create a root-controlled one-use transport, without application or ingress changes
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+        [[ $(id -u) == 0 ]]
+        [[ -z $(ss -Hlt 'sport = :18088') ]]
+        [[ $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) -gt 1572864 ]]
+        test -f /opt/alegria-production/runtime.env
+        test -f /opt/alegria-production/identity.env
+        test -n "$(ss -Hlt 'sport = :18086')"
+        p=/opt/alegria-production-neon
+        [[ ! -L $p ]]
+        if [[ -d $p ]]; then
+          [[ $(stat -c '%u:%g:%a' "$p") == 0:0:700 ]]
+          [[ ! -e $p/runtime.env && ! -e $p/migration.env && ! -e $p/identity.env ]]
+        else
+          install -d -o root -g root -m 0700 "$p"
+        fi
+        [[ ! -L $p/.transport-lock && ! -L $p/.transport-private.pem ]]
+        exec 9>"$p/.transport-lock"
+        flock -n 9
+        if [[ ! -f $p/.transport-private.pem ]]; then
+          t=$(mktemp "$p/.key.XXXXXXXX")
+          trap 'rm -f -- "$t"' EXIT
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$t" 2>"$p/.keygen-log"
+          rm -f -- "$p/.keygen-log"
+          mv -n -- "$t" "$p/.transport-private.pem"
+        fi
+        [[ $(stat -c '%u:%g:%a' "$p/.transport-private.pem") == 0:0:600 ]]
+        printf 'PROD_SLOT_PUBLIC_KEY='
+        openssl pkey -in "$p/.transport-private.pem" -pubout -outform DER | base64 -w0
+        printf '\n'
+      args:
+        executable: /bin/bash
+      register: prod_slot
+    - name: Return only the non-secret public key
+      ansible.builtin.debug:
+        msg: '{{ prod_slot.stdout_lines | select("match", "^PROD_SLOT_PUBLIC_KEY=[A-Za-z0-9+/=]+$") | list }}'

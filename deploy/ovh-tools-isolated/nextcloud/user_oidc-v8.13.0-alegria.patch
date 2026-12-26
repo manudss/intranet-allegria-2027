@@ -1,10 +1,24 @@
 --- a/lib/Controller/LoginController.php
 +++ b/lib/Controller/LoginController.php
-@@ -607,0 +608,3 @@
+@@ -231,0 +232,4 @@
++		if (!$isPkceEnabled) {
++			$this->cleanupSessionState($sessionKeySuffix);
++			return $this->build403TemplateResponse($this->l10n->t('Access denied.'), Http::STATUS_FORBIDDEN);
++		}
+@@ -446,0 +451,5 @@
++		$alegriaVerifier = $this->session->get(self::CODE_VERIFIER . $sessionKeySuffix);
++		if (!$isPkceEnabled || !is_string($alegriaVerifier) || !preg_match('/\A[A-Za-z0-9]{128}\z/', $alegriaVerifier)) {
++			$this->cleanupSessionState($sessionKeySuffix);
++			return $this->build403TemplateResponse($this->l10n->t('Access denied.'), Http::STATUS_FORBIDDEN);
++		}
+@@ -457 +466 @@
+-				$requestBody['code_verifier'] = $this->session->get(self::CODE_VERIFIER . $sessionKeySuffix);
++				$requestBody['code_verifier'] = $alegriaVerifier;
+@@ -607,0 +617,3 @@
 +		// Use these claims before optional UserInfo enrichment.
 +		$alegriaClaims = ['iss' => $idTokenPayload->iss ?? null, 'sub' => $idTokenPayload->sub ?? null];
 +
-@@ -687,4 +690,12 @@
+@@ -687,4 +699,12 @@
 -		// get user ID attribute
 -		$uidAttribute = $this->providerService->getSetting($providerId, ProviderService::SETTING_MAPPING_UID, 'sub');
 -		$userId = $this->provisioningService->getClaimValue($idTokenPayload, $uidAttribute, $providerId);
@@ -21,24 +35,24 @@
 +				// Do not log credentials or claims. Deny if configuration/decision is unavailable.
 +			}
 +		}
-@@ -692 +702,0 @@
+@@ -692 +711,0 @@
 -			$this->logLoginFailure('missing_user_id', $providerId);
-@@ -694,2 +704 @@
+@@ -694,2 +713 @@
 -			$message = $this->l10n->t('Failed to provision the user');
 -			return $this->build403TemplateResponse($message, Http::STATUS_BAD_REQUEST, ['reason' => 'failed to provision user']);
 +			return $this->build403TemplateResponse($this->l10n->t('Access denied.'), Http::STATUS_FORBIDDEN);
-@@ -698,2 +706,0 @@
+@@ -698,2 +715,0 @@
 -		$userId = $this->settingsService->parseUserId($userId);
 -
-@@ -766 +773,2 @@
+@@ -766 +782,2 @@
 -		if ($user === null) {
 +		if ($user === null || $user->getUID() !== $userId || !$user->isEnabled() ||
 +			\OCP\Server::get(\OCP\IGroupManager::class)->isAdmin($userId)) {
-@@ -787,2 +795 @@
+@@ -787,2 +804 @@
 -			$this->userSession->createSessionToken($this->request, $userId, $userId, remember: IToken::REMEMBER);
 -			$this->userSession->createRememberMeToken($user);
 +			$this->userSession->createSessionToken($this->request, $userId, $userId, remember: IToken::DO_NOT_REMEMBER);
-@@ -846,0 +854,2 @@
+@@ -846,0 +863,2 @@
 +
 +		$this->session->set('alegria.oidc.bound', $alegriaClaims + ['provider' => $provider->getIdentifier(), 'nativeUid' => $user->getUID()]);
 --- a/lib/AppInfo/Application.php

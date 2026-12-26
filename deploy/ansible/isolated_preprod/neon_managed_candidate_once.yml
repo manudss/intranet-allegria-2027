@@ -1,0 +1,79 @@
+---
+- name: Start only the exact domain-enabled loopback candidate on the dedicated retained schema
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-managed-neon-preprod
+    receipt: '{{ lookup("ansible.builtin.env", "MANAGED_CANDIDATE_RECEIPT_DIR") }}'
+    local_sha:
+      neon_managed_candidate_once.py: 11f563cb9c56191e0da349607859d596983432fb7f055e12f2a3ac00bb98d46d
+      candidate-compose.yml: bd3e4ebe43fd449c51c9de35dab3b2a64fa70329c2785185c1ed71fe99253fb8
+  tasks:
+    - name: Copy only reviewed compose and private runner
+      ansible.builtin.copy:
+        src: '{{ item.src }}'
+        dest: '{{ root }}/{{ item.dest }}'
+        owner: root
+        group: root
+        mode: '{{ item.mode }}'
+        force: false
+      loop:
+        - {src: neon_managed_candidate_once.py, dest: neon_managed_candidate_once.py, mode: '0600'}
+        - {src: neon-managed-candidate-compose.yml, dest: candidate-compose.yml, mode: '0644'}
+    - name: Check deployed source bytes
+      ansible.builtin.stat:
+        path: '{{ root }}/{{ item }}'
+        checksum_algorithm: sha256
+      loop: [neon_managed_candidate_once.py, candidate-compose.yml]
+      register: pinned
+    - ansible.builtin.assert:
+        that:
+          - item.stat.checksum == local_sha[item.item]
+      loop: '{{ pinned.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+    - name: Stage the exact GitHub Actions candidate receipt under a distinct filename
+      ansible.builtin.copy:
+        src: '{{ receipt }}/managed-otp-candidate.json'
+        dest: '{{ root }}/candidate-domain-release.json'
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+    - name: Apply the narrow one-time domain signup grant and start only the loopback candidate
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -B, '{{ root }}/neon_managed_candidate_once.py', '{{ root }}/candidate-domain-release.json']
+      async: 1200
+      poll: 15
+      register: result
+    - ansible.builtin.debug:
+        msg: '{{ result.stdout_lines[-1] | from_json }}'
+    - name: Generate a distinct private one-use smoke transport, no app action
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+        key=/opt/alegria-managed-neon-preprod/smoke-transport.pem
+        test -s /opt/alegria-managed-neon-preprod/candidate.complete.json
+        tmp=$(mktemp /opt/alegria-managed-neon-preprod/.smoke-key.XXXXXXXX)
+        trap 'rm -f -- "$tmp" "$tmp.progress"' EXIT
+        openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$tmp" 2> "$tmp.progress"
+        chmod 600 "$tmp"
+        ln -- "$tmp" "$key"
+      args:
+        executable: /bin/bash
+        creates: '{{ root }}/smoke-transport.pem'
+      no_log: true
+    - name: Return only public smoke transport material
+      ansible.builtin.shell: |
+        set -euo pipefail
+        key=/opt/alegria-managed-neon-preprod/smoke-transport.pem
+        test -f "$key" && test ! -L "$key" && test "$(stat -c '%u:%g:%a' "$key")" = 0:0:600
+        openssl pkey -in "$key" -pubout -outform DER | base64 -w0
+      args:
+        executable: /bin/bash
+      register: pub
+      changed_when: false
+    - ansible.builtin.debug:
+        msg: '{{ pub.stdout | trim }}'

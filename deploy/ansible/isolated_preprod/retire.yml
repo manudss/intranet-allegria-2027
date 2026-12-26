@@ -1,0 +1,22 @@
+---
+- name: Retire exactly the one temporary key after proof
+  hosts: alegria-ovh-isolated
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require the approved immutable proof inputs
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','ISOLATED_RETIRE_ARM') == 'runtime-and-replay-confirmed'
+    - name: Retire the bootstrap key, preserving all other entries
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3','-']
+        stdin: "{{ lookup('ansible.builtin.file','retire_bootstrap.py') }}"
+      register: removed
+      changed_when: "'one bootstrap key retired' in removed.stdout"
+    - name: Verify exact retirement contract
+      ansible.builtin.assert:
+        that: removed.stdout in ['one bootstrap key retired; permanent key preserved','old-key absent; permanent key preserved']

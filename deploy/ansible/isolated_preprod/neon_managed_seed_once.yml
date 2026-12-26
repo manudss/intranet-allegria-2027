@@ -1,0 +1,75 @@
+---
+- name: Seed exactly 140 fictional accounts in the exact dedicated managed preproduction schema
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-managed-neon-preprod
+    helper_sha:
+      neon_managed_bootstrap.py: cd5f7a7538e35127bd52ec647fda5cdd03edd0987eb2fe8b3e79c7890e6982cc
+      neon_managed_seed_once.py: 5a21b71bc6f0d1c7feffbc61e187b7ff7aaf7ed4de4b8a2905ea7d1376b0405a
+      managed-state.cjs: 5cd91d6441af3d621583405349c3457104f9afd0740acb8091b43b7b918dee19
+      neon_managed_bootstrap_confirm.py: 9ba8883ec015acdea8bee853dc51fea417ddcfc280d260245f4b25f26f36108b
+    input: '{{ lookup("ansible.builtin.env", "MANAGED_SEED_ENVELOPE_DIR") }}'
+  tasks:
+    - name: Copy reviewed local identities and independent readback helpers
+      ansible.builtin.copy:
+        src: '{{ item.src }}'
+        dest: '{{ root }}/{{ item.dest }}'
+        owner: root
+        group: root
+        mode: '{{ item.mode }}'
+        force: false
+      loop:
+        - {src: neon_managed_bootstrap.py, dest: neon_managed_bootstrap.py, mode: '0600'}
+        - {src: neon_managed_bootstrap_confirm.py, dest: neon_managed_bootstrap_confirm.py, mode: '0600'}
+        - {src: neon_managed_seed_once.py, dest: neon_managed_seed_once.py, mode: '0600'}
+        - {src: neon-managed-state.cjs, dest: managed-state.cjs, mode: '0644'}
+    - name: Match all host code against the exact checked-out files
+      ansible.builtin.stat:
+        path: '{{ root }}/{{ item }}'
+        checksum_algorithm: sha256
+      loop: [neon_managed_bootstrap.py, neon_managed_bootstrap_confirm.py, neon_managed_seed_once.py, managed-state.cjs]
+      register: pinned
+    - name: Refuse when host helper bytes differ
+      ansible.builtin.assert:
+        that:
+          - item.stat.checksum == helper_sha[item.item]
+      loop: '{{ pinned.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+    - name: Use a private identified transport staging directory on the VPS
+      ansible.builtin.tempfile:
+        state: directory
+        path: '{{ root }}'
+        prefix: '.seed-incoming-'
+      register: drop
+    - block:
+        - name: Stage only the host-encrypted one-use envelope and nonsecret pilot assertions
+          ansible.builtin.copy:
+            src: '{{ input }}/{{ item }}'
+            dest: '{{ drop.path }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0600'
+          loop: [seed-envelope.b64, seed-proof.json]
+          no_log: true
+        - name: Verify exact target, create the one reviewed fictional manifest and read back the result
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/python3
+              - -B
+              - '{{ root }}/neon_managed_seed_once.py'
+              - '{{ drop.path }}/seed-envelope.b64'
+              - '{{ drop.path }}/seed-proof.json'
+          async: 1550
+          poll: 15
+          register: seed
+        - ansible.builtin.debug:
+            msg: '{{ seed.stdout | trim | from_json }}'
+      always:
+        - name: Retire envelope and proof staging files
+          ansible.builtin.file:
+            path: '{{ drop.path }}'
+            state: absent

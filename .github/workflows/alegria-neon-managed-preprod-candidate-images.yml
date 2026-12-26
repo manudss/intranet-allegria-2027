@@ -16,9 +16,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 38
     env:
-      RELEASE_SHA: 67aefb5fdc0bb1d0ab15b63771f428ccae000d57
+      RELEASE_SHA: efec89b5c816a192e1c4ea160fe84b1c84daa1f8
       RELEASE_BRANCH: review/alegria-managed-otp-app-dec26
-      CI_RUN: '51951106967'
+      CI_RUN: '51952411134'
       IMAGE: ghcr.io/manudss/intranet-allegria-2027-preproduction
     steps:
       - name: Require source branch pin and green exact ordinary CI before packaging
@@ -46,22 +46,23 @@ jobs:
           umask 077
           [[ "$(git rev-parse HEAD)" == "$RELEASE_SHA" ]]
           state=$(mktemp -d "$RUNNER_TEMP/candidate.XXXXXXXX")
-          export DOCKER_CONFIG="$state/registry"
-          mkdir -m 0700 "$DOCKER_CONFIG"
-          trap 'rm -rf -- "$state"' EXIT
+          trap 'docker logout ghcr.io || true; rm -rf -- "$state"' EXIT
           printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           unset GH_TOKEN
           for component in runtime migration; do
             target=$component
             if [[ "$target" == migration ]]; then target=build; fi
             tag="$IMAGE:managed-otp-candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$component"
-            if docker buildx imagetools inspect "$tag"; then echo 'Candidate tag already exists.'; exit 2; fi
+            if skopeo inspect --raw --authfile "$HOME/.docker/config.json" "docker://$tag" > "$state/preexisting" 2> "$state/registry-check"; then
+              echo 'Candidate tag already exists.'; exit 2
+            fi
+            grep -Fqi 'manifest unknown' "$state/registry-check" || { echo 'Cannot establish tag absence.'; exit 2; }
             docker buildx build --platform linux/amd64 --target "$target" -f Dockerfile.preview --provenance=false --sbom=false \
               --label "org.opencontainers.image.revision=$RELEASE_SHA" \
               --label "org.opencontainers.image.title=alegria-ovh-durable-$component" \
               --tag "$tag" --push --metadata-file "$state/$component.meta.json" .
             digest=$(jq -er '."containerimage.digest"|select(test("^sha256:[a-f0-9]{64}$"))' "$state/$component.meta.json")
-            docker buildx imagetools inspect "$IMAGE@$digest" --raw > "$state/$component.manifest.json"
+            skopeo inspect --raw --authfile "$HOME/.docker/config.json" "docker://$IMAGE@$digest" > "$state/$component.manifest.json"
             [[ "sha256:$(sha256sum "$state/$component.manifest.json" | cut -d' ' -f1)" == "$digest" ]]
             conf=$(jq -er '.config.digest|select(test("^sha256:[a-f0-9]{64}$"))' "$state/$component.manifest.json")
             jq -cn --arg ref "$IMAGE@$digest" --arg digest "$digest" --arg config "$conf" '{ref:$ref,manifest_digest:$digest,config_digest:$config}' > "$state/$component.json"

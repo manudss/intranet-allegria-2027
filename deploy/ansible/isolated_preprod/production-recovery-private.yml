@@ -1,0 +1,82 @@
+---
+- name: Install one host-only runtime credential, check exact TLS identity, and smoke only privately
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    scratch: /run/alegria-production-recovery-private
+    envelope: "{{ lookup('ansible.builtin.env','OVH_PROD_RECOVERY_ENVELOPE_PATH') }}"
+    transport_fingerprint: "{{ lookup('ansible.builtin.env','OVH_PROD_RECOVERY_TRANSPORT_FINGERPRINT') }}"
+  tasks:
+    - name: Require a fixed inventory and the explicit dedicated private-only operation
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','OVH_PROD_RECOVERY_OPERATION') == 'private-only-no-schema'
+          - transport_fingerprint is match('^[a-f0-9]{64}$')
+          - envelope is match('^/[a-zA-Z0-9/._-]+$')
+    - name: Confirm existing preproduction loopback is healthy before any production staging
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false
+    - name: Confirm at least 1536 MiB of available host memory for this scoped restore
+      ansible.builtin.command:
+        argv: ['/usr/bin/awk','/^MemAvailable:/ { exit ($2 >= 1572864) ? 0 : 1 }','/proc/meminfo']
+      changed_when: false
+    - name: Stage only one encrypted packet and two reviewed scripts on volatile root-only storage
+      block:
+        - name: Create only private volatile scratch
+          ansible.builtin.file:
+            path: '{{ scratch }}'
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Copy exact root-only production recovery scripts
+          ansible.builtin.copy:
+            src: '{{ item }}'
+            dest: '{{ scratch }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0600'
+          loop: ['production-unseal-runtime.py','restore-runtime-no-schema.sh']
+        - name: Copy ciphertext only without logging it
+          ansible.builtin.copy:
+            src: '{{ envelope }}'
+            dest: '{{ scratch }}/packet'
+            owner: root
+            group: root
+            mode: '0600'
+          no_log: true
+          diff: false
+        - name: Unseal and write unique runtime credentials without running the app
+          ansible.builtin.shell:
+            cmd: >-
+              /usr/bin/python3 -I {{ scratch }}/production-unseal-runtime.py
+              {{ transport_fingerprint | quote }} < {{ scratch }}/packet
+          no_log: true
+        - name: Pull and attest the immutable candidate, check direct TLS, and smoke loopback-only runtime
+          ansible.builtin.command:
+            argv: ['/bin/bash','{{ scratch }}/restore-runtime-no-schema.sh']
+          register: private_restore
+          no_log: true
+        - name: Keep stdout private except for a constant proof sentence after verified success
+          ansible.builtin.debug:
+            msg: 'Production immutable runtime passed private smoke, with pinned TLS identity and no migration or ingress.'
+      always:
+        - name: Remove only the temporary private stage directory
+          ansible.builtin.file:
+            path: '{{ scratch }}'
+            state: absent
+        - name: Confirm the prior independent legacy test API remains healthy
+          ansible.builtin.uri:
+            url: http://127.0.0.1:18081/health
+            status_code: [200]
+            follow_redirects: none
+            use_proxy: false
+          changed_when: false

@@ -41,7 +41,7 @@ export ANSIBLE_SSH_ARGS="-F $tmp/ssh_config -o ControlMaster=no -o RequestTTY=no
 export ANSIBLE_NOCOLOR=1
 bin="$RUNNER_TEMP/ansible-ovh/bin"
 [[ "${ISOLATED_EDGE_STAGE-}" == neon-prod-broker-dark-bootstrap ]]
-readarray -t intent < deploy/ansible/isolated_preprod/neon_prod_broker_bootstrap_receipt.txt
+readarray -t intent < deploy/ansible/isolated_preprod/neon_prod_broker_bootstrap_normalized_receipt.txt
 [[ ${#intent[@]} == 4 && ${intent[0]} == 72bd02d483f5839a05aeb9e7bfdf89a3b3fefb96 && ${intent[1]} =~ ^[1-9][0-9]{5,14}$ && ${intent[2]} =~ ^[1-9][0-9]{5,14}$ && ${intent[3]} =~ ^[a-f0-9]{64}$ ]]
 [[ $(git -C "$GITHUB_WORKSPACE/release-src" rev-parse HEAD) == "${intent[0]}" ]]
 [[ $(sha256sum deploy/ansible/isolated_preprod/neon_prod_broker_bootstrap.pub | cut -d ' ' -f1) == "${intent[3]}" ]]
@@ -57,6 +57,7 @@ unset GH_TOKEN
 export BROKER_REVIEW_SRC="$GITHUB_WORKSPACE/release-src"
 if ! "$bin/ansible-playbook" -i "$tmp/inventory" deploy/ansible/isolated_preprod/neon_prod_broker_bootstrap.yml > "$tmp/broker.log" 2>&1; then
   awk '/^TASK /{task=$0} /^fatal:/{print task}' "$tmp/broker.log" >&2
+  grep -Eo 'BROKER_DARK_STOP (prerequisites|edge_lock|original_edge|broker_install|fragment_write|edge_compare|edge_reload|broker_initialize|broker_receipt)' "$tmp/broker.log" >&2 || true
   echo 'Dedicated broker initialization not proved. Reconcile private state and Caddy before a repeat.' >&2
   exit 4
 fi

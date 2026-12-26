@@ -2,7 +2,7 @@ name: Alegria reviewed production broker dark bootstrap
 on:
   push:
     branches: [review/alegria-preprod-ovh-authoff-dec26]
-    paths: [deploy/ansible/isolated_preprod/neon_prod_broker_bootstrap_receipt.txt]
+    paths: [deploy/ansible/isolated_preprod/neon_prod_broker_bootstrap_normalized_receipt.txt]
 permissions:
   actions: read
   contents: read

@@ -68,10 +68,18 @@
           ansible.builtin.command:
             argv: ['/bin/bash', '{{ root }}/bootstrap.sh', '{{ root }}']
           register: dark
+          failed_when: false
           no_log: true
         - name: Emit only bounded successful evidence
           ansible.builtin.debug:
             msg: '{{ dark.stdout_lines | select("equalto", "Dedicated broker installed. Caddy route tree unchanged. First slot ready; active_sha=none.") | list }}'
+        - name: Emit only bounded failure stage
+          ansible.builtin.debug:
+            msg: '{{ dark.stdout_lines | select("match", "^BROKER_DARK_STOP (prerequisites|edge_lock|original_edge|broker_install|fragment_write|edge_compare|edge_reload|broker_initialize|broker_receipt)$") | list }}'
+          when: dark.rc != 0
+        - name: Require successful reviewed dark broker initialization
+          ansible.builtin.assert:
+            that: dark.rc == 0
       always:
         - name: Remove only the temporary installer scratch directory
           ansible.builtin.file:

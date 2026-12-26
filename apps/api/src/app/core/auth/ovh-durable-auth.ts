@@ -1,5 +1,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 
+import { PRIVATE_AUTH_MODE } from './ovh-private-auth-transport';
+
 export const DURABLE_MODE = 'durable-ovh-preprod';
 export const DURABLE_DEMO_SIGN_IN = 'seeded-preprod-v1';
 export const DURABLE_DEMO_ORIGINS = [
@@ -30,6 +32,9 @@ export function durableEndpointPair(env: NodeJS.ProcessEnv, migration: boolean) 
   const origin = env.OVH_AUTH_TARGET_ORIGIN ?? '';
   const runtimeRole = env.OVH_AUTH_TARGET_RUNTIME_ROLE ?? '';
   const migrationRole = env.OVH_AUTH_TARGET_MIGRATION_ROLE ?? '';
+  const rawPrivate = env.OVH_AUTH_PRIVATE_TRANSPORT;
+  const privateTransport = rawPrivate === PRIVATE_AUTH_MODE;
+  if (rawPrivate !== undefined && !privateTransport) return null;
   const captureDomain = env.OVH_AUTH_TARGET_CAPTURE_DOMAIN ?? '';
   if (!/^br-[a-z0-9-]{1,60}$/.test(branch) || !/^ep-[a-z0-9-]{1,60}$/.test(endpoint) ||
       ![database, runtimeRole, migrationRole].every(value => identifier.test(value)) ||
@@ -46,10 +51,17 @@ export function durableEndpointPair(env: NodeJS.ProcessEnv, migration: boolean) 
     if (app.origin !== origin || app.protocol !== 'https:' || app.port || !dnsName.test(app.hostname)) return null;
     const issuer = new URL(env.NEON_AUTH_BASE_URL ?? '');
     const prefix = `${endpoint}.neonauth`;
-    const suffix = issuer.hostname.startsWith(prefix) ? issuer.hostname.slice(prefix.length) : '';
+    const poolHost = new URL(env.DATABASE_URL ?? '').hostname;
+    const poolPrefix = `${endpoint}-pooler`;
+    const suffix = privateTransport
+      ? (poolHost.startsWith(poolPrefix) ? poolHost.slice(poolPrefix.length) : '')
+      : (issuer.hostname.startsWith(prefix) ? issuer.hostname.slice(prefix.length) : '');
     if (!/^(?:\.c-[0-9]+)?\.[a-z0-9-]+\.[a-z0-9-]+\.neon\.tech$/.test(suffix) ||
         issuer.protocol !== 'https:' || issuer.port || issuer.username || issuer.password || issuer.search || issuer.hash ||
-        ![`/${database}/auth`, `/${database}/auth/`].includes(issuer.pathname)) return null;
+        (privateTransport
+          ? origin !== DURABLE_DEMO_ORIGINS[0] || issuer.href !== `${origin}/api/auth` ||
+            env.NEON_AUTH_OVH_TEST_SIGNUP !== undefined || env.NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT !== undefined
+          : ![`/${database}/auth`, `/${database}/auth/`].includes(issuer.pathname))) return null;
     function validDsn(input: string | undefined, role: string, pooled = false) {
       const url = new URL(input ?? '');
       return url.protocol === 'postgresql:' && url.hostname === `${endpoint}${pooled ? '-pooler' : ''}${suffix}` &&
@@ -58,7 +70,7 @@ export function durableEndpointPair(env: NodeJS.ProcessEnv, migration: boolean) 
     }
     if (!validDsn(env.DATABASE_URL, runtimeRole, true) ||
         (migration && !validDsn(env.DATABASE_URL_DIRECT, migrationRole))) return null;
-    return { issuer: issuer.href.replace(/\/$/, ''), origin, branch, endpoint, database, runtimeRole, migrationRole, captureDomain };
+    return { issuer: issuer.href.replace(/\/$/, ''), origin, branch, endpoint, database, runtimeRole, migrationRole, captureDomain, privateTransport };
   } catch { return null; }
 }
 

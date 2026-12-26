@@ -7,6 +7,8 @@ import {
 
 import { assertIdentityWritesEnabled, durableDemoSignInTarget, durableEndpointPair, isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
 
+import { fetchPrivateAuth, PRIVATE_AUTH_SOCKET } from './ovh-private-auth-transport';
+
 const SESSION = '__Secure-neon-auth.session_token';
 const COOKIE_NAME = /^__Secure-neon-auth\.(session_token|session_data|dont_remember)$/;
 const MAIL_VALUE = /^[A-Za-z0-9._~+%:/=-]{1,2048}$/;
@@ -42,9 +44,11 @@ export function browserCookies(headers: Headers): string[] {
 }
 
 export function neonConfig(env: NodeJS.ProcessEnv = process.env) {
-  if (isDurableAuthCanary(env) && !durableEndpointPair(env, false)) {
+  const pair = isDurableAuthCanary(env) ? durableEndpointPair(env, false) : null;
+  if ((isDurableAuthCanary(env) && !pair) || (env.OVH_AUTH_PRIVATE_TRANSPORT !== undefined && !pair?.privateTransport)) {
     throw new ServiceUnavailableException('Configuration de recette Neon invalide.');
   }
+  if (pair?.privateTransport) return {base: pair.issuer, origin: pair.origin, privateTransport: true};
   const value = env.NEON_AUTH_BASE_URL;
   const origin = env.NEON_AUTH_APP_ORIGIN;
   if (!value || !origin) throw new ServiceUnavailableException('Connexion Neon non configurée.');
@@ -56,7 +60,7 @@ export function neonConfig(env: NodeJS.ProcessEnv = process.env) {
     origin !== app.origin || (app.protocol !== 'https:' && (app.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(app.hostname)))) {
     throw new ServiceUnavailableException('Configuration de connexion Neon invalide.');
   }
-  return { base: url.href.replace(/\/$/, ''), origin };
+  return { base: url.href.replace(/\/$/, ''), origin, privateTransport: false };
 }
 
 export type NeonIdentity = { id: string; email: string; emailVerified?: boolean };
@@ -71,8 +75,14 @@ function identity(data: { user?: NeonIdentity } | null): NeonIdentity | null {
 @Injectable()
 export class NeonAuth {
   private async request(path: string, options: { body?: Record<string, unknown>; cookie?: string; proxy?: boolean } = {}) {
-    const { base, origin } = neonConfig();
+    const { base, origin, privateTransport } = neonConfig();
     try {
+      if (privateTransport) {
+        if (options.proxy) throw new Error('Mail routes are not available.');
+        return await fetchPrivateAuth(PRIVATE_AUTH_SOCKET, path, origin, {
+          body: options.body, cookie: options.cookie, signal: AbortSignal.timeout(8_000),
+        });
+      }
       return await fetch(`${base}/${path}`, {
         method: options.body ? 'POST' : 'GET',
         redirect: 'error',

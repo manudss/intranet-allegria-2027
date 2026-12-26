@@ -6,7 +6,7 @@ import type { MagicMailAttempt } from './magic-mail-attempt';
 import type { NeonAuth } from './neon-auth';
 import { durableDemoSignInTarget, durableSignupEnabled, DURABLE_DEMO_ORIGINS } from './ovh-durable-auth';
 import { assertAuthOrigin } from './auth-token.guard';
-import { browserCookies } from './neon-auth';
+import { browserCookies, neonConfig } from './neon-auth';
 
 const email = 'admin@capture.example.invalid';
 const identity = { id: 'synthetic-subject', email, emailVerified: true };
@@ -71,6 +71,17 @@ describe('durable seeded demo login', () => {
     }
     expect(browserCookies(new Headers({ 'set-cookie': `${cookie}; Domain=.alegria2027.fr; Path=/; Secure; HttpOnly` })))
       .toEqual([`${cookie}; Path=/; HttpOnly; Secure; SameSite=Strict`]);
+  });
+
+  it('keeps the private provider bound to the same exact database target and never opens signup', () => {
+    vi.stubEnv('OVH_AUTH_PRIVATE_TRANSPORT', 'unix-v1');
+    vi.stubEnv('NEON_AUTH_BASE_URL', `${DURABLE_DEMO_ORIGINS[0]}/api/auth`);
+    expect(neonConfig()).toMatchObject({ privateTransport: true });
+    expect(durableDemoSignInTarget()).toMatchObject({ privateTransport: true });
+    expect(durableSignupEnabled()).toBe(false);
+    vi.stubEnv('DATABASE_URL', 'postgresql://fixture_runtime:fixture@ep-other-pooler.eu-central-1.aws.neon.tech/fixture_auth?sslmode=verify-full');
+    expect(durableDemoSignInTarget()).toBeNull();
+    expect(() => neonConfig()).toThrow('Configuration');
   });
 
   it('cannot combine the public signup window with a seeded runtime', async () => {

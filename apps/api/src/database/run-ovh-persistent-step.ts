@@ -1,10 +1,11 @@
 import dataSource from './typeorm.config';
+import { activateOvhSeededTestSignup } from './activate-ovh-seeded-test-signup';
 import { applyOvhAdditiveMigrations, ReviewedAdditivePlan } from './apply-ovh-additive-migrations';
 import { applyInitialOvhTestContents } from './seeds/ovh-initial-test-contents';
 import { ovhDurableTarget } from './seeds/ovh-auth-durable-target';
 
 async function run(mode: string) {
-  if (mode !== 'initial-seed' && mode !== 'additive' && mode !== 'managed-demo-seed') throw new Error('Unknown preprod maintenance operation.');
+  if (mode !== 'initial-seed' && mode !== 'additive' && mode !== 'managed-demo-seed' && mode !== 'activate-seeded-test-signup') throw new Error('Unknown preprod maintenance operation.');
   const target = ovhDurableTarget();
   const source = process.env.OVH_AUTH_SOURCE_COMMIT ?? '';
   const migrationManifest = process.env.OVH_AUTH_BUILD_MANIFEST ?? '';
@@ -35,6 +36,9 @@ async function run(mode: string) {
     if (mode === 'initial-seed') {
       receipt = await applyInitialOvhTestContents(q, target, { source,
         ledgerSha256: process.env.OVH_AUTH_INITIAL_LEDGER_SHA256 ?? '', planDigest: process.env.OVH_AUTH_INITIAL_PLAN_DIGEST ?? '' });
+    } else if (mode === 'activate-seeded-test-signup') {
+      receipt = await activateOvhSeededTestSignup(q, target, { source,
+        ledger: process.env.OVH_AUTH_INITIAL_LEDGER_SHA256 ?? '', providerProof: process.env.OVH_AUTH_CAPTURE_PROOF_SHA256 ?? '' });
     } else {
       const planText = process.env.OVH_AUTH_REVIEWED_ADDITIVE_PLAN ?? '';
       if (!planText || planText.length > 16_384) throw new Error('Missing reviewed additive maintenance plan.');

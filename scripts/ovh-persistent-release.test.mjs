@@ -9,6 +9,7 @@ require('ts-node').register({ skipProject: true, transpileOnly: true, compilerOp
 require('./ovh-seed-ts-paths.cjs')();
 const base = '../apps/api/src/database/';
 const { applyOvhDurableSql } = require(base+'apply-ovh-durable-sql.ts');
+const { activateOvhSeededTestSignup } = require(base+'activate-ovh-seeded-test-signup.ts');
 const { applyInitialOvhTestContents, initialPlanDigest, ledgerDigest, readMigrationLedger } = require(base+'seeds/ovh-initial-test-contents.ts');
 const { applyOvhAdditiveMigrations, validateAdditivePlan } = require(base+'apply-ovh-additive-migrations.ts');
 const { ovhDurableTarget } = require(base+'seeds/ovh-auth-durable-target.ts');
@@ -236,6 +237,31 @@ test('real local PostgreSQL: 140 existing fixture shapes with verified subjects;
         has_table_privilege($1,'ovh_managed_demo_accounts','UPDATE') AS bind,
         has_function_privilege($1,'ovh_create_test_signup(text,text)','EXECUTE') AS signup`,[runtimeRole]),
         [{journal:false,bind:false,signup:false}]);
+      const activation={source:sha,ledger:pins.ledger,providerProof:'b'.repeat(64)};
+      await q.startTransaction();
+      await assert.rejects(activateOvhSeededTestSignup(q,target,{...activation,providerProof:''}), /Invalid/);
+      await assert.rejects(activateOvhSeededTestSignup(q,{...target,branch:'br-wrong-fixture'},activation), /marker/);
+      await assert.rejects(activateOvhSeededTestSignup(q,target,{...activation,ledger:'c'.repeat(64)}), /ledger/);
+      assert.equal((await activateOvhSeededTestSignup(q,target,activation)).roster,140);
+      await q.commitTransaction();
+      const separateRuntime = new Client({host:'127.0.0.1',port:Number(new URL(dsn).port),database:fixtureDb,user:runtimeRole});
+      await separateRuntime.connect();
+      try {
+        const mail=`recette-new@${domain}`;
+        const ask=async (e,sub) => (await separateRuntime.query('SELECT public.ovh_create_test_signup($1,$2) AS id',[e,sub])).rows[0].id;
+        assert.equal(await ask(`admin@${domain}`,'unbound-new-subject'),null);
+        assert.equal(await ask('recette-real@example.net','unbound-new-subject'),null);
+        const id=await ask(mail,'fixture-new-subject');
+        assert.ok(Number.isInteger(id));
+        assert.equal(await ask(mail,'fixture-new-subject'),id);
+        assert.equal(await ask(mail,'unbound-new-subject'),null);
+        assert.equal((await separateRuntime.query('SELECT count(*)::int AS n FROM user_roles WHERE user_id=$1',[id])).rows[0].n,0);
+        await assert.rejects(separateRuntime.query('UPDATE users SET email=email'), /permission denied/);
+        await assert.rejects(separateRuntime.query('DELETE FROM ovh_test_signup_bindings'), /permission denied/);
+      } finally { await separateRuntime.end(); }
+      await q.startTransaction();
+      await assert.rejects(activateOvhSeededTestSignup(q,target,activation), /seed-only roster/i);
+      await q.rollbackTransaction();
     } finally { if(q.isTransactionActive) await q.rollbackTransaction(); await q.release(); }
   } finally {
     if(ds?.isInitialized) await ds.destroy();

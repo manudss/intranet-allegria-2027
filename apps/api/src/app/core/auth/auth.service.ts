@@ -6,6 +6,8 @@ import { NeonAuth, neonConfig, neonCookie, validMailValue, type NeonIdentity } f
 import { MagicMailAttempt, newMagicAttempt, type MailSurface } from './magic-mail-attempt';
 import { durableDemoSignInTarget, isDurableDemoEmail, isDurableAuthCanary, durableSignupEnabled, isDurableSignupAddress } from './ovh-durable-auth';
 
+export const signupRestricted = Symbol('ovh-signup-restricted');
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -35,6 +37,10 @@ export class AuthService {
     return this.neon.beginTestSignup(email, password);
   }
 
+  verifyTestAccount(email: string, otp: string) {
+    return this.neon.verifyTestAccount(email, otp);
+  }
+
   async loginTestAccount(email: string, password: string) {
     const session = await this.neon.signInTestAccount(email, password);
     try {
@@ -52,7 +58,7 @@ export class AuthService {
   async hasTestSession(header: string | undefined) {
     if (!durableSignupEnabled()) return false;
     const identity = await this.neon.getSession(neonCookie(header));
-    return !!identity && isDurableSignupAddress(identity.email) && !!await this.findApplicationUser(identity);
+    return !!identity && !!(await this.findApplicationUser(identity))?.[signupRestricted];
   }
 
   async requestAuthMail(email: string, surface: MailSurface, kind: 'reset' | 'magic'): Promise<string[]> {
@@ -118,16 +124,28 @@ export class AuthService {
           AND current_setting('neon.branch_id',true)=$8 AND current_setting('neon.endpoint_id',true)=$9
           AND b.subject=$1 AND b.email=$2 AND u.neon_auth_id=$1 AND u.email=$2 AND u."isActive"`,
       [identity.id, identity.email, demo.issuer, demo.origin, demo.captureDomain, demo.database, demo.runtimeRole, demo.branch, demo.endpoint]);
-      if (!Number.isSafeInteger(linked?.id) || linked.id <= 0) return null;
-      const roles = await this.userRoles.find({ where: { userId: linked.id }, relations: { role: true } });
-      return { id: linked.id, email: identity.email, roles: roles.map((row) => row.role.code) };
+      if (Number.isSafeInteger(linked?.id) && linked.id > 0) {
+        const roles = await this.userRoles.find({ where: { userId: linked.id }, relations: { role: true } });
+        return { id: linked.id, email: identity.email, roles: roles.map((row) => row.role.code) };
+      }
+      if (!durableSignupEnabled() || !isDurableSignupAddress(identity.email)) return null;
+      const [signup] = await this.users.query(`SELECT u.id FROM public.ovh_managed_demo_seed s
+        JOIN public.ovh_test_signup_bindings b ON s.singleton
+        JOIN public.users u ON u.id=b.user_id
+        WHERE s.status='complete' AND s.issuer=$3 AND s.origin=$4 AND s.capture_domain=$5
+          AND current_database()=$6 AND current_user=$7
+          AND current_setting('neon.branch_id',true)=$8 AND current_setting('neon.endpoint_id',true)=$9
+          AND b.subject=$1 AND b.email=$2 AND u.neon_auth_id=$1 AND u.email=$2 AND u."isActive"`,
+      [identity.id, identity.email, demo.issuer, demo.origin, demo.captureDomain, demo.database, demo.runtimeRole, demo.branch, demo.endpoint]);
+      return Number.isSafeInteger(signup?.id) && signup.id > 0
+        ? { id: signup.id, email: identity.email, roles: [], [signupRestricted]: true } : null;
     }
     if (isDurableAuthCanary()) {
       if (!durableSignupEnabled() || identity.emailVerified !== true || !isDurableSignupAddress(identity.email)) return null;
       const [binding] = await this.users.query(`SELECT u.id FROM public.ovh_test_signup_bindings b
         JOIN public.users u ON u.id=b.user_id WHERE b.subject=$1 AND b.email=$2 AND u.neon_auth_id=$1
           AND u.email=$2 AND u."isActive"`, [identity.id, identity.email]);
-      return Number.isSafeInteger(binding?.id) && binding.id > 0 ? { id: binding.id, email: identity.email, roles: [] } : null;
+      return Number.isSafeInteger(binding?.id) && binding.id > 0 ? { id: binding.id, email: identity.email, roles: [], [signupRestricted]: true } : null;
     }
     const user = await this.users.findOneBy({ neonAuthId: identity.id, isActive: true });
     if (!user) return null;

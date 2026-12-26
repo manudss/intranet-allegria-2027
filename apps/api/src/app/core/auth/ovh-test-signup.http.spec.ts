@@ -214,6 +214,77 @@ describe('OVH test signup', () => {
     expect(session).toBe(false);
   });
 
+  it('accepts verified fictional registration alongside the seeded profile, without roles', async () => {
+    const canonical = DURABLE_DEMO_ORIGINS[0];
+    vi.stubEnv('OVH_AUTH_TARGET_ORIGIN', canonical);
+    vi.stubEnv('NEON_AUTH_APP_ORIGIN', canonical);
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP', 'capture-with-seed-v1');
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT', undefined);
+    vi.stubEnv('NEON_AUTH_OVH_DEMO_SIGN_IN', 'seeded-preprod-v1');
+    // This verifies both independent bindings in one real Nest process.
+    const admin = `admin@${captureDomain}`;
+    const subject = 'fixture-seeded-admin';
+    const adminCookie = '__Secure-neon-auth.session_token=fictional-seeded-admin';
+    const adminIdentity = {id:subject,email:admin,emailVerified:true};
+    const simulated = provider.getMockImplementation()!;
+    provider.mockImplementation(async (input, init) => {
+      const headers = new Headers(init?.headers);
+      expect(headers.get('origin')).toBe(canonical);
+      const action = String(input).slice(issuer.length + 1);
+      if (action === 'sign-up/email') {
+        signup = true; capturedMail.push({to:mail,continueAt:`${canonical}${base}`});
+        return response({ user: {id:'fixture-subject',email:mail,emailVerified:false} });
+      }
+      if (action === 'email-otp/verify-email') {
+        const body = JSON.parse(String(init?.body));
+        expect(body.email).toBe(mail);
+        if (body.otp !== '082451') return response(null,400);
+        verified=true;
+        return response({status:true,token:null,user:{id:'fixture-subject',email:mail,emailVerified:true}});
+      }
+      if (action === 'sign-in/email' && JSON.parse(String(init?.body)).email === admin) {
+        return response({user:adminIdentity},200,{'set-cookie':adminCookie});
+      }
+      if (action === 'get-session?disableCookieCache=true' && headers.get('cookie') === adminCookie) {
+        return response({user:adminIdentity,session:{userId:subject}});
+      }
+      const forwarded = new Headers(init?.headers);
+      forwarded.set('origin', origin);
+      return simulated(input,{...init,headers:forwarded});
+    });
+    rolelessBinding.mockImplementation(async (sql: string, params: string[]) => {
+      if (sql.includes('ovh_managed_demo_accounts')) return params[0] === subject && params[1] === admin ? [{id:7}] : [];
+      if (sql.startsWith('SELECT public.ovh_create_test_signup')) { expect(verified).toBe(true); linked = true; }
+      else { expect(sql).toContain("s.status='complete'"); expect(params.slice(0, 2)).toEqual(['fixture-subject',mail]); }
+      return linked ? [{id:42}] : [];
+    });
+    businessLookup.mockResolvedValue([{role:{code:'ADMIN'}}]);
+    const send = (path: string, form?: Record<string,string>) => new Promise<number>((resolve,reject) => {
+      const body = form ? new URLSearchParams(form).toString() : undefined;
+      void app.getUrl().then(url => {
+        const req = request(`${url}${path}`,{method:body?'POST':'GET',headers:{host:new URL(canonical).host,
+          ...(body ? {origin:canonical,'content-type':'application/x-www-form-urlencoded','content-length':Buffer.byteLength(body)} : {})}},res=>{
+          res.resume(); resolve(res.statusCode!);
+        });
+        req.on('error',reject); req.end(body);
+      },reject);
+    });
+    expect(await send(`${base}/signup`,{email:mail,password:pwd})).toBe(303);
+    expect(capturedMail).toEqual([{to:mail,continueAt:`${canonical}${base}`}]);
+    expect(await send(`${base}/login`,{email:mail,password:pwd})).toBe(401);
+    expect(await send(`${base}/verify`,{email:mail,otp:'oops'})).toBe(400);
+    expect(await send(`${base}/verify`,{email:mail,otp:'082452'})).toBe(401);
+    expect(await send(`${base}/verify`,{email:mail,otp:'082451'})).toBe(303);
+    expect(await send(`${base}/login`,{email:mail,password:pwd})).toBe(303);
+    expect(await (await call('/api/users/me',undefined,cookie)).json()).toEqual({id:42,email:mail,roles:[]});
+    expect((await call('/api/test-business',undefined,cookie)).status).toBe(403);
+    expect(await (await call('/api/users/me',undefined,adminCookie)).json()).toEqual({id:7,email:admin,roles:['ADMIN']});
+    expect((await call('/api/test-business',undefined,adminCookie)).status).toBe(200);
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP',undefined);
+    expect((await call('/api/users/me',undefined,cookie)).status).toBe(401);
+    expect((await call('/api/users/me',undefined,adminCookie)).status).toBe(200);
+  });
+
   it('signs in on the real intranet and Jour J host headers, and serves the public programme anonymously', async () => {
     const [intranet, mobile, publicSite] = DURABLE_DEMO_ORIGINS;
     vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP', undefined);

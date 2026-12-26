@@ -1,3 +1,4 @@
+import { durableDomainLocalPattern } from '../app/core/auth/ovh-durable-auth';
 import type { QueryRunner } from 'typeorm';
 import { assertOvhDurableMarker, DURABLE_MARKER_SQL, ovhDurableTarget } from './seeds/ovh-auth-durable-target';
 
@@ -24,13 +25,26 @@ export async function applyOvhSignupAcl(q: QueryRunner, target: ReturnType<typeo
   GRANT USAGE ON SCHEMA public TO ${role};
   GRANT SELECT (id,email,neon_auth_id,"isActive") ON public.users TO ${role};
   GRANT SELECT ON public.ovh_test_signup_bindings TO ${role};
-  CREATE FUNCTION public.ovh_create_test_signup(p_email text, p_subject text) RETURNS integer
+  ${signupFunction(false)};
+  REVOKE ALL ON FUNCTION public.ovh_create_test_signup(text,text) FROM PUBLIC;
+  GRANT EXECUTE ON FUNCTION public.ovh_create_test_signup(text,text) TO ${role};`);
+}
+
+// The broad domain policy is installed only as a separate post-seed operation.
+// Both versions protect existing users and only insert a roleless exact binding.
+export function signupFunction(wholeDomain: boolean): string {
+  const wrongAddress = wholeDomain
+    ? `length(p_email)-length(replace(p_email,'@',''))<>1 OR length(split_part(p_email,'@',1))>64
+       OR split_part(p_email,'@',1) !~ $addr$${durableDomainLocalPattern}$addr$`
+    : `p_email !~ '^recette-[a-z0-9-]{1,42}@[a-z0-9.-]+$'`;
+  return `CREATE ${wholeDomain ? 'OR REPLACE ' : ''}FUNCTION public.ovh_create_test_signup(p_email text, p_subject text) RETURNS integer
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $signup$
   DECLARE v_id integer; expected_domain text;
   BEGIN
+    ${wholeDomain ? `IF NOT EXISTS (SELECT 1 FROM public.ovh_managed_demo_seed WHERE singleton AND status='complete') THEN RETURN NULL; END IF;` : ''}
     SELECT capture_domain INTO STRICT expected_domain FROM public.ovh_neon_auth_durable_target
       WHERE singleton AND purpose='fictional-ovh-auth-durable-preprod';
-    IF p_email IS NULL OR length(p_email) > 254 OR p_email !~ '^recette-[a-z0-9-]{1,42}@[a-z0-9.-]+$'
+    IF p_email IS NULL OR length(p_email) > 254 OR ${wrongAddress}
        OR split_part(p_email, '@', 2) IS DISTINCT FROM expected_domain
        OR p_subject IS NULL OR length(p_subject) NOT BETWEEN 1 AND 128 THEN RETURN NULL; END IF;
     SELECT b.user_id INTO v_id FROM public.ovh_test_signup_bindings b
@@ -44,7 +58,5 @@ export async function applyOvhSignupAcl(q: QueryRunner, target: ReturnType<typeo
     INSERT INTO public.ovh_test_signup_bindings (user_id,email,subject) VALUES (v_id,p_email,p_subject);
     RETURN v_id;
   END
-  $signup$;
-  REVOKE ALL ON FUNCTION public.ovh_create_test_signup(text,text) FROM PUBLIC;
-  GRANT EXECUTE ON FUNCTION public.ovh_create_test_signup(text,text) TO ${role};`);
+  $signup$`;
 }

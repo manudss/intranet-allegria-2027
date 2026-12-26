@@ -3,6 +3,10 @@ import { ServiceUnavailableException } from '@nestjs/common';
 export const DURABLE_MODE = 'durable-ovh-preprod';
 export const DURABLE_DEMO_SIGN_IN = 'seeded-preprod-v1';
 export const DURABLE_SEEDED_CAPTURE = 'capture-with-seed-v1';
+export const DURABLE_DOMAIN_CAPTURE = 'capture-domain-with-seed-v1';
+const dotAtom = String.raw`[a-z0-9!#$%&'*+/=?^_\x60{|}~-]+`;
+export const durableDomainLocalPattern = String.raw`^${dotAtom}(?:\.${dotAtom})*$`;
+const durableDomainLocal = new RegExp(durableDomainLocalPattern);
 export const DURABLE_DEMO_ORIGINS = [
   'https://test-intranet.alegria2027.fr',
   'https://test-m.alegria2027.fr',
@@ -67,7 +71,7 @@ export function durableEndpointPair(env: NodeJS.ProcessEnv, migration: boolean) 
 // committed seed marker and the explicit subject binding inside PostgreSQL.
 export function durableDemoSignInTarget(env: NodeJS.ProcessEnv = process.env) {
   if (env.NEON_AUTH_OVH_DEMO_SIGN_IN !== DURABLE_DEMO_SIGN_IN ||
-      (env.NEON_AUTH_OVH_TEST_SIGNUP !== undefined && env.NEON_AUTH_OVH_TEST_SIGNUP !== DURABLE_SEEDED_CAPTURE) ||
+      (env.NEON_AUTH_OVH_TEST_SIGNUP !== undefined && !seededOtpMode(env)) ||
       env.NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT !== undefined) return null;
   const target = durableEndpointPair(env, false);
   return target?.origin === DURABLE_DEMO_ORIGINS[0] ? target : null;
@@ -85,7 +89,7 @@ export function isDurableDemoEmail(email: string, captureDomain: string): boolea
 
 // Activate only after independent readback of the verified-email and capture-only provider settings.
 export function durableSignupEnabled(env: NodeJS.ProcessEnv = process.env, now = Date.now()): boolean {
-  if (env.NEON_AUTH_OVH_TEST_SIGNUP === DURABLE_SEEDED_CAPTURE) return !!durableDemoSignInTarget(env);
+  if (seededOtpMode(env)) return !!durableDemoSignInTarget(env);
   const expiresAt = env.NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT ?? '';
   const expires = Date.parse(expiresAt);
   return env.NEON_AUTH_OVH_DEMO_SIGN_IN === undefined && env.NEON_AUTH_OVH_TEST_SIGNUP === 'capture-only' &&
@@ -96,10 +100,15 @@ export function durableSignupEnabled(env: NodeJS.ProcessEnv = process.env, now =
 export function isDurableSignupAddress(email: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const [local, domain, ...extra] = email.split('@');
   const captureDomain = env.OVH_AUTH_TARGET_CAPTURE_DOMAIN ?? '';
-  return email.length <= 254 && extra.length === 0 && /^recette-[a-z0-9-]{1,42}$/.test(local) &&
+  const validLocal = env.NEON_AUTH_OVH_TEST_SIGNUP === DURABLE_DOMAIN_CAPTURE
+    ? local.length <= 64 && durableDomainLocal.test(local) : /^recette-[a-z0-9-]{1,42}$/.test(local);
+  return email.length <= 254 && extra.length === 0 && validLocal &&
     dnsName.test(captureDomain) && domain === captureDomain;
 }
 
+const seededOtpMode = (env: NodeJS.ProcessEnv) => env.NEON_AUTH_OVH_TEST_SIGNUP === DURABLE_SEEDED_CAPTURE ||
+  env.NEON_AUTH_OVH_TEST_SIGNUP === DURABLE_DOMAIN_CAPTURE;
+
 export function durableSignupUsesOtp(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.NEON_AUTH_OVH_TEST_SIGNUP === DURABLE_SEEDED_CAPTURE && !!durableDemoSignInTarget(env);
+  return seededOtpMode(env) && !!durableDemoSignInTarget(env);
 }

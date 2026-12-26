@@ -7,10 +7,11 @@ function form(action: 'signup' | 'login', title: string) {
 <button type="submit">${title}</button></form></section>`;
 }
 
-export function testAccountPage(verified: boolean, checkMail: boolean, usesOtp = false, otpConfirmed = false): string {
+export function testAccountPage(verified: boolean, checkMail: boolean, usesOtp = false, otpConfirmed = false, wholeDomain = false): string {
   const instructions = otpConfirmed ? '<p>Adresse vérifiée. Vous pouvez vous connecter.</p>' : checkMail ? (usesOtp ?
     '<p>Relevez le code à six chiffres dans la boîte de capture de la recette.</p>' :
     '<p>Ouvrez le lien de vérification dans la boîte de capture de la recette, puis connectez-vous.</p>') :
+    wholeDomain ? '<p>Utilisez une adresse en @test.alegria2027.fr. Le code arrive dans Mailpit, pas dans une boîte externe.</p>' :
     '<p>Utilisez uniquement une adresse fictive qui commence par recette- et utilise le domaine fourni pour cette recette.</p>';
   const verify = usesOtp ? `<section><h2>Vérifier mon adresse</h2><form method="post" action="${base}/verify">
 <label>Adresse de recette <input name="email" type="email" autocomplete="username" maxlength="254" required></label><br>

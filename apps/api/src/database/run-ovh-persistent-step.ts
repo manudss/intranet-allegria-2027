@@ -38,7 +38,8 @@ async function run(mode: string) {
         ledgerSha256: process.env.OVH_AUTH_INITIAL_LEDGER_SHA256 ?? '', planDigest: process.env.OVH_AUTH_INITIAL_PLAN_DIGEST ?? '' });
     } else if (mode === 'activate-seeded-test-signup') {
       receipt = await activateOvhSeededTestSignup(q, target, { source,
-        ledger: process.env.OVH_AUTH_INITIAL_LEDGER_SHA256 ?? '', providerProof: process.env.OVH_AUTH_CAPTURE_PROOF_SHA256 ?? '' });
+        ledger: process.env.OVH_AUTH_INITIAL_LEDGER_SHA256 ?? '', providerProof: process.env.OVH_AUTH_CAPTURE_PROOF_SHA256 ?? '',
+        seedSource: process.env.OVH_AUTH_MANAGED_SEED_SOURCE_COMMIT, wholeDomain: process.env.OVH_AUTH_SIGNUP_POLICY === 'capture-domain' });
     } else {
       const planText = process.env.OVH_AUTH_REVIEWED_ADDITIVE_PLAN ?? '';
       if (!planText || planText.length > 16_384) throw new Error('Missing reviewed additive maintenance plan.');

@@ -237,7 +237,7 @@ test('real local PostgreSQL: 140 existing fixture shapes with verified subjects;
         has_table_privilege($1,'ovh_managed_demo_accounts','UPDATE') AS bind,
         has_function_privilege($1,'ovh_create_test_signup(text,text)','EXECUTE') AS signup`,[runtimeRole]),
         [{journal:false,bind:false,signup:false}]);
-      const activation={source:sha,ledger:pins.ledger,providerProof:'b'.repeat(64)};
+      const activation={source:'c'.repeat(40),seedSource:sha,wholeDomain:true,ledger:pins.ledger,providerProof:'b'.repeat(64)};
       await q.startTransaction();
       await assert.rejects(activateOvhSeededTestSignup(q,target,{...activation,providerProof:''}), /Invalid/);
       await assert.rejects(activateOvhSeededTestSignup(q,{...target,branch:'br-wrong-fixture'},activation), /marker/);
@@ -247,10 +247,12 @@ test('real local PostgreSQL: 140 existing fixture shapes with verified subjects;
       const separateRuntime = new Client({host:'127.0.0.1',port:Number(new URL(dsn).port),database:fixtureDb,user:runtimeRole});
       await separateRuntime.connect();
       try {
-        const mail=`recette-new@${domain}`;
+        const mail=`nouveau.test+jour-j@${domain}`;
         const ask=async (e,sub) => (await separateRuntime.query('SELECT public.ovh_create_test_signup($1,$2) AS id',[e,sub])).rows[0].id;
         assert.equal(await ask(`admin@${domain}`,'unbound-new-subject'),null);
         assert.equal(await ask('recette-real@example.net','unbound-new-subject'),null);
+        for (const bad of [`x@${domain}@`,`x..y@${domain}`,`x\r\ny@${domain}`,`x@${domain}.invalid`])
+          assert.equal(await ask(bad,'unbound-new-subject'),null);
         const id=await ask(mail,'fixture-new-subject');
         assert.ok(Number.isInteger(id));
         assert.equal(await ask(mail,'fixture-new-subject'),id);

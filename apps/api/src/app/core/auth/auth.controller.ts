@@ -45,7 +45,7 @@ export class AuthController {
   async testAccount(@Req() req: Request) {
     if (!durableSignupEnabled()) throw new NotFoundException();
     return testAccountPage(await this.authService.hasTestSession(req.headers.cookie), req.query['status'] === 'check',
-      durableSignupUsesOtp(), req.query['status'] === 'verified');
+      durableSignupUsesOtp(), req.query['status'] === 'verified', process.env.NEON_AUTH_OVH_TEST_SIGNUP === 'capture-domain-with-seed-v1');
   }
 
   @Public()

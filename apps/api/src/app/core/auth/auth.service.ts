@@ -115,7 +115,8 @@ export class AuthService {
   private async findApplicationUser(identity: NeonIdentity) {
     const demo = durableDemoSignInTarget();
     if (demo) {
-      if (identity.emailVerified !== true || !isDurableDemoEmail(identity.email, demo.captureDomain)) return null;
+      if (identity.emailVerified !== true || (!isDurableDemoEmail(identity.email, demo.captureDomain) &&
+        !(durableSignupEnabled() && isDurableSignupAddress(identity.email)))) return null;
       const [linked] = await this.users.query(`SELECT u.id FROM public.ovh_managed_demo_seed s
         JOIN public.ovh_managed_demo_accounts b ON b.seed = s.singleton
         JOIN public.users u ON u.id=b.user_id

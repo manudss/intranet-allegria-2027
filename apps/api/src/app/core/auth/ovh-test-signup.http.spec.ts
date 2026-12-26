@@ -217,9 +217,10 @@ describe('OVH test signup', () => {
 
   it('accepts verified fictional registration alongside the seeded profile, without roles', async () => {
     const canonical = DURABLE_DEMO_ORIGINS[0];
+    const mail = `inscription.sans-prefixe+test@${captureDomain}`;
     vi.stubEnv('OVH_AUTH_TARGET_ORIGIN', canonical);
     vi.stubEnv('NEON_AUTH_APP_ORIGIN', canonical);
-    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP', 'capture-with-seed-v1');
+    vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP', 'capture-domain-with-seed-v1');
     vi.stubEnv('NEON_AUTH_OVH_TEST_SIGNUP_EXPIRES_AT', undefined);
     vi.stubEnv('NEON_AUTH_OVH_DEMO_SIGN_IN', 'seeded-preprod-v1');
     // This verifies both independent bindings in one real Nest process.
@@ -249,6 +250,10 @@ describe('OVH test signup', () => {
       if (action === 'get-session?disableCookieCache=true' && headers.get('cookie') === adminCookie) {
         return response({user:adminIdentity,session:{userId:subject}});
       }
+      const identity = {id:'fixture-subject',email:mail,emailVerified:verified};
+      if (action === 'sign-in/email') return response({user:identity},200,{'set-cookie':cookie});
+      if (action === 'get-session?disableCookieCache=true' && headers.get('cookie') === cookie)
+        return response({user:identity,session:{userId:identity.id}});
       const forwarded = new Headers(init?.headers);
       forwarded.set('origin', origin);
       return simulated(input,{...init,headers:forwarded});
@@ -270,6 +275,7 @@ describe('OVH test signup', () => {
         req.on('error',reject); req.end(body);
       },reject);
     });
+    expect(await send(`${base}/signup`,{email:'hors-domaine@example.net',password:pwd})).toBe(401);
     expect(await send(`${base}/signup`,{email:mail,password:pwd})).toBe(303);
     expect(capturedMail).toEqual([{to:mail,continueAt:`${canonical}${base}`}]);
     expect(await send(`${base}/login`,{email:mail,password:pwd})).toBe(401);

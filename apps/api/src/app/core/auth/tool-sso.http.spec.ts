@@ -44,7 +44,7 @@ beforeEach(async () => {
     ALEGRIA_NEXTCLOUD_OIDC_ENABLED: 'true', ALEGRIA_NEXTCLOUD_OIDC_CLIENT_ID: 'nextcloud-fixture', ALEGRIA_NEXTCLOUD_OIDC_CALLBACK: callback,
     ALEGRIA_NEXTCLOUD_ACCESS_TOKEN: bridge, ALEGRIA_MAILPIT_OIDC_ENABLED: 'true', ALEGRIA_MAILPIT_OIDC_CLIENT_ID: 'mailpit-fixture',
     ALEGRIA_MAILPIT_OIDC_CALLBACK: mailpitCallback, ALEGRIA_MAILPIT_ACCESS_TOKEN: mailpitBridge, ALEGRIA_JITSI_SSO_ENABLED: 'true', ALEGRIA_JITSI_DOMAIN: 'visio.fixture.test',
-    ALEGRIA_JITSI_APP_ID: 'alegria-fixture', ALEGRIA_JITSI_AUDIENCE: 'jitsi', ALEGRIA_JITSI_APP_SECRET: jitsiKey })) vi.stubEnv(k, v);
+    ALEGRIA_JITSI_JWT_SUBJECT: 'meet.jitsi', ALEGRIA_JITSI_APP_ID: 'alegria-fixture', ALEGRIA_JITSI_AUDIENCE: 'jitsi', ALEGRIA_JITSI_APP_SECRET: jitsiKey })) vi.stubEnv(k, v);
   auth.resolveManagedToolIdentity.mockResolvedValue(identity);
   auth.resolveManagedSession.mockResolvedValue(identity.user);
   db.query.mockResolvedValue([1]);
@@ -168,6 +168,39 @@ describe('OVH tools SSO HTTP (fictional session, provider and DB)', () => {
     expect(db.query).not.toHaveBeenCalled();
   });
 
+  it('allows a second entitled staff session in the same room through a scoped invitation', async () => {
+    vi.stubEnv('ALEGRIA_JITSI_INVITATION_SECRET', 'k'.repeat(48));
+    vi.stubEnv('ALEGRIA_JITSI_JWT_SUBJECT', 'meet.jitsi');
+    const created = await call('jitsi/rooms', { method: 'POST', headers: { origin, cookie } });
+    expect(created.status).toBe(200);
+    const first = await created.json();
+    expect(typeof first.invitation).toBe('string');
+    expect(first.domain).toBe('visio.fixture.test');
+    expect(JSON.parse(Buffer.from(first.jwt.split('.')[1], 'base64url').toString())).toMatchObject({ sub: 'meet.jitsi', context: { user: { moderator: true } } });
+    const join = (invitation: string, authCookie = cookie) => call('jitsi/join', {
+      method: 'POST', headers: { origin, cookie: authCookie, 'content-type': 'application/json' }, body: JSON.stringify({ invitation }),
+    });
+    expect((await join(first.invitation, '')).status).toBe(401);
+    auth.resolveManagedToolIdentity.mockResolvedValueOnce({ ...identity, subject: 'another-entitled-person' });
+    const invited = await join(first.invitation, '__Secure-neon-auth.session_token=second-fixture');
+    expect(invited.status).toBe(200);
+    const second = await invited.json();
+    expect(second.room).toBe(first.room);
+    expect(JSON.parse(Buffer.from(second.jwt.split('.')[1], 'base64url').toString())).toMatchObject({ context: { user: { moderator: false } } });
+    expect(second.invitation).toBeUndefined();
+    expect(db.query).toHaveBeenLastCalledWith(expect.any(String), [issuer, 'another-entitled-person', 'jitsi']);
+    db.query.mockResolvedValueOnce([]);
+    expect((await join(first.invitation)).status).toBe(403);
+    vi.stubEnv('ALEGRIA_JITSI_INVITATION_SECRET', 'z'.repeat(48));
+    expect((await join(first.invitation)).status).toBe(403);
+  });
+
+  it('does not infer the JWT subject from the public host', async () => {
+    vi.stubEnv('ALEGRIA_JITSI_JWT_SUBJECT', '');
+    expect((await call('jitsi/rooms', { method: 'POST', headers: { origin, cookie } })).status).toBe(503);
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
   it('issues only a short room-specific Jitsi token and denies new tokens after rights are removed', async () => {
     const path = 'jitsi/rooms';
     const headers = { origin, cookie };
@@ -180,7 +213,7 @@ describe('OVH tools SSO HTTP (fictional session, provider and DB)', () => {
     const [encodedHeader, encodedClaims, signature] = result.jwt.split('.');
     expect(JSON.parse(Buffer.from(encodedHeader, 'base64url').toString())).toEqual({ alg: 'HS256', typ: 'JWT' });
     const claims = JSON.parse(Buffer.from(encodedClaims, 'base64url').toString());
-    expect(claims).toMatchObject({ iss: 'alegria-fixture', aud: 'jitsi', sub: 'visio.fixture.test', room: result.room });
+    expect(claims).toMatchObject({ iss: 'alegria-fixture', aud: 'jitsi', sub: 'meet.jitsi', room: result.room });
     expect(claims.exp - claims.iat).toBe(90);
     expect(result.room).toMatch(/^alegria-[a-f0-9]{24}$/);
     expect(signature).toBe(createHmac('sha256', jitsiKey).update(`${encodedHeader}.${encodedClaims}`).digest('base64url'));

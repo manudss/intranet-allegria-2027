@@ -99,4 +99,13 @@ export class ToolSsoController {
   jitsiRoom(@Req() req: Request) {
     return this.service.jitsi(req.headers.cookie, req.headers.origin);
   }
+
+  @Post('jitsi/join')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  jitsiJoin(@Req() req: Request, @Body() body: Record<string, unknown> | undefined) {
+    if (!req.is('application/json') || typeof body?.invitation !== 'string') throw new BadRequestException();
+    return this.service.jitsi(req.headers.cookie, req.headers.origin, body.invitation);
+  }
 }

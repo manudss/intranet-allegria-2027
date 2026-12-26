@@ -92,23 +92,50 @@ export function toolOidcRedirect(value: string, req: ToolOidcRequest, stage: 'lo
 function jitsiConfig(env = process.env) {
   const { base: issuer, origin } = appConfig('ALEGRIA_JITSI_SSO_ENABLED', env);
   const domain = env.ALEGRIA_JITSI_DOMAIN ?? '';
+  const subject = env.ALEGRIA_JITSI_JWT_SUBJECT ?? '';
+  const dns = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
   const appId = env.ALEGRIA_JITSI_APP_ID ?? '';
   const audience = env.ALEGRIA_JITSI_AUDIENCE ?? '';
   const key = env.ALEGRIA_JITSI_APP_SECRET ?? '';
-  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) ||
+  if (domain.length > 253 || subject.length > 253 || !dns.test(domain) || !dns.test(subject) ||
       !/^[A-Za-z0-9_.-]{1,128}$/.test(appId) || !/^[A-Za-z0-9_.-]{1,128}$/.test(audience) || !opaque.test(key)) {
     throw new ServiceUnavailableException('Visio non configurée.');
   }
-  return { issuer, origin, domain, appId, audience, key };
+  const invitationKey = env.ALEGRIA_JITSI_INVITATION_SECRET ?? '';
+  if (invitationKey && (!opaque.test(invitationKey) || invitationKey === key)) {
+    throw new ServiceUnavailableException('Invitations visio non configurées.');
+  }
+  return { issuer, origin, domain, subject, appId, audience, key, invitationKey };
 }
 
-function jitsiJwt(config: ReturnType<typeof jitsiConfig>, room: string) {
+function jitsiJwt(config: ReturnType<typeof jitsiConfig>, room: string, moderator: boolean) {
   if (!roomId.test(room)) throw new BadRequestException();
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const seconds = Math.floor(Date.now() / 1000);
-  const claims = { iss: config.appId, aud: config.audience, sub: config.domain, room, iat: seconds, nbf: seconds - 2, exp: seconds + 90 };
+  const claims = { iss: config.appId, aud: config.audience, sub: config.subject, room,
+    iat: seconds, nbf: seconds - 2, exp: seconds + 90, jti: randomBytes(16).toString('hex'),
+    context: { user: { moderator } } };
   const signingInput = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(claims)}`;
   return `${signingInput}.${createHmac('sha256', config.key).update(signingInput).digest('base64url')}`;
+}
+
+const invitationMac = (key: string, value: string) => createHmac('sha256', key).update(`alegria-staff-meeting:${value}`).digest('base64url');
+
+function jitsiInvitation(room: string, key: string) {
+  const payload = `${room}.${Math.floor(Date.now() / 1000) + 1800}`;
+  return `${payload}.${invitationMac(key, payload)}`;
+}
+
+function invitationRoom(code: unknown, key: string) {
+  if (typeof code !== 'string' || !/^[a-zA-Z0-9_.-]{1,128}$/.test(code) || !key) throw new ForbiddenException('Invitation invalide.');
+  const [room, exp, mac, ...extra] = code.split('.');
+  const now = Math.floor(Date.now() / 1000);
+  const expected = invitationMac(key, `${room}.${exp}`);
+  if (extra.length || !roomId.test(room) || !/^[1-9][0-9]{9}$/.test(exp) || Number(exp) <= now || Number(exp) > now + 1800 ||
+      typeof mac !== 'string' || mac.length !== expected.length || !timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) {
+    throw new ForbiddenException('Invitation invalide ou expirée.');
+  }
+  return room;
 }
 
 export function toolBridgeAllows(tool: OidcTool, header: string | undefined, env = process.env) {
@@ -148,11 +175,12 @@ export class ToolSsoService {
     return toolOidcRedirect(next, req, stage);
   }
 
-  async jitsi(header: string | undefined, origin: string | undefined) {
+  async jitsi(header: string | undefined, origin: string | undefined, invitation?: unknown) {
     const config = jitsiConfig();
     if (origin !== config.origin) throw new ForbiddenException('Origine non autorisée.');
     await this.staffSession(header, 'jitsi', config.issuer);
-    const room = `alegria-${randomBytes(12).toString('hex')}`;
-    return { room, domain: config.domain, jwt: jitsiJwt(config, room) };
+    const room = invitation === undefined ? `alegria-${randomBytes(12).toString('hex')}` : invitationRoom(invitation, config.invitationKey);
+    return { room, domain: config.domain, jwt: jitsiJwt(config, room, invitation === undefined),
+      ...(invitation === undefined && config.invitationKey ? { invitation: jitsiInvitation(room, config.invitationKey) } : {}) };
   }
 }

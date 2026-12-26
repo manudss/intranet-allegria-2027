@@ -16,6 +16,7 @@ export const appRoutes: Route[] = [
     canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'accueil' },
+      { path: 'visio', title: 'Visio Alegria', loadComponent: () => import('./features/visio/visio.page').then(m => m.VisioPage) },
       // Dans le shell : l'écran « Accès refusé » ne couvre que la zone de page, header et menu restent.
       {
         path: 'unauthorized',

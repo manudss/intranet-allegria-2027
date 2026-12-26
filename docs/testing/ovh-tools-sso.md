@@ -15,8 +15,8 @@ This change is an API-side candidate, not an installation. No tool flag is enabl
 
 ## Jitsi
 
-- Configure `ALEGRIA_JITSI_SSO_ENABLED`, `ALEGRIA_JITSI_DOMAIN`, `ALEGRIA_JITSI_APP_ID`, `ALEGRIA_JITSI_AUDIENCE` and `ALEGRIA_JITSI_APP_SECRET` only after checking the installed Jitsi/Prosody issuer, audience, subject/domain, room match and guest policy. The secret is server-side only and distinct from the Nextcloud credentials. Do not pass a Neon token to Jitsi.
-- Same-origin `POST /api/sso/team/jitsi/rooms` allocates a new room and issues a token for that room for 90 seconds. An isolated frame launcher is included; intranet navigation and an invite flow are not. Decide whether guests can join, who may start or moderate a room, and how a second authorized participant joins the same room before wiring the launcher. Verify the installed Jitsi stack with two browsers, real meeting/media, and denial without valid session and entitlement. The short lifetime limits new token use; it does not actively remove participants from a running meeting.
+- Configure `ALEGRIA_JITSI_SSO_ENABLED`, `ALEGRIA_JITSI_DOMAIN`, `ALEGRIA_JITSI_JWT_SUBJECT`, `ALEGRIA_JITSI_APP_ID`, `ALEGRIA_JITSI_AUDIENCE` and `ALEGRIA_JITSI_APP_SECRET` only after checking the installed Jitsi/Prosody issuer, audience, subject/domain, room match and guest policy. The secret is server-side only and distinct from the Nextcloud credentials. Do not pass a Neon token to Jitsi.
+- Same-origin `POST /api/sso/team/jitsi/rooms` allocates a new room and issues a token for that room for 90 seconds. An opt-in intranet route and launcher are included, with optional codes for a second entitled Alegria account. The token distinguishes room creator (moderator) from invited teammate (participant). That distinction requires the native `token_affiliation` plugin and no conflicting all-owner behavior. The registry image and its token and affiliation modules were checked in a fixture; actual browser roles, other legacy rooms and guest policy still require the installed stack. Verify the installed Jitsi stack with two browsers, real meeting/media, and denial without valid session and entitlement. The short lifetime limits new token use; it does not actively remove participants from a running meeting.
 
 ## Mailpit web
 
@@ -38,4 +38,4 @@ npx vitest run --config apps/api/vitest.config.mts apps/api/src/app/core/auth
 npx tsc --noEmit -p apps/api/tsconfig.app.json
 ```
 
-The local tests use a Nest loopback server with fictional identities and a provider fixture, plus a disposable PostgreSQL-compatible database for the migration and access query. They do not contact Neon, authorize production rollout, or verify native production session revocation. The separate gateway smoke can exercise disposable Mailpit and Caddy binaries; Nextcloud and Jitsi need their real integration checks.
+The local tests use a Nest loopback server with fictional identities and a provider fixture, plus a disposable PostgreSQL-compatible database for the migration and access query. They do not contact Neon, authorize production rollout, or verify native production session revocation. The separate gateway smoke can exercise disposable Mailpit and Caddy binaries; The adapter notes record native isolated Nextcloud and Prosody checks and what still requires an end-to-end test.

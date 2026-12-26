@@ -1,0 +1,48 @@
+--- a/lib/Controller/LoginController.php
++++ b/lib/Controller/LoginController.php
+@@ -607,0 +608,3 @@
++		// Use these claims before optional UserInfo enrichment.
++		$alegriaClaims = ['iss' => $idTokenPayload->iss ?? null, 'sub' => $idTokenPayload->sub ?? null];
++
+@@ -687,4 +690,12 @@
+-		// get user ID attribute
+-		$uidAttribute = $this->providerService->getSetting($providerId, ProviderService::SETTING_MAPPING_UID, 'sub');
+-		$userId = $this->provisioningService->getClaimValue($idTokenPayload, $uidAttribute, $providerId);
+-
++		// Alegria disposable instance: the signed subject maps only to a pre-existing local UID.
++		// Refuse configuration that disables a relying-party check or enables provisioning.
++		$userId = null;
++		if ($checkAudience && $checkAzp && $checkNonce && ($oidcSystemConfig['auto_provision'] ?? true) === false) {
++			try {
++				require_once __DIR__ . '/../Alegria/ProviderBinding.php';
++				$alegria = \Alegria\Nextcloud\ProviderBinding::fromNextcloud($this->config);
++				$userId = $alegria->targetUid($provider->getIdentifier(), $alegriaClaims);
++			} catch (\Throwable) {
++				// Do not log credentials or claims. Deny if configuration/decision is unavailable.
++			}
++		}
+@@ -692 +702,0 @@
+-			$this->logLoginFailure('missing_user_id', $providerId);
+@@ -694,2 +704 @@
+-			$message = $this->l10n->t('Failed to provision the user');
+-			return $this->build403TemplateResponse($message, Http::STATUS_BAD_REQUEST, ['reason' => 'failed to provision user']);
++			return $this->build403TemplateResponse($this->l10n->t('Access denied.'), Http::STATUS_FORBIDDEN);
+@@ -698,2 +706,0 @@
+-		$userId = $this->settingsService->parseUserId($userId);
+-
+@@ -766 +773,2 @@
+-		if ($user === null) {
++		if ($user === null || $user->getUID() !== $userId || !$user->isEnabled() ||
++			\OCP\Server::get(\OCP\IGroupManager::class)->isAdmin($userId)) {
+@@ -787,2 +795 @@
+-			$this->userSession->createSessionToken($this->request, $userId, $userId, remember: IToken::REMEMBER);
+-			$this->userSession->createRememberMeToken($user);
++			$this->userSession->createSessionToken($this->request, $userId, $userId, remember: IToken::DO_NOT_REMEMBER);
+@@ -846,0 +854,2 @@
++
++		$this->session->set('alegria.oidc.bound', $alegriaClaims + ['provider' => $provider->getIdentifier(), 'nativeUid' => $user->getUID()]);
+--- a/lib/AppInfo/Application.php
++++ b/lib/AppInfo/Application.php
+@@ -67,0 +68,2 @@
++		$context->registerEventListener(\OCP\App\Events\AppsLoadedEvent::class, \OCA\UserOIDC\Alegria\RequestPolicyListener::class);
++		$context->registerEventListener(\OCA\DAV\Events\SabrePluginAddEvent::class, \OCA\UserOIDC\Alegria\DavPolicyListener::class);

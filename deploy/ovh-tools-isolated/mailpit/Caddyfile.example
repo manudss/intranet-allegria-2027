@@ -6,6 +6,8 @@
 		reverse_proxy @auth {$MAILPIT_GATE_UPSTREAM:127.0.0.1:19443}
 		@internal path /internal /internal/* /oauth2 /oauth2/*
 		respond @internal 404
+		@machineOnly path /api/v1/send /api/v1/send/*
+		respond @machineOnly 404
 		forward_auth {$MAILPIT_GATE_UPSTREAM:127.0.0.1:19443} {
 			uri /internal/authorize
 			@needsLogin {
@@ -19,7 +21,7 @@
 		}
 		reverse_proxy {$MAILPIT_BROWSER_UPSTREAM:127.0.0.1:18091} {
 			header_up -Cookie
-			header_up -Authorization
+			header_up Authorization "{env.MAILPIT_BROWSER_UPSTREAM_AUTHORIZATION}"
 		}
 	}
 }

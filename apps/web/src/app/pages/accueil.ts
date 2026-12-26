@@ -5,6 +5,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TuiProgress } from '@taiga-ui/kit';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
+import { configuredJitsiOrigin } from '../core/runtime-config';
 import { MyAccessService } from '../core/my-access.service';
 import { NAV_GROUPS, MENU_MODULES, filterMenu, routeRolesByPath } from '../layout-menu';
 
@@ -63,6 +64,7 @@ export class Accueil implements OnInit {
   protected readonly data = signal<HomeData | null>(null);
   protected readonly failed = signal(false);
   protected readonly now = new Date();
+  protected readonly visioConfigured = Boolean(configuredJitsiOrigin());
 
   protected readonly greeting = computed(() => {
     const hour = this.now.getHours();

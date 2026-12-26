@@ -3,7 +3,7 @@ on:
   push:
     branches: [review/alegria-preprod-ovh-authoff-dec26]
     paths: [.github/workflows/alegria-ovh-neon-managed-volunteer-feedback.yml, deploy/ansible/isolated_preprod/neon-managed-volunteer-feedback-return.txt]
-# Check protected socket metadata against the original broker creation contract before staging.
+# Attest both immutable image identifiers with the same exact Docker rule as the retained release.
 permissions:
   contents: read
   actions: read

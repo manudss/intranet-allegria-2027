@@ -1,0 +1,44 @@
+name: Alegria dedicated OVH database provisioning (one attempt)
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [deploy/ansible/isolated_preprod/provision-ready.txt]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: alegria-ovh-isolated-database-lifecycle
+  cancel-in-progress: false
+jobs:
+  provision:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Require the fresh exact read-only approval evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          receipt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51923578137")
+          jq -e '(.id == 51923578137) and (.head_sha == "f045928125b669b89a7fb25752717473e6f72849") and (.event == "push") and (.run_attempt == 1) and (.conclusion == "success") and ((now - (.updated_at|fromdateiso8601)) >= 0) and ((now - (.updated_at|fromdateiso8601)) < 3600)' <<< "$receipt" > "$RUNNER_TEMP/neon-readiness-confirmed"
+      - name: Verify locked client dependencies
+        run: |
+          set -euo pipefail
+          /usr/bin/python3.12 -m venv "$RUNNER_TEMP/alegria-neon"
+          "$RUNNER_TEMP/alegria-neon/bin/pip" --disable-pip-version-check install --only-binary=:all: --require-hashes -r deploy/ansible/isolated_preprod/requirements-db.txt
+      - name: Create only the reviewed empty database and two restricted roles
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          ISOLATED_NEON_IDENTITY: ${{ secrets.ISOLATED_NEON_IDENTITY }}
+          ISOLATED_NEON_MIGRATOR_PASSWORD: ${{ secrets.ISOLATED_NEON_MIGRATOR_PASSWORD }}
+          ISOLATED_NEON_RUNTIME_PASSWORD: ${{ secrets.ISOLATED_NEON_RUNTIME_PASSWORD }}
+          READINESS_RUN_ID: '51923578137'
+        run: |
+          set -euo pipefail
+          grep -qx true "$RUNNER_TEMP/neon-readiness-confirmed"
+          "$RUNNER_TEMP/alegria-neon/bin/python" -I deploy/ansible/isolated_preprod/neon_provision.py

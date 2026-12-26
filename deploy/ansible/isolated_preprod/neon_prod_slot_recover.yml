@@ -1,0 +1,102 @@
+---
+- name: Reconcile and install only the new Alegria private production slot
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    scratch: /run/alegria-neon-newprod-recover
+    candidate: "{{ lookup('ansible.builtin.env', 'NEON_PROD_CANDIDATE') }}"
+    runtime: "{{ lookup('ansible.builtin.env', 'NEON_PROD_RUNTIME') }}"
+    migrator: "{{ lookup('ansible.builtin.env', 'NEON_PROD_MIGRATOR') }}"
+    fingerprint: "{{ lookup('ansible.builtin.env', 'NEON_PROD_FINGERPRINT') }}"
+  tasks:
+    - name: Require exact GitHub deployment stage and immutable image inputs
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env', 'ISOLATED_EDGE_STAGE') == 'neon-prod-slot-nologin-recovery'
+          - candidate is match('^[a-f0-9]{40}$')
+          - runtime is match('^sha256:[a-f0-9]{64}$')
+          - migrator is match('^sha256:[a-f0-9]{64}$')
+          - runtime != migrator
+          - fingerprint is match('^[a-f0-9]{64}$')
+    - name: Confirm the independent test API before changing the new slot
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false
+    - name: Check exclusive scratch directory does not already exist
+      ansible.builtin.stat:
+        path: '{{ scratch }}'
+        follow: false
+      register: prior_scratch
+    - name: Stop rather than reusing existing scratch
+      ansible.builtin.assert:
+        that: not prior_scratch.stat.exists
+    - name: Run reviewed private-only installation and remove all temporary inputs
+      block:
+        - name: Create root-only volatile scratch
+          ansible.builtin.file:
+            path: '{{ scratch }}'
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Copy the reviewed candidate launch configuration
+          ansible.builtin.copy:
+            src: '{{ item }}'
+            dest: '{{ scratch }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0644'
+          loop:
+            - neon_prod_slot_recover_deploy.sh
+            - neon_prod_slot_recover_roles.mjs
+            - neon_prod_slot_recover_unseal.py
+            - neon_prod_slot_compose.yml
+            - neon_prod_slot_smoke.sh
+            - neon_prod_slot_check.cjs
+        - name: Copy only the sealed packet, without logging
+          ansible.builtin.copy:
+            src: "{{ lookup('ansible.builtin.env', 'NEON_PROD_PACKET_DIR') }}/{{ item }}"
+            dest: '{{ scratch }}/{{ item }}'
+            owner: root
+            group: root
+            mode: '0600'
+          loop: ['packet','api-packet']
+          no_log: true
+          diff: false
+        - name: Run the deployment, printing only a fixed safe stage if it stops
+          block:
+            - name: Attest images and Neon identity, migrate without seeds and smoke API and three shells only on loopback
+              ansible.builtin.command:
+                argv: ['/bin/bash', '{{ scratch }}/neon_prod_slot_recover_deploy.sh', '{{ candidate }}', '{{ runtime }}', '{{ migrator }}', '{{ fingerprint }}', '{{ scratch }}']
+              no_log: true
+          rescue:
+            - name: Read a single allowlisted stage label, never runtime or command output
+              ansible.builtin.command:
+                argv: ['/usr/bin/python3', '-c', "from pathlib import Path; p=Path('/opt/alegria-production-neon/.bootstrap-stage'); allowed=set('recovery_host_attested recovery_credentials_loaded recovery_api_project_attested recovery_disposable_nologin_committed recovery_runtime_native_reset_finished recovery_neo_native_resets_finished recovery_rotated_files_staged recovery_login_only_committed recovery_default_privileges_committed scoped_roles_created scoped_roles_attested migration_started migration_completed private_release_verified'.split()); s=p.read_text().strip() if p.is_file() and not p.is_symlink() else ''; print(s if s in allowed else 'stopped_before_known_stage')"]
+              register: private_stage
+              changed_when: false
+            - name: Stop on the safe stage receipt
+              ansible.builtin.fail:
+                msg: 'Private release failed. Read-only retry checkpoint: {{ private_stage.stdout }}'
+        - name: Return only fixed success evidence without credentials or private content
+          ansible.builtin.debug:
+            msg: 'New private production verified: tested digests, new Neon branch and two scoped roles, migrations without seed, three frontends, protected API, managed mode and allowed origins. Nothing published.'
+      always:
+        - name: Remove only temporary deployment inputs
+          ansible.builtin.file:
+            path: '{{ scratch }}'
+            state: absent
+        - name: Check independent test API remains healthy
+          ansible.builtin.uri:
+            url: http://127.0.0.1:18081/health
+            status_code: [200]
+            follow_redirects: none
+            use_proxy: false
+          changed_when: false

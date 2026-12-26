@@ -1,0 +1,34 @@
+name: Alegria isolated OVH reconstruct the isolated Jitsi pilot
+on:
+  push:
+    branches: [review/alegria-preprod-ovh-authoff-dec26]
+    paths: [deploy/ansible/isolated_preprod/annex-jitsi-stage-once.txt]
+permissions:
+  contents: read
+concurrency:
+  group: alegria-isolated-preprod-readiness
+  cancel-in-progress: false
+jobs:
+  attest:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/review/alegria-preprod-ovh-authoff-dec26' && github.event_name == 'push' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    environment: alegria-ovh-preprod-isolated
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Install locked Ansible core
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ansible-ovh"
+          "$RUNNER_TEMP/ansible-ovh/bin/pip" --disable-pip-version-check install -r deploy/ansible/requirements.txt
+      - name: Restore exact Jitsi web loopback and approved UDP media
+        env:
+          ISOLATED_OVH_SSH_PRIVATE_KEY: ${{ secrets.ISOLATED_OVH_SSH_PRIVATE_KEY }}
+          ISOLATED_OVH_SSH_HOST_PIN: ${{ secrets.ISOLATED_OVH_SSH_HOST_PIN }}
+          OVH_ANNEX_PHASE: jitsi-loopback-web-ovh-media-only
+          OVH_ANNEX_JITSI_KIT_B64: ${{ secrets.OVH_ANNEX_JITSI_KIT_B64 }}
+          OVH_ANNEX_JITSI_ORGANIZER_PASSWORD: ${{ secrets.OVH_ANNEX_JITSI_ORGANIZER_PASSWORD }}
+          OVH_ANNEX_CLOUD_RECEIPT: '51931330190'
+        run: bash deploy/ansible/isolated_preprod/annex_jitsi_run.sh

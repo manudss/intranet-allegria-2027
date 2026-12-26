@@ -1,0 +1,161 @@
+---
+- name: Reconstruct only the approved Alegria Jitsi pilot
+  hosts: alegria-ovh-isolated
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    root: /opt/alegria-visio
+    state: /var/lib/alegria-visio-pilot
+    source_kit: "{{ lookup('ansible.builtin.env','OVH_ANNEX_JITSI_KIT_PATH') }}"
+    source_password: "{{ lookup('ansible.builtin.env','OVH_ANNEX_JITSI_ORGANIZER_PATH') }}"
+    base: ['/usr/bin/python3','/opt/alegria-visio/pilot.py','--state','/var/lib/alegria-visio-pilot']
+    boot_password: /run/alegria-visio/organizer-secret
+  tasks:
+    - name: Require exact transport and explicitly authorized historic media bind
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'alegria-ovh-isolated'
+          - ansible_connection == 'ssh'
+          - lookup('ansible.builtin.env','OVH_ANNEX_PHASE') == 'jitsi-loopback-web-ovh-media-only'
+          - source_kit is match('^/[a-zA-Z0-9/._-]+$')
+          - source_password is match('^/[a-zA-Z0-9/._-]+$')
+    - name: Require memory headroom and exact assigned IPv4 before the first start
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3','-']
+        stdin: |
+          import pathlib, subprocess
+          from re import search
+          have=int(search(r'^MemAvailable:\s+(\d+)',pathlib.Path('/proc/meminfo').read_text(),flags=8)[1])//1024
+          assert have>=4600
+          output=subprocess.check_output(['ip','-o','-4','address','show'],text=True)
+          assert output.count('inet 217.182.64.104/')==1
+      changed_when: false
+    - name: Identify any pre-existing running containers for this exact project
+      ansible.builtin.command:
+        argv: ['docker','ps','--filter','label=com.docker.compose.project=alegria-visio-pilot','--format',!unsafe '{{.Label "com.docker.compose.service"}}']
+      register: previous_project
+      changed_when: false
+    - name: Verify ports are unused or occupied only in the known healthy replay configuration
+      ansible.builtin.command:
+        argv: ['ss','-H','-l','{{ item.flag }}','-n','sport = :{{ item.port }}']
+      loop: [{flag: '-t', port: 18082, address: '127.0.0.1:18082'},{flag: '-u', port: 10000, address: '217.182.64.104:10000'}]
+      register: ports
+      changed_when: false
+      failed_when: ports.stdout_lines | length != 0 and (ports.stdout_lines | length != 1 or item.address not in ports.stdout or previous_project.stdout_lines | sort != ['jicofo','jvb','prosody','web'])
+    - name: Create the root-only source layout
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+      loop: ['{{ root }}','{{ root }}/vendor']
+    - name: Install only pinned private Jitsi kit code and vendored Compose
+      ansible.builtin.copy:
+        src: '{{ source_kit }}/{{ item }}'
+        dest: '{{ root }}/{{ item }}'
+        owner: root
+        group: root
+        mode: '0640'
+      loop: ['pilot.py','pilot.compose.yml','vendor/docker-compose.yml','vendor/LICENSE','vendor/SHA256SUMS']
+    - name: Prepare independent Jitsi state without exposing ports
+      ansible.builtin.command:
+        argv: "{{ base + ['prepare','--fqdn','visio.alegria2027.fr','--public-ip','217.182.64.104','--web-port','18082'] }}"
+      register: prepared
+      changed_when: "'Pilot state prepared' in prepared.stdout"
+      no_log: true
+    - name: Check distinct Jitsi session metadata and mounts offline
+      ansible.builtin.command:
+        argv: "{{ base + ['plan'] }}"
+      changed_when: false
+      no_log: true
+    - name: Launch and verify the isolated Jitsi pilot before adding its HTTPS host
+      block:
+        - name: Start only Jitsi with the original UDP 10000 and web loopback 18082
+          ansible.builtin.command:
+            argv: "{{ base + ['apply','--confirm-media-bind'] }}"
+          no_log: true
+        - name: Wait for local Jitsi config.js and configured Prosody mount
+          ansible.builtin.command:
+            argv: "{{ base + ['status'] }}"
+          register: healthy
+          retries: 10
+          delay: 5
+          until: healthy.rc == 0
+          changed_when: false
+          no_log: true
+        - name: Private organizer staging on volatile storage
+          ansible.builtin.file:
+            path: /run/alegria-visio
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Stage only the scoped historical organizer password
+          ansible.builtin.copy:
+            src: '{{ source_password }}'
+            dest: '{{ boot_password }}'
+            owner: root
+            group: root
+            mode: '0600'
+          no_log: true
+          diff: false
+        - name: Add only the intended Prosody organizer without resetting an existing one
+          ansible.builtin.command:
+            argv: ['/usr/bin/python3','-']
+            stdin: "{{ lookup('ansible.builtin.file','jitsi_organizer.py') }}"
+          register: account
+          changed_when: "'New organizer created' in account.stdout"
+          no_log: true
+        - name: Record all four running container identities before replay
+          ansible.builtin.command:
+            argv: ['docker','ps','--no-trunc','--filter','label=com.docker.compose.project=alegria-visio-pilot','--format',!unsafe '{{.ID}}']
+          register: ids_before
+          changed_when: false
+          failed_when: ids_before.stdout_lines | length != 4
+        - name: Repeat the exact Jitsi apply using the same secrets and volumes
+          ansible.builtin.command:
+            argv: "{{ base + ['apply','--confirm-media-bind'] }}"
+          changed_when: false
+          no_log: true
+        - name: Require replay to preserve all four exact running containers
+          ansible.builtin.command:
+            argv: ['docker','ps','--no-trunc','--filter','label=com.docker.compose.project=alegria-visio-pilot','--format',!unsafe '{{.ID}}']
+          register: ids_after
+          changed_when: false
+          failed_when: ids_after.stdout_lines | sort != ids_before.stdout_lines | sort
+        - name: Reconcile post-replay local status
+          ansible.builtin.command:
+            argv: "{{ base + ['status'] }}"
+          changed_when: false
+          no_log: true
+        - name: Verify exact loopback web and approved UDP media binds
+          ansible.builtin.command:
+            argv: ['ss','-H','-l','{{ item.flag }}','-n','sport = :{{ item.port }}']
+          loop: [{flag: '-t', port: 18082, address: '127.0.0.1:18082'},{flag: '-u', port: 10000, address: '217.182.64.104:10000'}]
+          register: scopes
+          changed_when: false
+          failed_when: scopes.stdout_lines | length != 1 or item.address not in scopes.stdout
+      rescue:
+        - name: Stop only the freshly started pilot and keep its state for reconciliation
+          ansible.builtin.command:
+            argv: "{{ base + ['stop'] }}"
+          when: previous_project.stdout_lines | length == 0
+          no_log: true
+        - name: Keep the public web route closed if local checks failed
+          ansible.builtin.fail:
+            msg: Private Jitsi qualification failed; no public HTTPS route was added.
+      always:
+        - name: Remove any temporary organizer secret from the host
+          ansible.builtin.file:
+            path: '{{ boot_password }}'
+            state: absent
+          no_log: true
+    - name: Recheck unrelated test API status on loopback
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18081/health
+        status_code: [200]
+        follow_redirects: none
+        use_proxy: false
+      changed_when: false

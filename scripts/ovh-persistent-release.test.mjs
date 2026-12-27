@@ -14,6 +14,16 @@ const { applyOvhAdditiveMigrations, validateAdditivePlan } = require(base+'apply
 const { ovhDurableTarget } = require(base+'seeds/ovh-auth-durable-target.ts');
 const { DataSource } = require('typeorm');
 const { Client } = require('pg');
+const { readdirSync } = require('node:fs');
+// Le registre de la PREMIERE release de preproduction est fige : ces migrations sont la
+// reference du sceau initial. Toute migration posterieure (nouvelle fonctionnalite) ne doit
+// pas entrer dans cette phase, sinon le test casse a chaque ajout de migration.
+const firstReleaseLastTimestamp = 1792120000000;
+const migrationsDirectory = 'apps/api/src/database/migrations';
+const migrationFiles = readdirSync(migrationsDirectory)
+  .filter((name) => /^\d{13}-[A-Za-z0-9_-]+\.ts$/.test(name)).sort();
+const loadMigrations = (files) => files.map((name) => require(base + 'migrations/' + name));
+const firstReleaseFiles = migrationFiles.filter((name) => Number(name.split('-')[0]) <= firstReleaseLastTimestamp);
 const sha = 'a'.repeat(40);
 const baseline = [{name:'NeonMagicMailAttempt1792120000000',timestamp:'1792120000000'}];
 const added = {name:'AddFixtureNote1792200000000', timestamp:'1792200000000'};
@@ -83,7 +93,7 @@ test('real local PostgreSQL: migrations + one-time insert-only seed + additive r
       try { const result=await work(q); await q.commitTransaction(); return result; }
       catch (e) { await q.rollbackTransaction(); throw e; } finally { await q.release(); }
     };
-    initial=await new DataSource(opts).initialize();
+    initial=await new DataSource({...opts,migrations:loadMigrations(firstReleaseFiles)}).initialize();
     const first=await tx(initial,q=>applyOvhDurableSql(initial,q,target));
     assert.equal((await readMigrationLedger(initial)).length,54);
     const reviewed={source:sha,ledgerSha256:first.ledgerSha256,planDigest:initialPlanDigest()};
@@ -110,12 +120,18 @@ test('real local PostgreSQL: migrations + one-time insert-only seed + additive r
       async up(q){await q.query('ALTER TABLE public.groups ADD COLUMN preprod_test_label text');}
       async down(){throw Error('No automatic downgrades in this test.');}
     }
-    next=await new DataSource({...opts,migrations:[...opts.migrations,AddFixtureNote1792200000000]}).initialize();
+    next=await new DataSource({...opts,migrations:[...loadMigrations(migrationFiles),AddFixtureNote1792200000000]}).initialize();
     const before=await readMigrationLedger(next);
-    const plan={source:sha,ledgerBefore:ledgerDigest(before),ledgerAfter:ledgerDigest([...before,added]),migrations:[added]};
+    // Le plan approuve couvre exactement les migrations en attente sur cette branche,
+    // y compris celles ajoutees apres la premiere release.
+    const applied=new Set(before.map((row)=>row.name));
+    const pendingRows=[...loadMigrations(migrationFiles).map((m)=>({name:m.name,timestamp:String(m.timestamp)})),added]
+      .filter((row)=>!applied.has(row.name)).sort((a,b)=>Number(a.timestamp)-Number(b.timestamp));
+    assert.ok(pendingRows.length>=1);
+    const plan={source:sha,ledgerBefore:ledgerDigest(before),ledgerAfter:ledgerDigest([...before,...pendingRows]),migrations:pendingRows};
     await assert.rejects(tx(next,q=>applyOvhAdditiveMigrations(next,q,target,sha,{...plan,ledgerAfter:'c'.repeat(64)})),/final ledger/);
     assert.deepEqual(await readMigrationLedger(next),before);
-    assert.equal((await tx(next,q=>applyOvhAdditiveMigrations(next,q,target,sha,plan))).migrationsApplied,1);
+    assert.equal((await tx(next,q=>applyOvhAdditiveMigrations(next,q,target,sha,plan))).migrationsApplied,pendingRows.length);
     assert.deepEqual(await next.query('SELECT notes FROM public.groups WHERE id=$1',[edited.id]),[{notes:'edited during preprod test'}]);
     const noop={source:sha,ledgerBefore:plan.ledgerAfter,ledgerAfter:plan.ledgerAfter,migrations:[]};
     assert.equal((await tx(next,q=>applyOvhAdditiveMigrations(next,q,target,sha,noop))).migrationsApplied,0);

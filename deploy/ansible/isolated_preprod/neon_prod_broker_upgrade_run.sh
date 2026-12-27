@@ -42,19 +42,20 @@ export ANSIBLE_NOCOLOR=1
 bin="$RUNNER_TEMP/ansible-ovh/bin"
 [[ "${ISOLATED_EDGE_STAGE-}" == neon-prod-broker-comparator-only ]]
 readarray -t receipt < deploy/ansible/isolated_preprod/neon_prod_broker_upgrade_receipt.txt
-[[ ${#receipt[@]} == 5 && ${receipt[0]} =~ ^[a-f0-9]{40}$ && ${receipt[1]} =~ ^[a-f0-9]{40}$ && ${receipt[2]} =~ ^[1-9][0-9]{5,14}$ && ${receipt[3]} =~ ^[1-9][0-9]{5,14}$ && ${receipt[4]} =~ ^[a-f0-9]{64}$ ]]
+# Seven lines: PR number, PR head, merge commit, ci.yml run, vps-production.yml run, PR head ref, broker digest.
+[[ ${#receipt[@]} == 7 && ${receipt[0]} =~ ^[1-9][0-9]{0,5}$ && ${receipt[1]} =~ ^[a-f0-9]{40}$ && ${receipt[2]} =~ ^[a-f0-9]{40}$ && ${receipt[3]} =~ ^[1-9][0-9]{5,14}$ && ${receipt[4]} =~ ^[1-9][0-9]{5,14}$ && ${receipt[5]} =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$ && ${receipt[6]} =~ ^[a-f0-9]{64}$ ]]
 repo=manudss/intranet-allegria-2027
-pr=$(gh api "repos/$repo/pulls/122")
-head_ref=$(jq -er --arg sha "${receipt[0]}" --arg merge "${receipt[1]}" --arg repo "$repo" 'select(.merged and .head.sha==$sha and .merge_commit_sha==$merge and .head.repo.full_name==$repo and .base.ref=="prod" and .base.repo.full_name==$repo) | .head.ref | select(.=="review/alegria-prod-caddy-route-groups")' <<< "$pr")
-[[ $(gh api "repos/$repo/branches/prod" --jq '.commit.sha') == "${receipt[1]}" ]]
-for pair in "${receipt[2]} ci.yml" "${receipt[3]} vps-production.yml"; do
+pr=$(gh api "repos/$repo/pulls/${receipt[0]}")
+head_ref=$(jq -er --arg sha "${receipt[1]}" --arg merge "${receipt[2]}" --arg repo "$repo" --arg ref "${receipt[5]}" 'select(.merged and .head.sha==$sha and .merge_commit_sha==$merge and .head.repo.full_name==$repo and .base.ref=="prod" and .base.repo.full_name==$repo) | .head.ref | select(.==$ref)' <<< "$pr")
+[[ $(gh api "repos/$repo/branches/prod" --jq '.commit.sha') == "${receipt[2]}" ]]
+for pair in "${receipt[3]} ci.yml" "${receipt[4]} vps-production.yml"; do
   read -r run path <<< "$pair"
   # GitHub can clear the pull_requests array after merge. Match the verified
   # PR source branch, same repository, and exact source SHA instead.
-  gh api "repos/$repo/actions/runs/$run" | jq -e --arg sha "${receipt[0]}" --arg path ".github/workflows/$path" --arg repo "$repo" --arg ref "$head_ref" '.event=="pull_request" and .status=="completed" and .conclusion=="success" and .head_sha==$sha and .head_branch==$ref and .path==$path and .head_repository.full_name==$repo' | grep -qx true
+  gh api "repos/$repo/actions/runs/$run" | jq -e --arg sha "${receipt[1]}" --arg path ".github/workflows/$path" --arg repo "$repo" --arg ref "$head_ref" '.event=="pull_request" and .status=="completed" and .conclusion=="success" and .head_sha==$sha and .head_branch==$ref and .path==$path and .head_repository.full_name==$repo' | grep -qx true
 done
-GH_REPO="$repo" gh api "repos/$repo/contents/deploy/production/release-cycle/broker.py?ref=${receipt[1]}" --jq '.content' | base64 --decode > "$tmp/broker.py"
-[[ $(sha256sum "$tmp/broker.py" | cut -d ' ' -f1) == "${receipt[4]}" ]]
+GH_REPO="$repo" gh api "repos/$repo/contents/deploy/production/release-cycle/broker.py?ref=${receipt[2]}" --jq '.content' | base64 --decode > "$tmp/broker.py"
+[[ $(sha256sum "$tmp/broker.py" | cut -d ' ' -f1) == "${receipt[6]}" ]]
 unset GH_TOKEN
 printf '%s\n' 'Exact merged PR, source branch, SHA, CI and launcher digest verified; checking the VPS without reloading Caddy.'
 python3 - "$tmp" <<'PY'

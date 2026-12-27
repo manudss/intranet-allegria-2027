@@ -1,0 +1,7 @@
+---
+# Racine dediee sur l'hote declare : un seul repertoire, cree par ce role.
+alegria_mailman_root: /opt/alegria-managed/mailman
+# Conteneur applicatif a rattacher au reseau interne de Mailman (vide = aucun).
+alegria_mailman_api_container: ''
+# Tirer les deux images epinglees avant de demarrer (par empreinte uniquement, jamais un tag).
+alegria_mailman_pull: false

@@ -1,0 +1,256 @@
+---
+# Installation de la pile Mailman sur l'hote declare, avec ses propres identifiants.
+# Ce workflow ne touche que /opt/alegria-managed/mailman et le projet Compose
+# alegria-target-mailman : ni l'application, ni les routes, ni le broker.
+# `mode: check` (par defaut) valide l'entree et ne change rien sur l'hote.
+name: Alegria Mailman install (declared host)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = valide sans hote ; install = applique ; verify = controle ; bootstrap = pose la cle dediee"
+        type: choice
+        options: [check, install, verify, bootstrap]
+        default: check
+      core_image:
+        description: 'Image du noyau, epinglee par empreinte (docker.io/maxking/mailman-core@sha256:...)'
+        required: true
+        type: string
+      database_image:
+        description: 'Image de la base, epinglee par empreinte (docker.io/library/postgres@sha256:...)'
+        required: true
+        type: string
+      port:
+        description: 'Port REST en boucle locale (19100-19199)'
+        required: true
+        default: '19113'
+        type: string
+      pull_images:
+        description: 'Tirer les deux images epinglees sur l hote avant de demarrer'
+        type: choice
+        options: [no, yes]
+        default: no
+      api_container:
+        description: 'Conteneur applicatif a rattacher au reseau mailman (vide = aucun)'
+        required: false
+        default: ''
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: alegria-mailman-install
+  cancel-in-progress: false
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: alegria-mailman
+    env:
+      ALEGRIA_MAILMAN_SSH_HOST: ${{ secrets.ALEGRIA_MAILMAN_SSH_HOST }}
+      ALEGRIA_MAILMAN_SSH_USER: ${{ secrets.ALEGRIA_MAILMAN_SSH_USER }}
+      ALEGRIA_MAILMAN_SSH_KEY: ${{ secrets.ALEGRIA_MAILMAN_SSH_KEY }}
+      ALEGRIA_MAILMAN_SSH_PASSWORD: ${{ secrets.ALEGRIA_MAILMAN_SSH_PASSWORD }}
+      ALEGRIA_MAILMAN_SSH_KNOWN_HOSTS: ${{ secrets.ALEGRIA_MAILMAN_SSH_KNOWN_HOSTS }}
+      ALEGRIA_MAILMAN_POSTGRES_PASSWORD: ${{ secrets.ALEGRIA_MAILMAN_POSTGRES_PASSWORD }}
+      ALEGRIA_MAILMAN_REST_PASSWORD: ${{ secrets.ALEGRIA_MAILMAN_REST_PASSWORD }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+
+      - name: Build the operator input without echoing it
+        if: inputs.mode != 'bootstrap'
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - "$RUNNER_TEMP/mailman-input.json" <<'PY'
+          import json
+          import os
+          import sys
+
+          sys.path.insert(0, 'deploy/ansible')
+          # Les cles fixes vivent dans le depot ; seuls les deux mots de passe sont des secrets.
+          from mailman_plan import environment
+
+          spec = {
+              'port': int(os.environ['INPUT_PORT']),
+              'images': {'core': os.environ['INPUT_CORE_IMAGE'],
+                         'database': os.environ['INPUT_DATABASE_IMAGE']},
+              'env': environment(os.environ['ALEGRIA_MAILMAN_POSTGRES_PASSWORD'],
+                                 os.environ['ALEGRIA_MAILMAN_REST_PASSWORD']),
+              'api_container': os.environ.get('INPUT_API_CONTAINER', ''),
+          }
+          with open(sys.argv[1], 'w', encoding='utf-8') as stream:
+              json.dump(spec, stream)
+          PY
+        env:
+          INPUT_PORT: ${{ inputs.port }}
+          INPUT_CORE_IMAGE: ${{ inputs.core_image }}
+          INPUT_DATABASE_IMAGE: ${{ inputs.database_image }}
+          INPUT_API_CONTAINER: ${{ inputs.api_container }}
+
+      - name: Validate the input against the reviewed contract
+        if: inputs.mode != 'bootstrap'
+        run: |
+          set -euo pipefail
+          python3 -B deploy/ansible/mailman_plan.py < "$RUNNER_TEMP/mailman-input.json" > "$RUNNER_TEMP/plan.json"
+          python3 - "$RUNNER_TEMP/plan.json" <<'PY'
+          import json
+          import sys
+
+          plan = json.load(open(sys.argv[1], encoding='utf-8'))
+          print('projet:', plan['project'])
+          print('services:', ', '.join(sorted(plan['compose']['services'])))
+          print('reseau:', plan['network'])
+          print('REST:', plan['rest_health'])
+          print('rattachement:', plan['api_container'] or 'aucun')
+          PY
+
+      - name: Mask the password if any
+        if: env.ALEGRIA_MAILMAN_SSH_PASSWORD != ''
+        run: echo "::add-mask::$ALEGRIA_MAILMAN_SSH_PASSWORD"
+
+      - name: Prepare the connection identity
+        if: inputs.mode != 'check'
+        env:
+          SSH_DIR: ${{ runner.temp }}/ssh
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m 700 "$SSH_DIR"
+          printf '%s\n' "$ALEGRIA_MAILMAN_SSH_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+          chmod 600 "$SSH_DIR/known_hosts"
+          python3 - "$SSH_DIR/inventory.json" <<'PY'
+          import json
+          import os
+          import sys
+
+          directory = os.environ['SSH_DIR']
+          key = os.environ.get('ALEGRIA_MAILMAN_SSH_KEY', '').strip()
+          password = os.environ.get('ALEGRIA_MAILMAN_SSH_PASSWORD', '')
+          options = f"-o UserKnownHostsFile={directory}/known_hosts -o StrictHostKeyChecking=yes"
+          variables = {
+              'ansible_host': os.environ['ALEGRIA_MAILMAN_SSH_HOST'],
+              'ansible_user': os.environ['ALEGRIA_MAILMAN_SSH_USER'],
+          }
+          if key:
+              path = f'{directory}/id'
+              with open(path, 'w', encoding='utf-8') as stream:
+                  stream.write(key if key.endswith('\n') else key + '\n')
+              os.chmod(path, 0o600)
+              variables['ansible_ssh_private_key_file'] = path
+              method = 'key'
+          elif password:
+              # sshpass lit le mot de passe dans l'environnement : il n'apparait pas dans ps.
+              variables['ansible_password'] = password
+              # Le mot de passe du compte sert aussi a sudo : il vient du meme secret,
+              # il n'est ni devine ni journalise (Ansible masque become_password).
+              variables['ansible_become_password'] = password
+              options += (' -o PreferredAuthentications=password -o PubkeyAuthentication=no'
+                          ' -o NumberOfPasswordPrompts=1')
+              method = 'password'
+          else:
+              sys.exit('Aucun moyen de connexion : ni SSH_KEY ni SSH_PASSWORD.')
+          variables['ansible_become_method'] = 'sudo'
+          variables['ansible_ssh_common_args'] = options
+          with open(directory + '/method', 'w', encoding='utf-8') as stream:
+              stream.write(method + '\n')
+          with open(sys.argv[1], 'w', encoding='utf-8') as stream:
+              json.dump({'alegria': {'hosts': {'mailman': variables}}}, stream)
+          PY
+          if [ "$(cat "$SSH_DIR/method")" = password ]; then
+            sudo apt-get install -y sshpass >/dev/null
+          fi
+          chmod 600 "$SSH_DIR/inventory.json"
+
+      - name: Generate the dedicated Mailman key on the runner
+        if: >-
+          (inputs.mode == 'install' || inputs.mode == 'bootstrap')
+          && env.ALEGRIA_MAILMAN_SSH_KEY == ''
+          && env.ALEGRIA_MAILMAN_SSH_PASSWORD != ''
+        run: |
+          set -euo pipefail
+          umask 077
+          ssh-keygen -q -t ed25519 -N '' -C "alegria-mailman@$(date -u +%Y%m%dT%H%M%SZ)" \
+            -f "$RUNNER_TEMP/ssh/mailman_ed25519"
+          chmod 600 "$RUNNER_TEMP/ssh/mailman_ed25519"
+
+      - name: Install Ansible into an isolated environment
+        if: inputs.mode != 'check'
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+
+      - name: Install the dedicated public key on the host
+        if: >-
+          (inputs.mode == 'install' || inputs.mode == 'bootstrap')
+          && env.ALEGRIA_MAILMAN_SSH_KEY == ''
+          && env.ALEGRIA_MAILMAN_SSH_PASSWORD != ''
+        run: |
+          set -euo pipefail
+          # Une cle publique contient des espaces : --extra-vars "cle=valeur" coupe la
+          # valeur au premier espace et le playbook ne recoit que "ssh-ed25519".
+          # Les variables passent donc par un fichier JSON, relu par Ansible.
+          python3 - "$RUNNER_TEMP/ssh/mailman_ed25519.pub" "$RUNNER_TEMP/ssh/extra-vars.json" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding='utf-8') as stream:
+              key = stream.read().strip()
+          if not key.startswith('ssh-ed25519 '):
+              sys.exit('Cle publique ed25519 absente ou inattendue.')
+          with open(sys.argv[2], 'w', encoding='utf-8') as stream:
+              json.dump({'alegria_mailman_public_key': key}, stream)
+          PY
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/mailman-bootstrap-key.yml \
+            --extra-vars "@$RUNNER_TEMP/ssh/extra-vars.json"
+
+      - name: Publish the private key once, for the SSH_KEY secret
+        if: >-
+          (inputs.mode == 'install' || inputs.mode == 'bootstrap')
+          && env.ALEGRIA_MAILMAN_SSH_KEY == ''
+          && env.ALEGRIA_MAILMAN_SSH_PASSWORD != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: alegria-mailman-ssh-key
+          path: ${{ runner.temp }}/ssh/mailman_ed25519
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Explain what to do with the published key
+        if: >-
+          (inputs.mode == 'install' || inputs.mode == 'bootstrap')
+          && env.ALEGRIA_MAILMAN_SSH_KEY == ''
+          && env.ALEGRIA_MAILMAN_SSH_PASSWORD != ''
+        run: |
+          {
+            echo "### Cle dediee Mailman posee sur l'hote"
+            echo ""
+            echo "1. Telecharger l'artefact \`alegria-mailman-ssh-key\` de ce run."
+            echo "2. Coller son contenu dans le secret \`ALEGRIA_MAILMAN_SSH_KEY\` de l'environnement \`alegria-mailman\`."
+            echo "3. Supprimer l'artefact, puis les runs suivants utilisent la cle."
+            echo ""
+            echo "L'artefact expire en 1 jour. Tant qu'il existe, il contient une cle privee :"
+            echo "toute personne ayant acces au depot peut le lire."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply on the declared host
+        if: inputs.mode == 'install'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/mailman.yml \
+            --extra-vars "@$RUNNER_TEMP/mailman-input.json" \
+            --extra-vars "alegria_mailman_pull=${{ inputs.pull_images == 'yes' }}"
+
+      - name: Verify the installed stack, read-only
+        if: inputs.mode == 'verify'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/mailman-verify.yml \\
+            --extra-vars "@$RUNNER_TEMP/mailman-input.json"
+
+      - name: Remove the temporary identity
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh" "$RUNNER_TEMP/mailman-input.json" "$RUNNER_TEMP/plan.json"

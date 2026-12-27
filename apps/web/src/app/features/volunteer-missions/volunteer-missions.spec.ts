@@ -275,16 +275,14 @@ describe('VolunteerMissionsPage (filtres partagés : statut, commission et lieu)
   const teamAccueil = {
     ...team,
     id: 1,
-    typeId: 10,
-    type: { id: 10, code: 'ACC', label: 'Accueil', description: null, sortOrder: 0, isActive: true },
+    commission: { id: 10, code: 'ACC', name: 'Accueil', kind: 'COMMISSION' as const },
   } as VolunteerTeam;
   const teamBar = {
     ...team,
     id: 2,
     name: 'Bar',
     code: 'BAR',
-    typeId: 20,
-    type: { id: 20, code: 'RESTO', label: 'Restauration', description: null, sortOrder: 1, isActive: true },
+    commission: { id: 20, code: 'RESTO', name: 'Restauration', kind: 'COMMISSION' as const },
   } as VolunteerTeam;
 
   async function makePage(teams: VolunteerTeam[]) {

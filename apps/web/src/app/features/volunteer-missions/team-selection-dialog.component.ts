@@ -205,14 +205,14 @@ export class TeamSelectionDialogComponent {
   readonly filteredGroups = computed(() => {
     const groups = new Map<string, { key: string; label: string; sort: number; typeId: number | null; teams: VolunteerTeam[] }>();
     for (const team of this.filteredTeams()) {
-      const key = team.type ? String(team.type.id) : 'sans-commission';
+      const key = team.commission ? String(team.commission.id) : 'sans-commission';
       let group = groups.get(key);
       if (!group) {
         group = {
           key,
-          label: team.type?.label ?? 'Sans commission',
-          sort: team.type?.sortOrder ?? Number.MAX_SAFE_INTEGER,
-          typeId: team.type?.id ?? null,
+          label: team.commission?.name ?? 'Sans commission',
+          sort: team.commission?.id ?? Number.MAX_SAFE_INTEGER,
+          typeId: team.commission?.id ?? null,
           teams: [],
         };
         groups.set(key, group);

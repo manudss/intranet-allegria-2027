@@ -103,7 +103,10 @@ export function missionTypeColor(
   mission: Pick<VolunteerMission, 'volunteerTeam'> | null | undefined,
 ): TeamColor {
   return teamTypeColor(
-    mission?.volunteerTeam?.typeId ?? mission?.volunteerTeam?.type?.id ?? null,
+    mission?.volunteerTeam?.commission?.id ??
+      mission?.volunteerTeam?.typeId ??
+      mission?.volunteerTeam?.type?.id ??
+      null,
   );
 }
 
@@ -278,7 +281,7 @@ export class VolunteerMissionsPage implements OnInit {
   /** Statuts masqués (vide = tous affichés). S'applique aux missions (liste) et
    * aux créneaux (planning, « Par statut ») via leur groupe de statut. */
   readonly disabledStatuses = signal<ReadonlySet<VolunteerMissionStatus>>(new Set());
-  /** Commissions (types d'équipe) masquées (vide = toutes affichées). */
+  /** Commissions masquées (vide = toutes affichées). */
   readonly disabledBranchIds = signal<ReadonlySet<number>>(new Set());
   /** Recherche en direct (côté client) : masque en Liste et « Par statut », estompe en Planning. */
   readonly searchQuery = signal('');
@@ -289,7 +292,8 @@ export class VolunteerMissionsPage implements OnInit {
   readonly branchFilters = computed(() => {
     const seen = new Map<number, string>();
     for (const team of this.teams()) {
-      if (team.typeId && team.type?.label) seen.set(team.typeId, team.type.label);
+      const commission = team.commission;
+      if (commission) seen.set(commission.id, commission.name);
     }
     return [...seen.entries()]
       .map(([id, label]) => ({ id, label }))
@@ -314,8 +318,8 @@ export class VolunteerMissionsPage implements OnInit {
   /** Les missions transversales n'ont pas de commission : toujours visibles. */
   private matchesSharedBranch(teamId: number | null): boolean {
     if (teamId === null) return true;
-    const typeId = this.teams().find((team) => team.id === teamId)?.typeId ?? null;
-    return typeId === null || !this.disabledBranchIds().has(typeId);
+    const commissionId = this.teams().find((team) => team.id === teamId)?.commission?.id ?? null;
+    return commissionId === null || !this.disabledBranchIds().has(commissionId);
   }
 
   /** Filtre Lieu : sans choix tout passe ; sinon le lieu exact doit être retenu. */
@@ -629,10 +633,10 @@ export class VolunteerMissionsPage implements OnInit {
     this.disabledStatuses.set(next);
   }
 
-  toggleBranchFilter(typeId: number): void {
+  toggleBranchFilter(commissionId: number): void {
     const next = new Set(this.disabledBranchIds());
-    if (next.has(typeId)) next.delete(typeId);
-    else next.add(typeId);
+    if (next.has(commissionId)) next.delete(commissionId);
+    else next.add(commissionId);
     this.disabledBranchIds.set(next);
   }
 

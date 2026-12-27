@@ -16,16 +16,21 @@ def request(method, path, headers=None):
     finally:
         conn.close()
 
-for _ in range(40):
+# Le conteneur demarre PostgreSQL et le noyau Mailman avant d'ouvrir son port : la fenetre
+# d'attente doit couvrir ce demarrage, sinon le test echoue au hasard selon la charge du
+# runner (ConnectionRefusedError sur le premier appel).
+deadline = time.monotonic() + float(os.environ.get('ALEGRIA_REHEARSAL_START_TIMEOUT', '180'))
+last_error = None
+while True:
     try:
         code, html = request('GET', '/')
         if code == 200:
             break
-    except OSError:
-        pass
-    time.sleep(.25)
-else:
-    raise AssertionError('Fixture UI did not start')
+    except OSError as error:
+        last_error = error
+    if time.monotonic() >= deadline:
+        raise AssertionError(f'Fixture UI did not start before the deadline: {last_error!r}')
+    time.sleep(1)
 
 assert b'Lancer le sc' in html
 origin = 'http://' + host

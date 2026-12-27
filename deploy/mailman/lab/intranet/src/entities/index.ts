@@ -23,7 +23,8 @@ import { Column, Entity, PrimaryGeneratedColumn, PrimaryColumn, ManyToOne, JoinC
  @ManyToOne(()=>VolunteerTeamType,{nullable:true}) @JoinColumn({name:'type_id'}) type!:VolunteerTeamType|null;
  @CreateDateColumn() createdAt!: Date;
  @UpdateDateColumn() updatedAt!: Date;
- declare organizationKind: string|null;
+ declare organizationKind: 'COPIL'|'COMMISSION'|'SUB_COMMISSION'|'TEAM'|null;
+ declare parentTeamId: number|null;
 }
 @Entity('volunteer_team_memberships') export class VolunteerTeamMembership {
  @PrimaryGeneratedColumn() id!:number;

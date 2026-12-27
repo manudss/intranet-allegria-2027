@@ -15,12 +15,23 @@ import {
 export interface MailmanCoreOptions {
   mode: MailingListMode;
   stageInstance?: string;
-  /** HTTPS or loopback HTTP, versioned at /3.1/. Never supplied by a request. */
+  /**
+   * HTTPS, boucle locale en mode lab, ou reseau Compose interne en clair (hote `core`,
+   * port 8001), versionne a /3.1/. Jamais fourni par une requete.
+   */
   endpoint: string;
   username: string;
   password: string;
   listDomain: string;
 }
+
+/**
+ * Seuls ces noms d'hote, sur ce port, peuvent joindre le noyau en clair. `core` est le nom
+ * du service dans le reseau Compose `mailman`, declare `internal: true` et sans route
+ * sortante : le noyau n'ecoute en plus qu'en boucle locale sur l'hote. La table est fermee
+ * et aucune variable d'environnement ne peut l'elargir.
+ */
+const INTERNAL_HTTP_HOSTS = new Map([['core', '8001']]);
 
 const ROLES = ['member', 'owner', 'moderator'] as const;
 const VALID_ID = /^[a-f0-9]{32}$/i;
@@ -41,9 +52,11 @@ export class MailmanCore {
   ) {
     const root = new URL(options.endpoint);
     const loopback = ['127.0.0.1', '[::1]'].includes(root.hostname);
+    const internalHttp =
+      root.protocol === 'http:' && INTERNAL_HTTP_HOSTS.get(root.hostname) === root.port;
+    const labLoopback = root.protocol === 'http:' && loopback && options.mode === 'lab';
     if (
-      (root.protocol !== 'https:' &&
-        (root.protocol !== 'http:' || !loopback || options.mode !== 'lab')) ||
+      (root.protocol !== 'https:' && !internalHttp && !labLoopback) ||
       root.pathname !== '/3.1/' ||
       root.username ||
       root.password ||

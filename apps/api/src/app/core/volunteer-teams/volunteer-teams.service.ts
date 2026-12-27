@@ -18,6 +18,22 @@ import {
 
 const READABLE_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Equipe telle que les ecrans la lisent, avec sa commission de rattachement. */
+export interface VolunteerTeamOrganization {
+  id: number;
+  name: string;
+  code: string;
+  organizationKind: 'COPIL' | 'COMMISSION' | 'SUB_COMMISSION' | 'TEAM' | null;
+  parentTeamId: number | null;
+  isActive: boolean;
+  commission: {
+    id: number;
+    code: string;
+    name: string;
+    kind: 'COMMISSION' | 'SUB_COMMISSION';
+  } | null;
+}
+
 @Injectable()
 export class VolunteerTeamsService {
   constructor(
@@ -44,14 +60,90 @@ export class VolunteerTeamsService {
     return this.findTeam(saved.id);
   }
 
+  /**
+   * Organigramme des equipes pour les ecrans : chaque equipe avec la commission ou
+   * sous-commission dont elle depend. Remplace le type d'equipe, qui disparait de l'interface.
+   */
+  async organization(): Promise<VolunteerTeamOrganization[]> {
+    const teams = await this.volunteerTeamsRepository.find({
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        organizationKind: true,
+        parentTeamId: true,
+        isActive: true,
+      },
+      order: { name: 'ASC', code: 'ASC' },
+    });
+    return this.attachCommission(teams);
+  }
+
+  /** Ajoute a chaque equipe sa commission de rattachement, sans requete par equipe. */
+  private async attachCommission<
+    T extends {
+      id: number;
+      name: string;
+      code: string;
+      parentTeamId: number | null;
+      organizationKind: string | null;
+    },
+  >(teams: T[]): Promise<(T & { commission: VolunteerTeamOrganization['commission'] })[]> {
+    if (!teams.length) return [];
+    const all = await this.volunteerTeamsRepository.find({
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        organizationKind: true,
+        parentTeamId: true,
+        isActive: true,
+      },
+      order: { name: 'ASC', code: 'ASC' },
+    });
+    type Row = {
+      id: number;
+      name: string;
+      code: string;
+      parentTeamId: number | null;
+      organizationKind: string | null;
+    };
+    const rows: Row[] = all;
+    const byId = new Map(rows.map((team) => [team.id, team]));
+    const commissionOf = (team: Row) => {
+      const seen = new Set<number>();
+      let current: Row | undefined = team;
+      while (current && !seen.has(current.id)) {
+        seen.add(current.id);
+        if (
+          current.organizationKind === 'COMMISSION' ||
+          current.organizationKind === 'SUB_COMMISSION'
+        ) {
+          return {
+            id: current.id,
+            code: current.code,
+            name: current.name,
+            kind: current.organizationKind as 'COMMISSION' | 'SUB_COMMISSION',
+          };
+        }
+        current = current.parentTeamId === null ? undefined : byId.get(current.parentTeamId);
+      }
+      return null;
+    };
+    return teams.map((team) => ({ ...team, commission: commissionOf(team) }));
+  }
+
   /** teamIds : équipes visibles pour un compte à portée « son équipe » / « soi » (null = toutes). */
-  findAllTeams(teamIds: number[] | null = null): Promise<VolunteerTeam[]> {
-    if (teamIds !== null && teamIds.length === 0) return Promise.resolve([]);
-    return this.volunteerTeamsRepository.find({
+  async findAllTeams(teamIds: number[] | null = null): Promise<VolunteerTeam[]> {
+    if (teamIds !== null && teamIds.length === 0) return [];
+    const teams = await this.volunteerTeamsRepository.find({
       ...(teamIds !== null ? { where: { id: In(teamIds) } } : {}),
       relations: { type: true },
       order: { isActive: 'DESC', name: 'ASC', code: 'ASC' },
     });
+    // La commission remplace le type d'equipe dans les ecrans : elle est lue ici pour que
+    // tous les ecrans qui listent des equipes l'aient sans requete supplementaire.
+    return this.attachCommission(teams);
   }
 
   /** Lecture d'une équipe : 404 si hors des équipes du compte (rien n'est révélé). */

@@ -106,6 +106,47 @@ describe('Domaine des listes et exemples de recette', () => {
     ).rejects.toThrow('loopback lab');
   });
 
+  it('accepte le noyau interne en clair, et seulement lui', () => {
+    const doNotFetch: typeof fetch = () => {
+      throw new Error('Unexpected network call');
+    };
+    const configuration = {
+      mode: 'production' as const,
+      username: 'fixture',
+      password: 'fixture',
+      listDomain: ALEGRIA_PRODUCTION_LIST_DOMAIN,
+    };
+    // Le service Compose interne, et lui seul : meme port, meme nom.
+    expect(
+      () => new MailmanCore({ ...configuration, endpoint: 'http://core:8001/3.1/' }, doNotFetch),
+    ).not.toThrow();
+    for (const endpoint of [
+      'http://core/3.1/',
+      'http://core:8000/3.1/',
+      'http://core.local:8001/3.1/',
+      'http://10.0.0.5:8001/3.1/',
+      'http://127.0.0.1:8001/3.1/',
+      'http://liste.alegria2027.fr:8001/3.1/',
+    ]) {
+      expect(() => new MailmanCore({ ...configuration, endpoint }, doNotFetch)).toThrow(
+        'Invalid Mailman Core configuration',
+      );
+    }
+    // La boucle locale en clair reste reservee au mode lab.
+    expect(
+      () =>
+        new MailmanCore(
+          {
+            ...configuration,
+            mode: 'lab',
+            endpoint: 'http://127.0.0.1:8001/3.1/',
+            listDomain: 'liste.alegria.example',
+          },
+          doNotFetch,
+        ),
+    ).not.toThrow();
+  });
+
   it('compare cinq listes sur des comptes fictifs et isole le mode récap par alias', () => {
     const { accounts, snapshot } = volunteerMailingLabSeed();
     expect(accounts.every((account) => account.email.endsWith('.example'))).toBe(true);

@@ -3,10 +3,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../core/auth.service';
 import { VolunteerTeam } from '../../models/models';
-import {
-  VolunteerTeamsApiService,
-  VolunteerTeamTypesApiService,
-} from '../../services/api.services';
+import { VolunteerTeamsApiService } from '../../services/api.services';
 import { VolunteerTeamsPage } from './volunteer-teams';
 
 const team: VolunteerTeam = {
@@ -20,37 +17,45 @@ const team: VolunteerTeam = {
 };
 
 describe('VolunteerTeamsPage', () => {
-  it('charge les equipes et ouvre le formulaire de creation', async () => {
+  it('charge les équipes, leur commission, et ouvre le formulaire de création', async () => {
     const api = {
       list: vi.fn(() => of([team])),
-      create: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-    };
-
-    const typesApi = {
-      list: vi.fn(() =>
+      organization: vi.fn(() =>
         of([
           {
-            id: 7,
-            code: 'SECURITE',
-            label: 'Sécurité',
-            description: null,
-            sortOrder: 10,
+            id: 1,
+            name: 'Liturgie',
+            code: 'LITURGIE',
+            organizationKind: 'TEAM',
+            parentTeamId: 12,
             isActive: true,
+            commission: {
+              id: 12,
+              code: 'ORG_LOG_TRANSPORT',
+              name: 'Transport',
+              kind: 'SUB_COMMISSION',
+            },
+          },
+          {
+            id: 2,
+            name: 'Équipe historique',
+            code: 'HISTORIQUE',
+            organizationKind: null,
+            parentTeamId: null,
+            isActive: true,
+            commission: null,
           },
         ]),
       ),
-      create: vi.fn(() => of({})),
-      update: vi.fn(() => of({})),
-      delete: vi.fn(() => of({ deleted: true })),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
     };
 
     await TestBed.configureTestingModule({
       imports: [VolunteerTeamsPage],
       providers: [
         { provide: VolunteerTeamsApiService, useValue: api },
-        { provide: VolunteerTeamTypesApiService, useValue: typesApi },
         { provide: AuthService, useValue: { hasAnyRole: () => true } },
       ],
     }).compileComponents();
@@ -60,16 +65,14 @@ describe('VolunteerTeamsPage', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.items()).toEqual([team]);
+    // La commission remplace le type d'équipe dans les écrans.
+    expect(fixture.componentInstance.commissionLabel(1)).toBe('Transport');
+    expect(fixture.componentInstance.commissionLabel(2)).toBe('Hors organigramme');
+    expect(fixture.componentInstance.commissionLabel(null)).toBe('—');
 
     fixture.componentInstance.create();
     expect(fixture.componentInstance.opened()).toBe(true);
     expect(fixture.componentInstance.mode()).toBe('create');
     expect(fixture.componentInstance.model().typeId).toBeNull();
-
-    fixture.componentInstance.setType(7);
-    expect(fixture.componentInstance.model().typeId).toBe(7);
-    fixture.componentInstance.setType(0);
-    expect(fixture.componentInstance.model().typeId).toBeNull();
-    expect(fixture.componentInstance.types().length).toBe(1);
   });
 });

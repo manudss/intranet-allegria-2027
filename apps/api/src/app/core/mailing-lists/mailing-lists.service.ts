@@ -15,9 +15,11 @@ import { listAddress, resolveListNamespace } from './mailing-list-namespace';
 import { type MailingListSpec } from './mailing-list-plan';
 import {
   createMailingListSync,
+  type MailingListMailmanPort,
   type PendingMailingList,
   type SyncDatabase,
 } from './mailing-list-sync';
+import { MailmanCore } from './mailman-core';
 import { projectVolunteerLists, type VolunteerListSnapshot } from './volunteer-list-projection';
 import {
   type OrganizationRows,
@@ -152,19 +154,46 @@ export class MailingListsService {
     };
   }
 
-  /**
-   * Le port Mailman refuse par defaut : meme si un executeur etait branche, rien ne partirait
-   * vers un noyau reel avant que l'ecriture ne soit explicitement ouverte.
-   */
   private syncWorker() {
+    return createMailingListSync({
+      database: this.syncDatabase(),
+      port: this.mailmanPort(),
+      readLists: () => this.syncTargets(),
+    });
+  }
+
+  /**
+   * Le port Mailman refuse par defaut. Il ne s'ouvre que si l'exploitation pose
+   * explicitement `ALEGRIA_MAILMAN_WRITE_ENABLED=true`, avec une configuration complete et
+   * un espace de noms resolvable : une ouverture demandee a moitie laisse le port ferme
+   * plutot que de fabriquer un demi-executeur.
+   */
+  private mailmanPort(): MailingListMailmanPort {
     const refuse = async (): Promise<never> => {
       throw new Error('Mailman write path is not enabled');
     };
-    return createMailingListSync({
-      database: this.syncDatabase(),
-      port: { preview: refuse, reconcile: refuse },
-      readLists: () => this.syncTargets(),
+    if (process.env.ALEGRIA_MAILMAN_WRITE_ENABLED !== 'true') {
+      return { preview: refuse, reconcile: refuse };
+    }
+    const namespace = resolveListNamespace();
+    const endpoint = process.env.ALEGRIA_MAILMAN_CORE_URL?.trim() ?? '';
+    const username = process.env.ALEGRIA_MAILMAN_CORE_USER?.trim() ?? '';
+    const password = process.env.ALEGRIA_MAILMAN_CORE_PASSWORD ?? '';
+    if (!namespace.ready || !endpoint || !username || !password) {
+      return { preview: refuse, reconcile: refuse };
+    }
+    const core = new MailmanCore({
+      mode: namespace.mode!,
+      ...(namespace.instance ? { stageInstance: namespace.instance } : {}),
+      endpoint,
+      username,
+      password,
+      listDomain: namespace.domain!,
     });
+    return {
+      preview: (spec) => core.preview(spec),
+      reconcile: (spec) => core.reconcile(spec),
+    };
   }
 
   private syncDatabase(): SyncDatabase {

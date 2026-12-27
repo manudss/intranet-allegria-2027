@@ -178,7 +178,7 @@ export class MailmanCore {
     };
   }
 
-  /** Lab only for now. The caller must isolate SMTP and snapshot processing. */
+  /** Lab only : meme ecriture, mais bornee a un noyau local et a un domaine fictif. */
   async reconcileIsolated(spec: MailingListSpec) {
     if (
       this.mode !== 'lab' ||
@@ -187,6 +187,19 @@ export class MailmanCore {
     ) {
       throw new Error('Mailman write path is reserved for a loopback lab with a .example domain');
     }
+    await this.applyRoster(spec);
+  }
+
+  /**
+   * Ecriture reelle : cree la liste ou la fait converger vers le roster resolu, puis verifie
+   * que le noyau ne differe plus. Idempotent : rejouer ne change rien. L'appelant decide
+   * quand l'ouvrir ; rien ici ne s'active tout seul.
+   */
+  async reconcile(spec: MailingListSpec) {
+    await this.applyRoster(spec);
+  }
+
+  private async applyRoster(spec: MailingListSpec) {
     const list = this.list(spec.address);
     let operations = planRoster(spec, []);
     const reply = await this.call('GET', list.resource, [200, 404]);

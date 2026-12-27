@@ -120,6 +120,13 @@ OP=status bash "$script"
 [[ $(value MIGRATION_POLICY) == no-pending ]]
 [[ $(output public_check) == false ]]
 
+# probe reads the host and takes nothing, exactly like status.
+reset
+OP=probe bash "$script"
+[[ -z $(value PUBLICATION) && -z $(value ACTIVE) && -z $(value ROLLBACK_TO) && -z $(value MIGRATION_EVIDENCE) ]]
+[[ $(value MIGRATION_POLICY) == no-pending ]]
+[[ $(output public_check) == false ]]
+
 # rollback targets the recorded previous slot, or withdraws the first activation.
 reset
 OP=rollback bash "$script"

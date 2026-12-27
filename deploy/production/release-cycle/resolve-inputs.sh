@@ -10,7 +10,7 @@
 set -euo pipefail
 [[ "$GITHUB_REPOSITORY" == manudss/intranet-allegria-2027 && "$GITHUB_REF" == refs/heads/prod && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "${RUNNER_TEMP:?}" == /* && -n "${GITHUB_OUTPUT:?}" ]]
-[[ "$OP" =~ ^(status|prepare|deploy|validate|activate|rollback)$ ]]
+[[ "$OP" =~ ^(status|probe|prepare|deploy|validate|activate|rollback)$ ]]
 [[ "$MIGRATION_POLICY" =~ ^(auto|no-pending|expand-only)$ ]]
 [[ -z "$MIGRATION_EVIDENCE" || "$MIGRATION_EVIDENCE" =~ ^https://github\.com/manudss/intranet-allegria-2027/actions/runs/[1-9][0-9]+$ ]]
 [[ -z "$PUBLICATION" || "$PUBLICATION" =~ ^[1-9][0-9]+$ ]]
@@ -92,16 +92,20 @@ evidence_covers_head() {
 
 summary() { printf '%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"; }
 
-if [[ "$OP" == status ]]; then
+if [[ "$OP" == status || "$OP" == probe ]]; then
   [[ -z "$PUBLICATION$ACTIVE$MIGRATION_EVIDENCE" && "$MIGRATION_POLICY" =~ ^(auto|no-pending)$ ]] ||
-    fail "status ne prend aucun paramètre"
+    fail "$OP ne prend aucun paramètre"
   emit PUBLICATION ''
   emit ACTIVE ''
   emit ROLLBACK_TO ''
   emit MIGRATION_POLICY no-pending
   emit MIGRATION_EVIDENCE ''
   public_check false
-  summary "status : lecture seule de l'état du broker."
+  if [[ "$OP" == probe ]]; then
+    summary "probe : lecture seule, une connexion TCP par cible depuis l'hôte."
+  else
+    summary "status : lecture seule de l'état du broker."
+  fi
   exit 0
 fi
 

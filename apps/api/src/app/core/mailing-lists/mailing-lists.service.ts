@@ -94,6 +94,7 @@ export class MailingListsService {
     configs.forEach((config, position) => {
       const problem = this.organizationProblem(config, teamById);
       if (problem) {
+        entries[position].excluded = [];
         entries[position].blocked = [{ reason: problem, count: 1 }];
         return;
       }
@@ -123,6 +124,7 @@ export class MailingListsService {
         entries[position].ready = false;
         entries[position].recipients = null;
         entries[position].managers = 0;
+        entries[position].excluded = [];
         entries[position].blocked = [{ reason: 'instantane-incoherent', count: 1 }];
       }
       return this.assemble(namespace, entries);
@@ -135,6 +137,7 @@ export class MailingListsService {
         entry.recipients = result.spec.recipients.length;
         entry.managers = result.spec.managers.length;
         entry.blocked = [];
+        entry.excluded = result.excluded.map((reason) => ({ ...reason }));
       } else {
         entry.ready = false;
         entry.recipients = null;
@@ -357,6 +360,7 @@ export class MailingListsService {
       ready: false,
       recipients: null,
       managers: 0,
+      excluded: [],
       blocked: namespace.ready ? [] : [{ reason: 'espace-adresses-indisponible', count: 1 }],
       sync: this.syncSummary(sync),
     };

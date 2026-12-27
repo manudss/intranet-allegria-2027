@@ -152,14 +152,12 @@ describe('Vue des listes de diffusion', () => {
       expect(logistique.blocked).toEqual([]);
       expect(securite.ready).toBe(false);
       expect(securite.blocked).toEqual([{ reason: 'no-managers', count: 1 }]);
-      expect(copil.ready).toBe(false);
-      expect(copil.blocked).toEqual([{ reason: 'unverified-address', count: 1 }]);
+      expect(copil.ready).toBe(true);
+      expect(copil.recipients).toBe(2);
+      expect(copil.excluded).toEqual([{ reason: 'unverified-address', count: 1 }]);
       expect(communication.ready).toBe(false);
-      expect(communication.blocked).toEqual([
-        { reason: 'unverified-address', count: 1 },
-        { reason: 'unverified-manager', count: 1 },
-      ]);
-      expect(overview.totals).toEqual({ configured: 4, enabled: 0, ready: 1, blocked: 3 });
+      expect(communication.blocked).toEqual([{ reason: 'unverified-manager', count: 1 }]);
+      expect(overview.totals).toEqual({ configured: 4, enabled: 0, ready: 2, blocked: 2 });
     } finally {
       await db.close();
     }

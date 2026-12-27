@@ -76,6 +76,8 @@ export interface MailingListOverviewEntry {
   recipients: number | null;
   managers: number;
   blocked: MailingListBlockedReason[];
+  /** Membres écartés de l'envoi, par exemple sans compte à adresse confirmée. */
+  excluded: MailingListBlockedReason[];
   sync: MailingListSyncSummary;
 }
 

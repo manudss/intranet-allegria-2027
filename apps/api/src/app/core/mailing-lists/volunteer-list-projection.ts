@@ -76,7 +76,13 @@ export type ProjectionResult =
       ready: false;
       reasons: { reason: BlockReason; count: number }[];
     }
-  | { teamId: number; ready: true; spec: MailingListSpec };
+  | {
+      teamId: number;
+      ready: true;
+      spec: MailingListSpec;
+      /** Membres de l'audience écartés : sans adresse confirmée, ils ne reçoivent rien. */
+      excluded: { reason: BlockReason; count: number }[];
+    };
 
 function validDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -304,7 +310,9 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
       scoped.set(id, email);
       if ((claims.get(email) ?? 0) > 1) sharedAddresses.add(email);
     }
-    flag('unverified-address', audience.size - scoped.size);
+    // Décision d'Emmanuel (27/12) : seuls les comptes à adresse confirmée entrent dans une
+    // liste. Un membre sans compte est écarté et compté, il ne bloque plus la liste entière.
+    const excludedCount = audience.size - scoped.size;
     flag('shared-address', sharedAddresses.size);
     // Un gestionnaire sans adresse vérifiée bloque la liste : la modération doit rester tenue.
     flag('unverified-manager', [...managers].filter((id) => !scoped.has(id)).length);
@@ -332,6 +340,11 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
       }),
     };
     mailmanSettings(spec);
-    return { teamId: team.id, ready: true, spec };
+    return {
+      teamId: team.id,
+      ready: true,
+      spec,
+      excluded: excludedCount ? [{ reason: 'unverified-address', count: excludedCount }] : [],
+    };
   });
 }

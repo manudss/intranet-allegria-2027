@@ -46,15 +46,16 @@ describe('Lecture SQL de liaison avec le schéma d’organigramme', () => {
           (1, 1, 11, NULL, NULL, NULL),
           (2, 2, 12, '2027-10-30', '2027-10-31', 'RESPONSABLE');
       `);
-      const blocked = await read(new Map([[1, 'compte-verifie@fixture.example']]));
-      expect(projectVolunteerLists(blocked)).toEqual([
-        {
-          teamId: 11,
-          address: 'alegria-fixture@listes.example',
-          ready: false,
-          reasons: [{ reason: 'unverified-address', count: 1 }],
-        },
+      // Seuls les comptes à adresse confirmée entrent dans la liste : le membre sans compte
+      // est écarté et compté, la liste reste utilisable.
+      const partial = await read(new Map([[1, 'compte-verifie@fixture.example']]));
+      const [partialList] = projectVolunteerLists(partial);
+      expect(partialList.ready).toBe(true);
+      if (!partialList.ready) return;
+      expect(partialList.spec.recipients.map((recipient) => recipient.email)).toEqual([
+        'compte-verifie@fixture.example',
       ]);
+      expect(partialList.excluded).toEqual([{ reason: 'unverified-address', count: 1 }]);
       const verified = await read(
         new Map([
           [1, 'compte-verifie@fixture.example'],

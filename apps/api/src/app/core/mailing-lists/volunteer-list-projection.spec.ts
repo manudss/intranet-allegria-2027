@@ -146,7 +146,6 @@ describe('Projection privée de l’organigramme et des adhésions', () => {
       address: base.rules[0].address,
       ready: false,
       reasons: [
-        { reason: 'unverified-address', count: 1 },
         { reason: 'shared-address', count: 1 },
         { reason: 'unverified-manager', count: 1 },
       ],

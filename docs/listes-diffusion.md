@@ -44,9 +44,13 @@ installations. Un environnement mal configuré s'affiche comme tel : la vue renv
 ## Preuve d'adresse
 
 Seul le compte lié du bénévole compte : `volunteers.user_id` vers `users.email`, compte actif. Le
-champ libre `volunteers.email` n'est jamais lu. Conséquence assumée : un bénévole de l'audience
-sans compte vérifié bloque la liste (`unverified-address`), et un gestionnaire sans adresse
-vérifiée la bloque aussi (`unverified-manager`). Aucun roster partiel n'est jamais produit.
+champ libre `volunteers.email` n'est jamais lu, et il n'existe pas de mode « partiellement
+vérifié » (décision d'Emmanuel, 27/12).
+
+Un bénévole de l'audience sans compte confirmé est donc écarté de l'envoi et compté dans
+`excluded` (`unverified-address`) : la liste reste utilisable, l'écran affiche combien de personnes
+ne recevront rien. En revanche un gestionnaire sans adresse confirmée bloque la liste
+(`unverified-manager`) : une liste sans modérateur joignable ne s'ouvre pas.
 
 ## API
 

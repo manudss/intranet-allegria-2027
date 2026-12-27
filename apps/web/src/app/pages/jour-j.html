@@ -57,15 +57,6 @@
       />
     </div>
     <label class="filter-item">
-      <span class="filter-label">Type d'équipe</span>
-      <select class="filter-input" data-testid="filter-type" (change)="setTeamType($any($event.target).value)">
-        <option value="">Tous</option>
-        @for (type of teamTypes(); track type.id) {
-        <option [value]="type.id" [selected]="selectedTypeId() === type.id">{{ type.label }}</option>
-        }
-      </select>
-    </label>
-    <label class="filter-item">
       <span class="filter-label">Équipe</span>
       <select class="filter-input" data-testid="filter-team" (change)="setTeam($any($event.target).value)">
         <option value="">Toutes</option>

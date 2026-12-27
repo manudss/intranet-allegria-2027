@@ -9,13 +9,11 @@ import {
   DocumentLinkPayload,
   DocumentVisibility,
   VolunteerTeam,
-  VolunteerTeamType,
 } from '../../models/models';
 import {
   DocumentCategoriesApiService,
   DocumentLinksApiService,
   VolunteerTeamsApiService,
-  VolunteerTeamTypesApiService,
 } from '../../services/api.services';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
@@ -107,7 +105,6 @@ export class ConsignesDocsManagePage implements OnInit {
   private readonly linksApi = inject(DocumentLinksApiService);
   private readonly categoriesApi = inject(DocumentCategoriesApiService);
   private readonly teamsApi = inject(VolunteerTeamsApiService);
-  private readonly teamTypesApi = inject(VolunteerTeamTypesApiService);
   private readonly auth = inject(AuthService);
 
   readonly canWrite = computed(() => this.auth.hasAnyRole(['ADMIN', 'COORDINATOR']));
@@ -117,12 +114,17 @@ export class ConsignesDocsManagePage implements OnInit {
   teams = signal<VolunteerTeam[]>([]);
   query = signal('');
   teamSearch = signal('');
-  teamTypes = signal<VolunteerTeamType[]>([]);
-  teamTypeFilter = signal<number | null>(null);
-  /** Types utilisés par au moins une équipe : on ne propose pas de filtre vide. */
-  readonly usedTeamTypes = computed(() => {
-    const used = new Set(this.teams().map((team) => team.typeId));
-    return this.teamTypes().filter((type) => used.has(type.id));
+  teamCommissionFilter = signal<number | null>(null);
+  /** Commissions utilisées par au moins une équipe : on ne propose pas de filtre vide. */
+  readonly usedTeamCommissions = computed(() => {
+    const seen = new Map<number, string>();
+    for (const team of this.teams()) {
+      const commission = team.commission;
+      if (commission) seen.set(commission.id, commission.name);
+    }
+    return [...seen.entries()]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
   });
   teamStatusFilter = signal<TeamStatusFilter>('all');
   protected readonly teamStatusFilters: readonly { id: TeamStatusFilter; label: string }[] = [
@@ -173,8 +175,8 @@ export class ConsignesDocsManagePage implements OnInit {
       if (status === 'active' && !team.isActive) return false;
       if (status === 'inactive' && team.isActive) return false;
       if (status === 'selected' && !selected.has(team.id)) return false;
-      const typeFilter = this.teamTypeFilter();
-      if (typeFilter !== null && team.typeId !== typeFilter) return false;
+      const commissionFilter = this.teamCommissionFilter();
+      if (commissionFilter !== null && team.commission?.id !== commissionFilter) return false;
       return !q || `${team.name} ${team.code}`.toLowerCase().includes(q);
     });
   });
@@ -188,7 +190,6 @@ export class ConsignesDocsManagePage implements OnInit {
     this.reload();
     this.categoriesApi.list().subscribe({ next: (categories) => this.categories.set(categories) });
     this.teamsApi.list().subscribe({ next: (teams) => this.teams.set(teams) });
-    this.teamTypesApi.list().subscribe({ next: (types) => this.teamTypes.set(types) });
   }
 
   private reload(): void {
@@ -235,8 +236,8 @@ export class ConsignesDocsManagePage implements OnInit {
     this.saveError.set(null);
   }
 
-  setTeamTypeFilter(typeId: number | null): void {
-    this.teamTypeFilter.set(typeId);
+  setTeamCommissionFilter(commissionId: number | null): void {
+    this.teamCommissionFilter.set(commissionId);
   }
 
   setTeamStatusFilter(status: TeamStatusFilter): void {

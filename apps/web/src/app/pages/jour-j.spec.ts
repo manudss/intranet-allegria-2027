@@ -363,13 +363,14 @@ describe('JourJ, vue d\'ensemble et filtres', () => {
     confirmedCount: confirmed,
   });
 
-  it('affiche la vue d\'ensemble par défaut, avec le sélecteur de jours et les trois filtres', async () => {
+  it("affiche la vue d'ensemble par défaut, avec le sélecteur de jours et les filtres équipe et lieu", async () => {
     const { fixture, component } = await setup();
     expect(component.view()).toBe('overview');
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="overview"]')).not.toBeNull();
     expect(el.querySelector('app-event-date-selector')).not.toBeNull();
-    expect(el.querySelector('[data-testid="filter-type"]')).not.toBeNull();
+    // Le type d'équipe disparaît : plus de filtre « type » dans Jour J.
+    expect(el.querySelector('[data-testid="filter-type"]')).toBeNull();
     expect(el.querySelector('[data-testid="filter-team"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="filter-place"]')).not.toBeNull();
     expect(el.querySelector('.tab-bar')).toBeNull();
@@ -392,14 +393,12 @@ describe('JourJ, vue d\'ensemble et filtres', () => {
     expect(text).not.toContain('Qui est là');
   });
 
-  it('envoie type, équipe et lieu à toutes les requêtes du tableau de bord', async () => {
+  it('envoie équipe et lieu à toutes les requêtes du tableau de bord', async () => {
     const { component, dashApiMock } = await setup();
-    component.setTeamType('7');
     component.setTeam('1');
     component.setPlace('3');
-    expect(component.selectedTypeId()).toBe(7);
     expect(component.selectedPlaceId()).toBe(3);
-    const expected = { volunteerTeamId: 1, teamTypeId: 7, placeId: 3 };
+    const expected = { volunteerTeamId: 1, placeId: 3 };
     const last = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.at(-1)?.[1];
     const last0 = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.at(-1)?.[0];
     expect(last(dashApiMock.getGlobalSummary)).toEqual(expected);
@@ -409,10 +408,9 @@ describe('JourJ, vue d\'ensemble et filtres', () => {
     expect(last0(dashApiMock.getWhoDoesWhat)).toMatchObject(expected);
   });
 
-  it('réinitialise les trois filtres sans toucher au jour', async () => {
+  it('réinitialise les filtres sans toucher au jour', async () => {
     const { component } = await setup();
     const day = component.selectedDate();
-    component.setTeamType('7');
     component.setPlace('3');
     expect(component.hasActiveFilters()).toBe(true);
     component.resetFilters();
@@ -420,11 +418,9 @@ describe('JourJ, vue d\'ensemble et filtres', () => {
     expect(component.selectedDate()).toBe(day);
   });
 
-  it("limite le menu Équipe au type choisi", async () => {
+  it('propose toutes les équipes dans le menu Équipe', async () => {
     const { component } = await setup();
     expect(component.teamsForSelect()).toHaveLength(1);
-    component.setTeamType('999');
-    expect(component.teamsForSelect()).toHaveLength(0);
   });
 
   it('classe « À traiter maintenant » : sans effectif confirmé d\'abord, sans doublon', async () => {
@@ -508,7 +504,7 @@ describe('JourJ, chronologie', () => {
 
   it('charge la chronologie avec les filtres de la page', async () => {
     const { component, dashApiMock } = await setup({ getTimeline: vi.fn(() => of(timeline)) });
-    component.setTeamType('7');
+    component.setTeam('1');
     expect(dashApiMock.getTimeline).toHaveBeenCalled();
     expect(component.timeline()?.places).toHaveLength(1);
   });

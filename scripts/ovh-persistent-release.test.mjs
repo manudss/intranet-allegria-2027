@@ -22,7 +22,14 @@ const firstReleaseLastTimestamp = 1792120000000;
 const migrationsDirectory = 'apps/api/src/database/migrations';
 const migrationFiles = readdirSync(migrationsDirectory)
   .filter((name) => /^\d{13}-[A-Za-z0-9_-]+\.ts$/.test(name)).sort();
-const loadMigrations = (files) => files.map((name) => require(base + 'migrations/' + name));
+const migrationClass = (loaded) => {
+  if (typeof loaded === 'function') return loaded;
+  const candidates = [loaded?.default, ...Object.values(loaded ?? {})];
+  const found = candidates.find((value) => typeof value === 'function');
+  if (!found) throw new Error('Migration module did not export a class: ' + Object.keys(loaded ?? {}).join(','));
+  return found;
+};
+const loadMigrations = (files) => files.map((name) => migrationClass(require(base + 'migrations/' + name)));
 const firstReleaseFiles = migrationFiles.filter((name) => Number(name.split('-')[0]) <= firstReleaseLastTimestamp);
 const sha = 'a'.repeat(40);
 const baseline = [{name:'NeonMagicMailAttempt1792120000000',timestamp:'1792120000000'}];

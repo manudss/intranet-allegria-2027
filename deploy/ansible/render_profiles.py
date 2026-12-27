@@ -14,9 +14,11 @@ PROFILES = {
     'mail-capture': {'capture': 'docker.io/axllent/mailpit'},
     # Mailman 3 : noyau REST, base dediee et MTA. Le MTA n'est relie a aucun reseau
     # externe ici : la passerelle SMTP et les MX restent une etape separee.
+    # Postfix neutre : relayhost vide, remise LMTP vers le noyau. Aucune image de relais
+    # vers l'exterieur n'est acceptee ici.
     'mailman': {'core': 'docker.io/maxking/mailman-core',
                 'database': 'docker.io/library/postgres',
-                'mta': 'docker.io/boky/postfix'},
+                'mta': 'docker.io/instrumentisto/postfix'},
 }
 
 

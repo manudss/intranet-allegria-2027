@@ -52,7 +52,11 @@ class TestProfiles(unittest.TestCase):
         published = [port for service in mail['services'].values() for port in service.get('ports', [])]
         # Seule l'API REST est joignable, et seulement depuis la boucle locale de l'hote.
         self.assertEqual(published, ['127.0.0.1:19113:8001'])
+        # Reseau interne : aucune route sortante, donc aucun relais possible.
         self.assertEqual(mail['networks'], {'mailman': {'internal': True}})
+        self.assertTrue(mail['networks']['mailman']['internal'])
+        for service in mail['services'].values():
+            self.assertNotIn('network_mode', service)
         for name, service in mail['services'].items():
             self.assertEqual(service['env_file'],
                              [{'path': f'/etc/alegria-managed/mailman/{name}.env', 'format': 'raw'}])

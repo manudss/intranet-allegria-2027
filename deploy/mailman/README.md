@@ -52,9 +52,14 @@ publie, aucun MX n'est cree, et l'API REST n'est jamais joignable depuis Interne
 passerelle SMTP separee, les MX du sous-domaine de listes et le relais sortant restent des
 etapes distinctes, a prouver avant toute mise en service.
 
-Deux points a confirmer avant la premiere installation : les images exactes du noyau et du
-MTA (les depots proposes ici sont des propositions, l'empreinte fait foi), et la forme de
-l'entree de catalogue, qui doit suivre le schema du role `managed_stack` en cours de revue.
+Images : `maxking/mailman-core` et le Postgres officiel sont valides. Le MTA est un Postfix
+neutre (`instrumentisto/postfix`), relayhost vide, remise LMTP vers le noyau : aucune image de
+relais vers l'exterieur n'est acceptee. Les trois images sont epinglees par empreinte dans
+l'inventaire, jamais par tag, comme le profil Nextcloud.
+
+Il n'y a pas d'entree de catalogue a ecrire : `apply.py` ne gere que trois interfaces HTTP sans
+etat, et Mailman a un etat, des volumes et des fichiers d'environnement. Le profil de rendu est
+donc le bon endroit, et la passerelle SMTP reste un profil distinct, a construire plus tard.
 
 ## Documentation de référence
 

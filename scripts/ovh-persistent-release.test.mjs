@@ -85,7 +85,7 @@ test('real local PostgreSQL: migrations + one-time insert-only seed + additive r
     };
     initial=await new DataSource(opts).initialize();
     const first=await tx(initial,q=>applyOvhDurableSql(initial,q,target));
-    assert.equal((await readMigrationLedger(initial)).length,54);
+    assert.equal((await readMigrationLedger(initial)).length,initial.migrations.length);
     const reviewed={source:sha,ledgerSha256:first.ledgerSha256,planDigest:initialPlanDigest()};
     await assert.rejects(tx(initial,q=>applyInitialOvhTestContents(q,{...target,branch:'not-the-fixture'},reviewed)),/independent target marker/);
     await assert.rejects(tx(initial,q=>applyInitialOvhTestContents(q,target,{...reviewed,ledgerSha256:'9'.repeat(64)})),/first-schema ledger/);

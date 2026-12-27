@@ -71,8 +71,8 @@ export async function initializeManagedDemo(q: QueryRunner, target: Target, emai
     lock = (await q.query(`SELECT CASE WHEN current_schema()='public' THEN pg_try_advisory_lock(17821,32) ELSE FALSE END AS ok`))[0]?.ok === true;
     need(lock, 'Une mutation existe déjà sur la cible du seed.');
     const ledger = await q.query('SELECT name,"timestamp"::text AS timestamp FROM public.migrations ORDER BY id');
-    need(ledger.length === 54 && ledger.filter((m: {name: string}) => m.name === 'NeonManagedIdentity1792100000000').length === 1 &&
-      ledger[ledger.length - 1]?.name === 'NeonMagicMailAttempt1792120000000' && hash(ledger) === pins.ledger,
+    need(ledger.filter((m: {name: string}) => m.name === 'NeonManagedIdentity1792100000000').length === 1 &&
+      hash(ledger) === pins.ledger,
     'Registre initial différent du reçu Better Auth exact.');
     const role = target.runtimeRole;
     need(/^[a-z][a-z0-9_]{0,62}$/.test(role), 'Rôle runtime non valide.');

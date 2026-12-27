@@ -46,6 +46,21 @@ class TestProfiles(unittest.TestCase):
         self.assertNotIn('ports', specs['visio']['services']['jvb'])
         self.assertFalse({'production', 'recette', 'old-preproduction', 'mx'} & set(specs))
 
+    def test_mailman_profile_stays_private(self):
+        mail = render(fixture())['mailman']
+        self.assertEqual(set(mail['services']), {'core', 'database', 'mta'})
+        published = [port for service in mail['services'].values() for port in service.get('ports', [])]
+        # Seule l'API REST est joignable, et seulement depuis la boucle locale de l'hote.
+        self.assertEqual(published, ['127.0.0.1:19113:8001'])
+        self.assertEqual(mail['networks'], {'mailman': {'internal': True}})
+        for name, service in mail['services'].items():
+            self.assertEqual(service['env_file'],
+                             [{'path': f'/etc/alegria-managed/mailman/{name}.env', 'format': 'raw'}])
+            self.assertNotIn('build', service)
+        self.assertNotIn('ports', mail['services']['database'])
+        self.assertNotIn('ports', mail['services']['mta'])
+        self.assertEqual(set(mail['volumes']), {'core-var', 'mailman-db', 'mta-queue'})
+
     def test_reject_wrong_digest_parent_disk_or_internal_port(self):
         for edited in ({'references': {**fixture()['profiles']['nextcloud']['references'],
                                        'postgres': 'docker.io/library/postgres:latest'}},

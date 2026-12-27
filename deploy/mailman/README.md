@@ -30,6 +30,32 @@ La tâche hebdomadaire devra vivre sur le futur hôte Mailman, dans le fuseau Eu
 - Avant toute mise en service réelle : choisir le domaine SMTP dédié et valider avec l'hébergeur l'entrée/sortie SMTP et le quota ; tester les signatures et la délivrabilité transmise, les rebonds et les limites par domaine. Ne pas supposer que le service d'e-mails transactionnels couvre les listes. Ne pas pointer les MX du domaine principal sur le service de listes. REST n'est jamais exposé à Internet ; routage réduit aux points d'entrée strictement nécessaires. Le contrôle des droits d'envoi doit vérifier l'identité de l'expéditeur en amont de Mailman : les en-têtes d'adresse seuls ne prouvent pas son identité. Fermer les voies mail `-join`, `-leave`, `-request`, `-subscribe`, `-unsubscribe` et l'interface d'auto-inscription. Valider côté SMTP les voies réellement nécessaires pour rebonds, modération et réponses.
 - Sans sauvegarde Mailman, les listes et leurs membres peuvent être recréés à partir de l'intranet. En revanche, les messages en attente, les digests non envoyés et l'état des rebonds ne peuvent pas être reconstruits à partir de ces données. Aucune décision de conservation n'est prise dans ce lot.
 
+
+### Profil d'hebergement Mailman (catalogue Ansible)
+
+`deploy/ansible/render_profiles.py` connait desormais un profil `mailman`, rendu et verifie
+hors ligne comme les trois profils existants (Nextcloud, visio, boite de capture). Il ne
+tire aucune image et ne touche a aucun hote : il produit un Compose de revue.
+
+Trois services, tous en `pull_policy: never` avec des empreintes fournies par l'operateur :
+
+| Service | Role | Exposition |
+| --- | --- | --- |
+| `core` | Noyau Mailman, API REST et LMTP | `127.0.0.1:191xx:8001` uniquement |
+| `database` | Base dediee du noyau | aucune |
+| `mta` | Remise des messages | aucune |
+
+Contraintes posees dans le rendu : un fichier d'environnement par conteneur dans
+`/etc/alegria-managed/mailman/`, trois volumes nommes (`core-var`, `mailman-db`, `mta-queue`),
+et un reseau `mailman` **interne**, sans route sortante. Aucun port SMTP (25, 465, 587) n'est
+publie, aucun MX n'est cree, et l'API REST n'est jamais joignable depuis Internet. La
+passerelle SMTP separee, les MX du sous-domaine de listes et le relais sortant restent des
+etapes distinctes, a prouver avant toute mise en service.
+
+Deux points a confirmer avant la premiere installation : les images exactes du noyau et du
+MTA (les depots proposes ici sont des propositions, l'empreinte fait foi), et la forme de
+l'entree de catalogue, qui doit suivre le schema du role `managed_stack` en cours de revue.
+
 ## Documentation de référence
 
 - [REST Core](https://docs.mailman3.org/projects/mailman/en/latest/src/mailman/rest/docs/rest.html), [listes](https://docs.mailman3.org/projects/mailman/en/latest/src/mailman/rest/docs/lists.html), [configuration](https://docs.mailman3.org/projects/mailman/en/latest/src/mailman/rest/docs/listconf.html).

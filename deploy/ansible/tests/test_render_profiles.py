@@ -48,7 +48,7 @@ class TestProfiles(unittest.TestCase):
 
     def test_mailman_profile_stays_private(self):
         mail = render(fixture())['mailman']
-        self.assertEqual(set(mail['services']), {'core', 'database', 'mta'})
+        self.assertEqual(set(mail['services']), {'core', 'database'})
         published = [port for service in mail['services'].values() for port in service.get('ports', [])]
         # Seule l'API REST est joignable, et seulement depuis la boucle locale de l'hote.
         self.assertEqual(published, ['127.0.0.1:19113:8001'])
@@ -62,8 +62,8 @@ class TestProfiles(unittest.TestCase):
                              [{'path': f'/etc/alegria-managed/mailman/{name}.env', 'format': 'raw'}])
             self.assertNotIn('build', service)
         self.assertNotIn('ports', mail['services']['database'])
-        self.assertNotIn('ports', mail['services']['mta'])
-        self.assertEqual(set(mail['volumes']), {'core-var', 'mailman-db', 'mta-queue'})
+        # Aucun MTA dans ce lot : le noyau expose LMTP, la passerelle SMTP viendra a part.
+        self.assertEqual(set(mail['volumes']), {'core-var', 'mailman-db'})
 
     def test_reject_wrong_digest_parent_disk_or_internal_port(self):
         for edited in ({'references': {**fixture()['profiles']['nextcloud']['references'],

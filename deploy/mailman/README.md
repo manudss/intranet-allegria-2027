@@ -37,13 +37,15 @@ La tâche hebdomadaire devra vivre sur le futur hôte Mailman, dans le fuseau Eu
 hors ligne comme les trois profils existants (Nextcloud, visio, boite de capture). Il ne
 tire aucune image et ne touche a aucun hote : il produit un Compose de revue.
 
-Trois services, tous en `pull_policy: never` avec des empreintes fournies par l'operateur :
+Deux services, tous en `pull_policy: never` avec des empreintes fournies par l'operateur :
 
 | Service | Role | Exposition |
 | --- | --- | --- |
 | `core` | Noyau Mailman, API REST et LMTP | `127.0.0.1:191xx:8001` uniquement |
 | `database` | Base dediee du noyau | aucune |
-| `mta` | Remise des messages | aucune |
+
+Le MTA ne fait pas partie de ce lot. Le noyau expose deja LMTP sur le reseau interne, et la
+passerelle SMTP sera un profil separe : c'est elle qui remettra les messages entrants.
 
 Contraintes posees dans le rendu : un fichier d'environnement par conteneur dans
 `/etc/alegria-managed/mailman/`, trois volumes nommes (`core-var`, `mailman-db`, `mta-queue`),
@@ -52,10 +54,8 @@ publie, aucun MX n'est cree, et l'API REST n'est jamais joignable depuis Interne
 passerelle SMTP separee, les MX du sous-domaine de listes et le relais sortant restent des
 etapes distinctes, a prouver avant toute mise en service.
 
-Images : `maxking/mailman-core` et le Postgres officiel sont valides. Le MTA est un Postfix
-neutre (`instrumentisto/postfix`), relayhost vide, remise LMTP vers le noyau : aucune image de
-relais vers l'exterieur n'est acceptee. Les trois images sont epinglees par empreinte dans
-l'inventaire, jamais par tag, comme le profil Nextcloud.
+Images : `maxking/mailman-core` et le Postgres officiel sont valides. Les deux images sont
+epinglees par empreinte dans l'inventaire, jamais par tag, comme le profil Nextcloud.
 
 Il n'y a pas d'entree de catalogue a ecrire : `apply.py` ne gere que trois interfaces HTTP sans
 etat, et Mailman a un etat, des volumes et des fichiers d'environnement. Le profil de rendu est

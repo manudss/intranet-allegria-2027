@@ -14,11 +14,10 @@ PROFILES = {
     'mail-capture': {'capture': 'docker.io/axllent/mailpit'},
     # Mailman 3 : noyau REST, base dediee et MTA. Le MTA n'est relie a aucun reseau
     # externe ici : la passerelle SMTP et les MX restent une etape separee.
-    # Postfix neutre : relayhost vide, remise LMTP vers le noyau. Aucune image de relais
-    # vers l'exterieur n'est acceptee ici.
+    # Mailman 3 : noyau REST et base dediee. Pas de MTA dans ce lot : le noyau expose LMTP
+    # sur le reseau interne, et la passerelle SMTP sera un profil separe.
     'mailman': {'core': 'docker.io/maxking/mailman-core',
-                'database': 'docker.io/library/postgres',
-                'mta': 'docker.io/instrumentisto/postfix'},
+                'database': 'docker.io/library/postgres'},
 }
 
 
@@ -113,15 +112,10 @@ def mailman(images, port, root):
                 'networks': ['mailman'],
                 'healthcheck': {'test': ['CMD-SHELL', 'pg_isready -U mailman'], 'interval': '5s',
                                 'timeout': '3s', 'retries': 12}}
-    mta = {**base(images['mta']),
-           'env_file': [{'path': f'{root}/mta.env', 'format': 'raw'}],
-           'depends_on': ['core'],
-           'volumes': ['mta-queue:/var/spool/postfix'],
-           'networks': ['mailman']}
     # Only the REST API is reachable, and only from the host loopback. LMTP stays on the
     # internal network, no SMTP port is published, and the network has no route out.
-    return {'services': {'core': core, 'database': database, 'mta': mta},
-            'volumes': {'core-var': {}, 'mailman-db': {}, 'mta-queue': {}},
+    return {'services': {'core': core, 'database': database},
+            'volumes': {'core-var': {}, 'mailman-db': {}},
             'networks': {'mailman': {'internal': True}}}
 
 

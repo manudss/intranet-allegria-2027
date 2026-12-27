@@ -12,6 +12,12 @@ import {
   toListRule,
 } from './mailing-list-catalog';
 import { listAddress, resolveListNamespace } from './mailing-list-namespace';
+import { type MailingListSpec } from './mailing-list-plan';
+import {
+  createMailingListSync,
+  type PendingMailingList,
+  type SyncDatabase,
+} from './mailing-list-sync';
 import { projectVolunteerLists, type VolunteerListSnapshot } from './volunteer-list-projection';
 import {
   type OrganizationRows,
@@ -69,6 +75,86 @@ export class MailingListsService {
    * et raisons de blocage. Aucune adresse personnelle n'est renvoyée, seulement des compteurs.
    */
   async overview(now = new Date()): Promise<MailingListOverview> {
+    const projection = await this.project(now);
+    return this.assemble(
+      projection.namespace,
+      projection.entries,
+      projection.teams,
+      projection.configured,
+    );
+  }
+
+  /**
+   * Listes ouvertes a synchroniser : soit une configuration prete, soit la raison du blocage.
+   * Seules les listes ouvertes sont concernees : une liste fermee ne s'installe pas dans Mailman.
+   */
+  async syncTargets(): Promise<PendingMailingList[]> {
+    const { entries, specs } = await this.project();
+    return entries
+      .filter((entry) => entry.enabled)
+      .map((entry) => ({
+        listId: entry.id,
+        spec: specs.get(entry.id) ?? null,
+        blockedReason: entry.blocked[0]?.reason ?? null,
+      }));
+  }
+
+  /** Enregistre une demande ; le traitement reste a un executeur explicitement active. */
+  async requestSync(mode: 'sync' | 'recreate'): Promise<{ runId: number; lists: number }> {
+    if (process.env.ALEGRIA_MAILMAN_SYNC_ENABLED !== 'true') {
+      throw new ConflictException('synchronisation-non-activee');
+    }
+    return this.syncWorker().request(mode);
+  }
+
+  /** Dernieres demandes et leur etat, sans donnee personnelle. */
+  async runs(limit = 10): Promise<unknown[]> {
+    return (await this.dataSource.query(
+      `SELECT id, mode, status, requested_at AS "requestedAt", started_at AS "startedAt",
+              finished_at AS "finishedAt", lists_total AS "listsTotal",
+              lists_done AS "listsDone", error_code AS "errorCode"
+         FROM public.mailing_list_sync_runs ORDER BY id DESC LIMIT $1::int`,
+      [limit],
+    )) as unknown[];
+  }
+
+  /**
+   * Le port Mailman refuse par defaut : meme si un executeur etait branche, rien ne partirait
+   * vers un noyau reel avant que l'ecriture ne soit explicitement ouverte.
+   */
+  private syncWorker() {
+    const refuse = async (): Promise<never> => {
+      throw new Error('Mailman write path is not enabled');
+    };
+    return createMailingListSync({
+      database: this.syncDatabase(),
+      port: { preview: refuse, reconcile: refuse },
+      readLists: () => this.syncTargets(),
+    });
+  }
+
+  private syncDatabase(): SyncDatabase {
+    return {
+      query: async (statement: string, parameters?: unknown[]) =>
+        this.dataSource.query(statement, parameters),
+      transaction: async (run) =>
+        this.dataSource.transaction(async (manager) =>
+          run({
+            query: async (statement: string, parameters?: unknown[]) =>
+              manager.query(statement, parameters),
+          }),
+        ),
+    };
+  }
+
+  /** Projection partagee par l'ecran et la synchronisation : aucune divergence possible. */
+  private async project(now = new Date()): Promise<{
+    namespace: ReturnType<typeof resolveListNamespace>;
+    entries: MailingListOverviewEntry[];
+    specs: Map<number, MailingListSpec | null>;
+    teams: TeamRow[];
+    configured: Set<number>;
+  }> {
     const namespace = resolveListNamespace();
     const configs = await this.readConfigs();
     const preferences = await this.readPreferences();
@@ -83,11 +169,12 @@ export class MailingListsService {
     const syncByList = new Map(syncRows.map((row) => [row.listId, row]));
     const configured = new Set(configs.map((config) => config.teamId));
 
+    const specs = new Map<number, MailingListSpec | null>();
     const entries = configs.map((config) =>
       this.entry(config, teamById, syncByList.get(config.id), namespace),
     );
     if (!namespace.ready) {
-      return this.assemble(namespace, entries, teams, configured);
+      return { namespace, entries, specs, teams, configured };
     }
 
     const projectable: MailingListConfig[] = [];
@@ -128,11 +215,12 @@ export class MailingListsService {
         entries[position].excluded = [];
         entries[position].blocked = [{ reason: 'instantane-incoherent', count: 1 }];
       }
-      return this.assemble(namespace, entries, teams, configured);
+      return { namespace, entries, specs, teams, configured };
     }
     projected.forEach((result, index) => {
       const position = positions[index];
       const entry = entries[position];
+      specs.set(configs[position].id, result.ready ? result.spec : null);
       if (result.ready) {
         entry.ready = true;
         entry.recipients = result.spec.recipients.length;
@@ -146,7 +234,7 @@ export class MailingListsService {
         entry.blocked = result.reasons.map((reason) => ({ ...reason }));
       }
     });
-    return this.assemble(namespace, entries, teams, configured);
+    return { namespace, entries, specs, teams, configured };
   }
 
   async create(dto: CreateMailingListDto): Promise<{ id: number; localPart: string }> {

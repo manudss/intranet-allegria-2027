@@ -1093,6 +1093,10 @@ export class MailingListsApiService {
     );
   }
 
+  create(teamId: number) {
+    return this.http.post<{ id: number; localPart: string }>('/api/mailing-lists', { teamId });
+  }
+
   installReference() {
     return this.http.post<{ created: number }>('/api/mailing-lists/reference', {});
   }

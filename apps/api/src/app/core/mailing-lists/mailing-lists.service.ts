@@ -81,12 +81,13 @@ export class MailingListsService {
     );
     const teamById = indexById(teams);
     const syncByList = new Map(syncRows.map((row) => [row.listId, row]));
+    const configured = new Set(configs.map((config) => config.teamId));
 
     const entries = configs.map((config) =>
       this.entry(config, teamById, syncByList.get(config.id), namespace),
     );
     if (!namespace.ready) {
-      return this.assemble(namespace, entries);
+      return this.assemble(namespace, entries, teams, configured);
     }
 
     const projectable: MailingListConfig[] = [];
@@ -127,7 +128,7 @@ export class MailingListsService {
         entries[position].excluded = [];
         entries[position].blocked = [{ reason: 'instantane-incoherent', count: 1 }];
       }
-      return this.assemble(namespace, entries);
+      return this.assemble(namespace, entries, teams, configured);
     }
     projected.forEach((result, index) => {
       const position = positions[index];
@@ -145,7 +146,7 @@ export class MailingListsService {
         entry.blocked = result.reasons.map((reason) => ({ ...reason }));
       }
     });
-    return this.assemble(namespace, entries);
+    return this.assemble(namespace, entries, teams, configured);
   }
 
   async create(dto: CreateMailingListDto): Promise<{ id: number; localPart: string }> {
@@ -381,6 +382,8 @@ export class MailingListsService {
   private assemble(
     namespace: ReturnType<typeof resolveListNamespace>,
     lists: MailingListOverviewEntry[],
+    teams: readonly TeamRow[] = [],
+    configured: ReadonlySet<number> = new Set<number>(),
   ): MailingListOverview {
     return {
       namespace: {
@@ -391,6 +394,14 @@ export class MailingListsService {
         error: namespace.error,
       },
       lists,
+      candidates: teams
+        .filter((team) => team.organizationKind && !configured.has(team.id))
+        .map((team) => ({
+          teamId: team.id,
+          name: team.name,
+          kind: team.organizationKind as OrganizationKind,
+          parentTeamId: team.parentTeamId,
+        })),
       totals: {
         configured: lists.length,
         enabled: lists.filter((list) => list.enabled).length,

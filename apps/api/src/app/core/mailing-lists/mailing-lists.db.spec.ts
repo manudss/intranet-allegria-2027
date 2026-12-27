@@ -241,7 +241,27 @@ describe('Création et réglage depuis l’intranet', () => {
     }
   });
 
-  it('installe les listes de référence manquantes une seule fois', async () => {
+  it('propose les noeuds classes qui n ont pas encore de liste', async () => {
+    const { db, service } = await database();
+    try {
+      await db.exec(`${commissionList};${syncState};`);
+      const overview = await service.overview();
+      expect(overview.candidates.map((candidate) => candidate.teamId).sort()).toEqual([
+        10, 12, 13, 14, 17,
+      ]);
+      const transport = overview.candidates.find((candidate) => candidate.teamId === 12);
+      expect(transport).toEqual({
+        teamId: 12,
+        name: 'Transport',
+        kind: 'SUB_COMMISSION',
+        parentTeamId: 11,
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('installe les listes de reference manquantes une seule fois', async () => {
     const { db, service } = await database();
     try {
       expect(await service.ensureReferenceLists()).toEqual({ created: 5 });

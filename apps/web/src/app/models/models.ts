@@ -1171,5 +1171,12 @@ export interface MailingListOverview {
     error: string | null;
   };
   lists: readonly MailingListOverviewEntry[];
+  /** Nœuds classés de l'organigramme qui n'ont pas encore de liste. */
+  candidates: readonly {
+    teamId: number;
+    name: string;
+    kind: MailingListOverviewEntry['teamKind'];
+    parentTeamId: number | null;
+  }[];
   totals: { configured: number; enabled: number; ready: number; blocked: number };
 }

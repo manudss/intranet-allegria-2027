@@ -186,8 +186,22 @@ jobs:
           && env.ALEGRIA_MAILMAN_SSH_PASSWORD != ''
         run: |
           set -euo pipefail
+          # Une cle publique contient des espaces : --extra-vars "cle=valeur" coupe la
+          # valeur au premier espace et le playbook ne recoit que "ssh-ed25519".
+          # Les variables passent donc par un fichier JSON, relu par Ansible.
+          python3 - "$RUNNER_TEMP/ssh/mailman_ed25519.pub" "$RUNNER_TEMP/ssh/extra-vars.json" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding='utf-8') as stream:
+              key = stream.read().strip()
+          if not key.startswith('ssh-ed25519 '):
+              sys.exit('Cle publique ed25519 absente ou inattendue.')
+          with open(sys.argv[2], 'w', encoding='utf-8') as stream:
+              json.dump({'alegria_mailman_public_key': key}, stream)
+          PY
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/mailman-bootstrap-key.yml \
-            --extra-vars "alegria_mailman_public_key=$(cat "$RUNNER_TEMP/ssh/mailman_ed25519.pub")"
+            --extra-vars "@$RUNNER_TEMP/ssh/extra-vars.json"
 
       - name: Publish the private key once, for the SSH_KEY secret
         if: >-

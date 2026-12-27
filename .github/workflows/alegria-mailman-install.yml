@@ -143,11 +143,15 @@ jobs:
           elif password:
               # sshpass lit le mot de passe dans l'environnement : il n'apparait pas dans ps.
               variables['ansible_password'] = password
+              # Le mot de passe du compte sert aussi a sudo : il vient du meme secret,
+              # il n'est ni devine ni journalise (Ansible masque become_password).
+              variables['ansible_become_password'] = password
               options += (' -o PreferredAuthentications=password -o PubkeyAuthentication=no'
                           ' -o NumberOfPasswordPrompts=1')
               method = 'password'
           else:
               sys.exit('Aucun moyen de connexion : ni SSH_KEY ni SSH_PASSWORD.')
+          variables['ansible_become_method'] = 'sudo'
           variables['ansible_ssh_common_args'] = options
           with open(directory + '/method', 'w', encoding='utf-8') as stream:
               stream.write(method + '\n')

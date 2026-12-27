@@ -95,8 +95,13 @@ puis a supprimer l'artefact : les runs suivants utilisent la cle. L'empreinte de
 verifiee (`StrictHostKeyChecking=yes`) : `ALEGRIA_MAILMAN_SSH_KNOWN_HOSTS` est requis dans
 les deux modes, et aucun TOFU n'est fait.
 
-Le playbook d'amorcage verifie aussi que l'utilisateur SSH pilote `docker` sans `sudo`. Si ce
-n'est pas le cas, il s'arrete avec ce message plutot que de deviner un mot de passe `sudo`.
+Le playbook d'amorcage verifie aussi que l'utilisateur SSH pilote `docker`. S'il ne le peut
+pas, il ajoute cet utilisateur au groupe `docker` en `become`, avec le mot de passe du compte
+SSH (`ansible_become_password`, alimente par le meme secret `ALEGRIA_MAILMAN_SSH_PASSWORD`,
+jamais journalise), puis rouvre la session et recontrôle. Rien n'est devine : si `docker`
+reste inaccessible, le playbook s'arrete en publiant les faits releves en lecture seule
+(`id`, groupe `docker`, `sudo -n`). Le groupe `docker` equivaut a un acces root sur l'hote :
+c'est une decision d'exploitation, prise ici parce que Mailman est installe par ce compte.
 
 Le workflow compose lui-meme les deux fichiers d'environnement a partir de ces deux valeurs.
 Tout le reste est fixe dans le depot (`mailman_plan.environment`) : `DATABASE_TYPE=postgres`,

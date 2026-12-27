@@ -17,6 +17,11 @@
         fail_msg: 'Refus : une cle ed25519 publique est attendue.'
         quiet: true
 
+    - name: Verifier que docker est installe sur l'hote
+      ansible.builtin.stat:
+        path: /usr/bin/docker
+      register: alegria_mailman_docker_binary
+
     - name: Verifier que l'utilisateur SSH pilote docker sans sudo
       ansible.builtin.command:
         argv: ['/usr/bin/docker', 'info', '--format', '{{ "{{" }}.ServerVersion{{ "}}" }}']
@@ -24,13 +29,53 @@
       changed_when: false
       failed_when: false
 
-    - name: Arreter si docker demande sudo
+    # Diagnostic en lecture seule : ces faits expliquent un refus sans exposer de secret.
+    - name: Relever les faits d'acces a docker, sans rien modifier
+      ansible.builtin.shell: '{{ item }}'
+      loop:
+        - id
+        - 'getent group docker || true'
+        - 'if sudo -n true 2>/dev/null; then echo sudo-sans-mot-de-passe; else echo sudo-avec-mot-de-passe; fi'
+      register: alegria_mailman_diagnostic
+      changed_when: false
+      failed_when: false
+      when: not alegria_mailman_docker_binary.stat.exists or alegria_mailman_docker.rc != 0
+
+    - name: Arreter si docker n'est pas installe
       ansible.builtin.assert:
-        that: alegria_mailman_docker.rc == 0
+        that: alegria_mailman_docker_binary.stat.exists
         fail_msg: >-
-          Refus : l'utilisateur SSH ne peut pas piloter docker sans sudo. Ce role ne
-          devine aucun mot de passe sudo : ajouter l'utilisateur au groupe docker (ou
-          fournir un acces equivalent) puis rejouer.
+          Refus : /usr/bin/docker est absent de l'hote. Installer docker puis rejouer ;
+          ce role n'installe pas de moteur de conteneurs.
+        quiet: true
+
+    # Le mot de passe sudo est celui du compte SSH, deja fourni par le secret
+    # ALEGRIA_MAILMAN_SSH_PASSWORD (ansible_become_password) : rien n'est devine, et
+    # Ansible ne journalise jamais ce mot de passe.
+    - name: Ajouter l'utilisateur SSH au groupe docker
+      ansible.builtin.shell: 'usermod -aG docker "${SUDO_USER:-$USER}"'
+      become: true
+      register: alegria_mailman_docker_group
+      when: alegria_mailman_docker.rc != 0
+
+    - name: Rouvrir la session pour prendre le nouveau groupe
+      ansible.builtin.meta: reset_connection
+      when: alegria_mailman_docker.rc != 0
+
+    - name: Reconverifier docker apres l'ajout au groupe
+      ansible.builtin.command:
+        argv: ['/usr/bin/docker', 'info', '--format', '{{ "{{" }}.ServerVersion{{ "}}" }}']
+      register: alegria_mailman_docker_after
+      changed_when: false
+      failed_when: false
+      when: alegria_mailman_docker.rc != 0
+
+    - name: Arreter si docker reste inaccessible
+      ansible.builtin.assert:
+        that: alegria_mailman_docker.rc == 0 or alegria_mailman_docker_after.rc == 0
+        fail_msg: >-
+          Refus : l'utilisateur SSH ne peut pas piloter docker, meme apres ajout au groupe
+          docker. Faits releves : {{ alegria_mailman_diagnostic.results | default([]) | map(attribute='stdout') | join(' / ') }}.
         quiet: true
 
     - name: Preparer le repertoire .ssh

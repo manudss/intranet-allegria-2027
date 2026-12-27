@@ -127,28 +127,28 @@
           </button>
           }
         </div>
-        @if (usedTeamTypes().length) {
-        <div class="type-filters" role="group" aria-label="Filtrer par type d'équipe">
+        @if (usedTeamCommissions().length) {
+        <div class="type-filters" role="group" aria-label="Filtrer par commission">
           <button
             tuiChip
             type="button"
             size="s"
-            [appearance]="teamTypeFilter() === null ? 'primary' : 'neutral'"
-            [attr.aria-pressed]="teamTypeFilter() === null"
-            (click)="setTeamTypeFilter(null)"
+            [appearance]="teamCommissionFilter() === null ? 'primary' : 'neutral'"
+            [attr.aria-pressed]="teamCommissionFilter() === null"
+            (click)="setTeamCommissionFilter(null)"
           >
-            Tous les types
+            Toutes les commissions
           </button>
-          @for (type of usedTeamTypes(); track type.id) {
+          @for (commission of usedTeamCommissions(); track commission.id) {
           <button
             tuiChip
             type="button"
             size="s"
-            [appearance]="teamTypeFilter() === type.id ? 'primary' : 'neutral'"
-            [attr.aria-pressed]="teamTypeFilter() === type.id"
-            (click)="setTeamTypeFilter(type.id)"
+            [appearance]="teamCommissionFilter() === commission.id ? 'primary' : 'neutral'"
+            [attr.aria-pressed]="teamCommissionFilter() === commission.id"
+            (click)="setTeamCommissionFilter(commission.id)"
           >
-            {{ type.label }}
+            {{ commission.label }}
           </button>
           }
         </div>
@@ -180,7 +180,7 @@
                 (ngModelChange)="toggleTeam(team.id, $event)"
                 [attr.aria-label]="team.name"
               />
-              {{ team.name }} ({{ team.code }}) @if (team.type) { · {{ team.type.label }} } @if
+              {{ team.name }} ({{ team.code }}) @if (team.commission) { · {{ team.commission.name }} } @if
               (!team.isActive) { — inactive }
             </label>
           </li>

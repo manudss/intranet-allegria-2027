@@ -1,19 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { POLYMORPHEUS_CONTEXT } from '@taiga-ui/polymorpheus';
 import { describe, expect, it, vi } from 'vitest';
-import { VolunteerTeam, VolunteerTeamType } from '../../models/models';
+import { VolunteerTeam } from '../../models/models';
+
+type Commission = NonNullable<VolunteerTeam['commission']>;
 import { TeamSelectionDialogComponent } from './team-selection-dialog.component';
 
-const mkType = (id: number, label: string, sortOrder: number): VolunteerTeamType => ({
+const mkCommission = (id: number, name: string): Commission => ({
   id,
-  code: label.toUpperCase(),
-  label,
-  description: null,
-  sortOrder,
-  isActive: true,
+  code: name.toUpperCase(),
+  name,
+  kind: 'COMMISSION',
 });
 
-const mkTeam = (id: number, name: string, type?: VolunteerTeamType | null): VolunteerTeam => ({
+const mkTeam = (id: number, name: string, commission?: Commission | null): VolunteerTeam => ({
   id,
   name,
   code: name.toUpperCase(),
@@ -21,7 +21,7 @@ const mkTeam = (id: number, name: string, type?: VolunteerTeamType | null): Volu
   isActive: true,
   createdAt: '2027-07-01T00:00:00.000Z',
   updatedAt: '2027-07-01T00:00:00.000Z',
-  ...(type !== undefined ? { type } : {}),
+  ...(commission !== undefined ? { commission } : {}),
 });
 
 const teams = [mkTeam(1, 'Accueil'), mkTeam(2, 'Bar'), mkTeam(3, 'Cuisine')];
@@ -92,9 +92,9 @@ describe('TeamSelectionDialogComponent', () => {
     expect(completeWith).toHaveBeenCalledWith([2]);
   });
 
-  it('les équipes sont groupées par commission, triées par sortOrder', async () => {
-    const accueil = mkType(1, 'Accueil et badges', 1);
-    const restauration = mkType(2, 'Restauration', 2);
+  it('les équipes sont groupées par commission', async () => {
+    const accueil = mkCommission(1, 'Accueil et badges');
+    const restauration = mkCommission(2, 'Restauration');
     const typed = [
       mkTeam(11, 'Bar', restauration),
       mkTeam(12, 'Accueil', accueil),
@@ -112,11 +112,11 @@ describe('TeamSelectionDialogComponent', () => {
   });
 
   it('la case de commission coche puis décoche toute la commission', async () => {
-    const restauration = mkType(2, 'Restauration', 1);
+    const restauration = mkCommission(2, 'Restauration');
     const typed = [
       mkTeam(11, 'Bar', restauration),
       mkTeam(13, 'Cuisine', restauration),
-      mkTeam(12, 'Accueil', mkType(1, 'Accueil', 2)),
+      mkTeam(12, 'Accueil', mkCommission(1, 'Accueil')),
     ];
     const { fixture, completeWith } = await makeDialog({ teams: typed, selected: [] });
     const groups = fixture.componentInstance.filteredGroups();

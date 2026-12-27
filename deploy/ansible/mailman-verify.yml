@@ -1,0 +1,106 @@
+---
+# Verification en lecture seule de la pile Mailman installee : ne change rien sur l'hote.
+# Entrees : alegria_mailman.port, alegria_mailman.env.database (POSTGRES_USER, POSTGRES_DB).
+- name: Verifier la pile Mailman installee
+  hosts: alegria
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  tasks:
+    - name: Refuser une verification hors contrat
+      ansible.builtin.assert:
+        that:
+          - alegria_mailman is mapping
+          - alegria_mailman.port is defined
+          - alegria_mailman.env.database.POSTGRES_USER is defined
+          - alegria_mailman.env.database.POSTGRES_DB is defined
+        fail_msg: 'Refus : la verification demande le port et la base configures.'
+        quiet: true
+
+    - name: Lire l'etat des conteneurs
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/docker
+          - compose
+          - -p
+          - alegria-target-mailman
+          - -f
+          - '{{ alegria_mailman_root }}/compose.yml'
+          - ps
+          - --format
+          - json
+      register: alegria_mailman_ps
+      changed_when: false
+
+    - name: Exiger les deux services en marche
+      ansible.builtin.assert:
+        that: >-
+          alegria_mailman_ps.stdout_lines | map('from_json')
+          | selectattr('State', 'ne', 'running') | list | length == 0
+        fail_msg: 'Refus : un service de la pile Mailman n''est pas en marche.'
+        quiet: true
+
+    - name: Interroger la REST en boucle locale
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ alegria_mailman.port }}/3.1/system/versions'
+        status_code: [200, 401]
+        return_content: false
+      register: alegria_mailman_rest
+      changed_when: false
+
+    - name: Lister les ports en ecoute
+      ansible.builtin.command:
+        argv: ['/usr/bin/ss', '-ltn']
+      register: alegria_mailman_ports
+      changed_when: false
+
+    - name: Refuser tout port SMTP publie
+      ansible.builtin.assert:
+        that: >-
+          alegria_mailman_ports.stdout_lines | select('search', ':(25|465|587) ') | list | length == 0
+        fail_msg: 'Refus : un port SMTP est en ecoute sur l''hote.'
+        quiet: true
+
+    - name: Lire le reseau interne
+      ansible.builtin.command:
+        argv: ['/usr/bin/docker', 'network', 'inspect', 'alegria-target-mailman_mailman']
+      register: alegria_mailman_network
+      changed_when: false
+
+    - name: Exiger un reseau sans route sortante
+      ansible.builtin.assert:
+        that: (alegria_mailman_network.stdout | from_json)[0].Internal | bool
+        fail_msg: 'Refus : le reseau Mailman n''est pas interne.'
+        quiet: true
+
+    - name: Compter les listes presentes dans le noyau
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/docker
+          - compose
+          - -p
+          - alegria-target-mailman
+          - -f
+          - '{{ alegria_mailman_root }}/compose.yml'
+          - exec
+          - -T
+          - database
+          - psql
+          - -U
+          - '{{ alegria_mailman.env.database.POSTGRES_USER }}'
+          - -d
+          - '{{ alegria_mailman.env.database.POSTGRES_DB }}'
+          - -tAc
+          - 'SELECT count(*) FROM mailinglist'
+      register: alegria_mailman_lists
+      changed_when: false
+
+    - name: Rapporter la verification, sans aucun secret
+      ansible.builtin.debug:
+        msg:
+          services: '{{ alegria_mailman_ps.stdout_lines | map("from_json") | map(attribute="Service") | list }}'
+          etats: '{{ alegria_mailman_ps.stdout_lines | map("from_json") | map(attribute="State") | list }}'
+          rest_status: '{{ alegria_mailman_rest.status }}'
+          ports_smtp: 'aucun'
+          reseau_interne: true
+          listes_dans_le_noyau: '{{ alegria_mailman_lists.stdout | trim }}'

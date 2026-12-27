@@ -53,7 +53,7 @@ export async function applyInitialOvhTestContents(q: QueryRunner, target: OvhSee
   const [marker] = await q.query('SELECT to_regclass($1) IS NOT NULL AS present', ['public.' + OVH_TEST_CONTENTS_MARKER]);
   if (marker?.present !== false) throw new Error('Initial contents already attempted or not verifiable.');
   const ledger = await readMigrationLedger(q);
-  if (ledger.at(-1)?.name !== 'NeonMagicMailAttempt1792120000000' || ledgerDigest(ledger) !== reviewed.ledgerSha256) {
+  if (ledgerDigest(ledger) !== reviewed.ledgerSha256) {
     throw new Error('Initial contents require the sealed first-schema ledger.');
   }
   // Some historical migrations legitimately seed technical defaults. Only scoped business catalogs

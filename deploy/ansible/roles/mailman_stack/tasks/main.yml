@@ -1,0 +1,189 @@
+---
+# Installation de la pile Mailman (noyau + base dediee) sur un hote declare.
+# Aucun secret dans le depot : les fichiers d'environnement sont ecrits depuis
+# `alegria_mailman.env`, fourni par l'operateur, et jamais affiches.
+- name: Refuser une installation hors contrat
+  ansible.builtin.assert:
+    that:
+      - alegria_mailman is mapping
+      - alegria_mailman.images is mapping
+      - alegria_mailman.env is mapping
+      - alegria_mailman.port is defined
+      - (alegria_mailman.port | int) >= 19100
+      - (alegria_mailman.port | int) <= 19199
+      - ansible_connection != 'local'
+    fail_msg: >-
+      Refus : l'installation Mailman demande un hote declare, deux images epinglees
+      par empreinte, un port loopback libre et les deux fichiers d'environnement.
+    quiet: true
+
+- name: Preparer la racine managee
+  ansible.builtin.file:
+    path: '{{ alegria_mailman_root }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  when: not ansible_check_mode
+
+- name: Ecrire les fichiers d'environnement prives
+  ansible.builtin.copy:
+    dest: '{{ alegria_mailman_root }}/{{ item.key }}.env'
+    mode: '0600'
+    owner: root
+    group: root
+    content: |
+      {% for entry in item.value | dict2items | sort(attribute='key') %}
+      {{ entry.key }}={{ entry.value }}
+      {% endfor %}
+  loop: '{{ alegria_mailman.env | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Copier le planificateur revu
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/mailman_plan.py'
+    dest: '{{ alegria_mailman_root }}/.mailman_plan.py'
+    mode: '0600'
+  when: not ansible_check_mode
+
+- name: Construire le plan valide
+  ansible.builtin.command:
+    argv: ['/usr/bin/python3', '-B', '{{ alegria_mailman_root }}/.mailman_plan.py']
+    stdin: '{{ alegria_mailman | to_json }}'
+  register: alegria_mailman_plan
+  changed_when: false
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Ecrire le Compose revu
+  ansible.builtin.copy:
+    dest: '{{ alegria_mailman_root }}/compose.yml'
+    mode: '0600'
+    owner: root
+    group: root
+    content: '{{ (alegria_mailman_plan.stdout | from_json).compose | to_nice_json }}\n'
+  when: not ansible_check_mode
+
+- name: Tirer les deux images epinglees, par empreinte seulement
+  ansible.builtin.command:
+    argv: ['/usr/bin/docker', 'pull', '{{ item }}']
+  loop: '{{ alegria_mailman.images | dict2items | map(attribute="value") | list }}'
+  register: alegria_mailman_pulled
+  changed_when: >-
+    'Downloaded newer image' in alegria_mailman_pulled.stdout
+    or 'Pull complete' in alegria_mailman_pulled.stdout
+  when:
+    - not ansible_check_mode
+    - alegria_mailman_pull | bool
+
+- name: Verifier que les deux images epinglees sont deja presentes
+  ansible.builtin.command:
+    argv: ['/usr/bin/docker', 'image', 'inspect', '{{ item }}']
+  loop: '{{ alegria_mailman.images | dict2items | map(attribute="value") | list }}'
+  register: alegria_mailman_images
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Arreter si une image manque
+  ansible.builtin.assert:
+    that: alegria_mailman_images.results | rejectattr('rc', 'equalto', 0) | list | length == 0
+    fail_msg: >-
+      Refus : une image epinglee est absente du moteur. Le profil ne tire jamais d'image
+      (pull_policy: never) ; la tirer par empreinte, puis rejouer.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Demarrer la pile Mailman
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - -p
+      - alegria-target-mailman
+      - -f
+      - '{{ alegria_mailman_root }}/compose.yml'
+      - up
+      - -d
+      - --remove-orphans
+  register: alegria_mailman_up
+  changed_when: >-
+    'Started' in alegria_mailman_up.stdout or 'Created' in alegria_mailman_up.stdout
+    or 'Recreated' in alegria_mailman_up.stdout
+  when: not ansible_check_mode
+
+- name: Attendre que la base reponde
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - -p
+      - alegria-target-mailman
+      - -f
+      - '{{ alegria_mailman_root }}/compose.yml'
+      - exec
+      - -T
+      - database
+      - pg_isready
+      - -U
+      - '{{ alegria_mailman.env.database.POSTGRES_USER }}'
+      - -d
+      - '{{ alegria_mailman.env.database.POSTGRES_DB }}'
+  register: alegria_mailman_db
+  until: alegria_mailman_db.rc == 0
+  retries: 30
+  delay: 2
+  changed_when: false
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Attendre que l'API REST reponde en local
+  ansible.builtin.uri:
+    url: '{{ (alegria_mailman_plan.stdout | from_json).rest_health }}'
+    status_code: [200, 401]
+    return_content: false
+  register: alegria_mailman_rest
+  until: alegria_mailman_rest.status in [200, 401]
+  retries: 30
+  delay: 2
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Rattacher le conteneur applicatif au reseau interne de Mailman
+  when:
+    - not ansible_check_mode
+    - alegria_mailman_api_container | default('') | length > 0
+  block:
+    - name: Lire les conteneurs deja rattaches
+      ansible.builtin.command:
+        argv: ['/usr/bin/docker', 'network', 'inspect', '{{ (alegria_mailman_plan.stdout | from_json).network }}']
+      register: alegria_mailman_network
+      changed_when: false
+
+    - name: Rattacher le conteneur applicatif
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/docker
+          - network
+          - connect
+          - '{{ (alegria_mailman_plan.stdout | from_json).network }}'
+          - '{{ alegria_mailman_api_container }}'
+      when: >-
+        alegria_mailman_api_container not in
+        ((alegria_mailman_network.stdout | from_json)[0].Containers | default({}))
+        | dict2items | map(attribute='value.Name') | list
+      changed_when: true
+
+- name: Rapporter la pile installee, sans aucun secret
+  ansible.builtin.debug:
+    msg:
+      project: '{{ (alegria_mailman_plan.stdout | from_json).project }}'
+      root: '{{ alegria_mailman_root }}'
+      services: '{{ (alegria_mailman_plan.stdout | from_json).compose.services | list }}'
+      network: '{{ (alegria_mailman_plan.stdout | from_json).network }}'
+      rest_health: '{{ (alegria_mailman_plan.stdout | from_json).rest_health }}'
+      api_container: '{{ alegria_mailman_api_container | default("") }}'
+  when: not ansible_check_mode

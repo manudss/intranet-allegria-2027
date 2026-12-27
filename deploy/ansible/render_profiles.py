@@ -12,6 +12,10 @@ PROFILES = {
                   'cache': 'docker.io/library/redis'},
     'visio': {name: 'ghcr.io/jitsi/' + name for name in ('web', 'prosody', 'jicofo', 'jvb')},
     'mail-capture': {'capture': 'docker.io/axllent/mailpit'},
+    # Mailman 3 : noyau REST et base dediee. Pas de MTA dans ce lot : le noyau expose LMTP
+    # sur le reseau interne, et la passerelle SMTP sera un profil separe.
+    'mailman': {'core': 'docker.io/maxking/mailman-core',
+                'database': 'docker.io/library/postgres'},
 }
 
 
@@ -93,6 +97,41 @@ def mail_capture(images, port, root):
             'secrets': {name: {'file': f'{root}/{name}'} for name in capture['secrets']}}
 
 
+def mailman(images, port, root):
+    core = {**base(images['core']),
+            'ports': [f'127.0.0.1:{port}:8001'],
+            'env_file': [{'path': f'{root}/core.env', 'format': 'raw'}],
+            'depends_on': ['database'],
+            'volumes': ['core-var:/opt/mailman/var'],
+            'networks': ['mailman']}
+    database = {**base(images['database']),
+                'env_file': [{'path': f'{root}/database.env', 'format': 'raw'}],
+                'volumes': ['mailman-db:/var/lib/postgresql/data'],
+                'networks': ['mailman'],
+                'healthcheck': {'test': ['CMD-SHELL', 'pg_isready -U mailman'], 'interval': '5s',
+                                'timeout': '3s', 'retries': 12}}
+    # Only the REST API is reachable, and only from the host loopback. LMTP stays on the
+    # internal network, no SMTP port is published, and the network has no route out.
+    return {'services': {'core': core, 'database': database},
+            'volumes': {'core-var': {}, 'mailman-db': {}},
+            'networks': {'mailman': {'internal': True}}}
+
+
+def render_profile(name, references, port, root):
+    """Rend un seul profil revu, avec ses propres bornes de port et de racine."""
+    require(name in PROFILES, 'unknown profile')
+    require(type(port) is int and 19100 <= port <= 19199, 'invalid local port')
+    require(root == f'/opt/alegria-managed/{name}', 'profile root must be ' + f'/opt/alegria-managed/{name}')
+    repositories = PROFILES[name]
+    require(isinstance(references, dict) and set(references) == set(repositories), 'unreviewed image role set')
+    for role, repository in repositories.items():
+        require(isinstance(references[role], str) and re.fullmatch(re.escape(repository) + r'@sha256:[0-9a-f]{64}', references[role]),
+                'expected reviewed digest for ' + name + '/' + role)
+    func = {'nextcloud': nextcloud, 'visio': visio, 'mail-capture': mail_capture,
+            'mailman': mailman}[name]
+    return {'name': f'alegria-target-{name}', **func(references, port, root)}
+
+
 def render(inventory):
     require(isinstance(inventory, dict) and set(inventory) == {'classification', 'profiles'}, 'unexpected inventory')
     require(inventory['classification'] == 'review-only', 'live profile rendering disabled')
@@ -110,7 +149,8 @@ def render(inventory):
         for role, repository in repositories.items():
             require(isinstance(refs[role], str) and re.fullmatch(re.escape(repository) + r'@sha256:[0-9a-f]{64}', refs[role]),
                     'expected reviewed digest for ' + name + '/' + role)
-        func = {'nextcloud': nextcloud, 'visio': visio, 'mail-capture': mail_capture}[name]
+        func = {'nextcloud': nextcloud, 'visio': visio, 'mail-capture': mail_capture,
+                'mailman': mailman}[name]
         out[name] = {'name': f'alegria-target-{name}', **func(refs, port, root)}
     return out
 

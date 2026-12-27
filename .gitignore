@@ -65,3 +65,7 @@ vitest.config.*.timestamp*
 /apps/site/public/app-config.json
 
 /tools/document-signatures/target/
+
+# Python bytecode from local tooling
+__pycache__/
+*.pyc

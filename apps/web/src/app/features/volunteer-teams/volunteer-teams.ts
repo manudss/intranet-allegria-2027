@@ -3,12 +3,8 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { form, required, submit } from '@angular/forms/signals';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
-import { VolunteerTeam, VolunteerTeamPayload, VolunteerTeamType } from '../../models/models';
-import {
-  VolunteerTeamsApiService,
-  VolunteerTeamTypesApiService,
-} from '../../services/api.services';
-import { SelectFieldComponent, SelectOption } from '../../shared/select-field.component';
+import { VolunteerTeam, VolunteerTeamPayload } from '../../models/models';
+import { VolunteerTeamsApiService } from '../../services/api.services';
 import { SHARED_IMPORTS } from '../../shared/shared-imports';
 import { DataTableColumn } from '../../shared/data-table';
 import { MarkdownEditorComponent } from '../../shared/rich-text/markdown-editor.component';
@@ -37,12 +33,10 @@ const blank = (): VolunteerTeamPayload => ({
   typeId: null,
 });
 
-const NO_TYPE = 0;
-
 @Component({
   selector: 'app-volunteer-teams',
   standalone: true,
-  imports: [RichTextComponent, MarkdownEditorComponent, ...SHARED_IMPORTS, SelectFieldComponent],
+  imports: [RichTextComponent, MarkdownEditorComponent, ...SHARED_IMPORTS],
   templateUrl: './volunteer-teams.html',
   styleUrls: ['../../shared/crud.scss'],
 })
@@ -65,11 +59,11 @@ export class VolunteerTeamsPage implements OnInit {
       size: 'xsmall',
     },
     {
-      key: 'type',
-      label: 'Type',
+      key: 'commission',
+      label: 'Commission',
       type: 'list',
-      value: (team) => team.type?.label ?? '—',
-      presentation: { type: 'chip', autoColor: true, icon: () => '@tui.tag' },
+      value: (team) => this.commissionLabel(team.id),
+      presentation: { type: 'chip', autoColor: true, icon: () => '@tui.building' },
       size: 'medium',
     },
     {
@@ -131,24 +125,12 @@ export class VolunteerTeamsPage implements OnInit {
   ];
 
   private readonly api = inject(VolunteerTeamsApiService);
-  private readonly typesApi = inject(VolunteerTeamTypesApiService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly auth = inject(AuthService);
 
   items = signal<VolunteerTeam[]>([]);
-  types = signal<VolunteerTeamType[]>([]);
-  typesOpened = signal(false);
-  typeError = signal<string | null>(null);
-  newTypeLabel = signal('');
-  editingTypeId = signal<number | null>(null);
-  editingTypeLabel = signal('');
-  readonly isAdmin = computed(() => this.auth.hasAnyRole(['ADMIN']));
-  readonly typeOptions = computed<SelectOption<number>[]>(() => [
-    { value: NO_TYPE, label: 'Sans type' },
-    ...this.types()
-      .filter((type) => type.isActive || type.id === this.model().typeId)
-      .map((type) => ({ value: type.id, label: type.label })),
-  ]);
+  /** Commission ou sous-commission de chaque équipe, lue dans l'organigramme. */
+  commissions = signal<Map<number, string>>(new Map());
   query = signal('');
   loading = signal(true);
   opened = signal(false);
@@ -177,73 +159,21 @@ export class VolunteerTeamsPage implements OnInit {
       .list()
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe((items) => this.items.set(items));
-    this.loadTypes();
-  }
-
-  private loadTypes(): void {
-    this.typesApi.list().subscribe((types) => this.types.set(types));
-  }
-
-  setType(id: number): void {
-    this.model.update((m) => ({ ...m, typeId: id === NO_TYPE ? null : id }));
-  }
-
-  addType(): void {
-    const label = this.newTypeLabel().trim();
-    if (!label) return;
-    const sortOrder = Math.max(0, ...this.types().map((t) => t.sortOrder)) + 10;
-    this.typesApi
-      .create({ code: label, label, description: null, sortOrder, isActive: true })
-      .subscribe({
-        next: () => {
-          this.newTypeLabel.set('');
-          this.typeError.set(null);
-          this.loadTypes();
-        },
-        error: (e) => this.typeError.set(e?.error?.message ?? 'Création impossible.'),
-      });
-  }
-
-  startRenameType(type: VolunteerTeamType): void {
-    this.editingTypeId.set(type.id);
-    this.editingTypeLabel.set(type.label);
-    this.typeError.set(null);
-  }
-
-  cancelRenameType(): void {
-    this.editingTypeId.set(null);
-  }
-
-  /** Renomme (libellé seulement) : le code et les rattachements des équipes ne changent pas. */
-  saveRenameType(type: VolunteerTeamType): void {
-    const label = this.editingTypeLabel().trim();
-    if (!label) {
-      this.typeError.set('Le nom du type est obligatoire.');
-      return;
-    }
-    this.typesApi.update(type.id, { label }).subscribe({
-      next: () => {
-        this.editingTypeId.set(null);
-        this.typeError.set(null);
-        this.loadTypes();
-        this.api.list().subscribe((items) => this.items.set(items));
-      },
-      error: (e) => this.typeError.set(e?.error?.message ?? 'Renommage impossible.'),
+    this.api.organization().subscribe((entries) => {
+      this.commissions.set(
+        new Map(
+          entries
+            .filter((entry) => entry.commission !== null)
+            .map((entry) => [entry.id, entry.commission?.name ?? '']),
+        ),
+      );
     });
   }
 
-  toggleType(type: VolunteerTeamType): void {
-    this.typesApi.update(type.id, { isActive: !type.isActive }).subscribe(() => this.loadTypes());
-  }
-
-  removeType(type: VolunteerTeamType): void {
-    this.confirmDialog.askDelete(type.label).subscribe((ok) => {
-      if (!ok) return;
-      this.typesApi.delete(type.id).subscribe(() => {
-        this.loadTypes();
-        this.api.list().subscribe((items) => this.items.set(items));
-      });
-    });
+  /** Libelle de la commission d'une equipe, ou « Hors organigramme ». */
+  commissionLabel(teamId: number | null | undefined): string {
+    if (teamId === null || teamId === undefined) return '—';
+    return this.commissions().get(teamId) ?? 'Hors organigramme';
   }
 
   open(team: VolunteerTeam): void {

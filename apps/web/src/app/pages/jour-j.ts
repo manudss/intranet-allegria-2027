@@ -14,7 +14,6 @@ import {
   DashboardWhoDoesWhatResult,
   VolunteerShiftStatus,
   VolunteerTeam,
-  VolunteerTeamType,
 } from '../models/models';
 import { PlacesApiService } from '../features/places/places.api';
 import { PlaceListItem } from '../features/places/places.models';
@@ -23,7 +22,6 @@ import {
   OperationalDashboardApiService,
   VolunteerMissionsApiService,
   VolunteerTeamsApiService,
-  VolunteerTeamTypesApiService,
 } from '../services/api.services';
 import { buildEventDateOptions } from '../shared/event-date-selector/event-date.utils';
 import {
@@ -95,7 +93,6 @@ export class JourJ implements OnInit, OnDestroy {
   private readonly dashApi = inject(OperationalDashboardApiService);
   private readonly missionsApi = inject(VolunteerMissionsApiService);
   private readonly teamsApi = inject(VolunteerTeamsApiService);
-  private readonly teamTypesApi = inject(VolunteerTeamTypesApiService);
   private readonly placesApi = inject(PlacesApiService);
   private readonly auth = inject(AuthService);
   private readonly dateProvider = inject(EVENT_DATE_VALUE_PROVIDER);
@@ -113,7 +110,6 @@ export class JourJ implements OnInit, OnDestroy {
       : this.dateProvider.todayIsoDate(),
   );
   readonly selectedTeamId = signal<number | null>(null);
-  readonly selectedTypeId = signal<number | null>(null);
   readonly selectedPlaceId = signal<number | null>(null);
   readonly refreshInterval = signal(DEFAULT_REFRESH_MS);
   /** Vue d'ensemble (par défaut) ou détails complets (les cinq onglets historiques). */
@@ -122,14 +118,11 @@ export class JourJ implements OnInit, OnDestroy {
   readonly lastUpdated = signal<Date | null>(null);
   readonly hasActiveFilters = computed(
     () =>
-      this.selectedTeamId() !== null ||
-      this.selectedTypeId() !== null ||
-      this.selectedPlaceId() !== null,
+      this.selectedTeamId() !== null || this.selectedPlaceId() !== null,
   );
   private currentFilters(): DashboardFilters {
     return {
       volunteerTeamId: this.selectedTeamId(),
-      teamTypeId: this.selectedTypeId(),
       placeId: this.selectedPlaceId(),
     };
   }
@@ -150,7 +143,6 @@ export class JourJ implements OnInit, OnDestroy {
 
   // ─── Données ──────────────────────────────────────────────────────────────
   readonly teams = signal<VolunteerTeam[]>([]);
-  readonly teamTypes = signal<VolunteerTeamType[]>([]);
   readonly places = signal<PlaceListItem[]>([]);
   readonly global = signal<DashboardGlobalSummary | null>(null);
   readonly teamsSummary = signal<DashboardTeamSummary[]>([]);
@@ -213,7 +205,6 @@ export class JourJ implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.teamsApi.list().subscribe((t) => this.teams.set(t));
-    this.teamTypesApi.list().subscribe({ next: (t) => this.teamTypes.set(t), error: () => undefined });
     this.placesApi.list().subscribe({ next: (p) => this.places.set(p), error: () => undefined });
     this.refreshAll();
     this.setRefreshInterval(this.refreshInterval());
@@ -237,12 +228,6 @@ export class JourJ implements OnInit, OnDestroy {
     this.refreshAll();
   }
 
-  setTeamType(value: string): void {
-    this.selectedTypeId.set(value ? Number(value) : null);
-    this.whoPage.set(1);
-    this.refreshAll();
-  }
-
   setPlace(value: string): void {
     this.selectedPlaceId.set(value ? Number(value) : null);
     this.whoPage.set(1);
@@ -251,7 +236,6 @@ export class JourJ implements OnInit, OnDestroy {
 
   resetFilters(): void {
     this.selectedTeamId.set(null);
-    this.selectedTypeId.set(null);
     this.selectedPlaceId.set(null);
     this.whoPage.set(1);
     this.refreshAll();
@@ -261,11 +245,8 @@ export class JourJ implements OnInit, OnDestroy {
     this.view.set(view);
   }
 
-  /** Équipes filtrées par le type choisi, pour que le menu Équipe reste cohérent. */
-  readonly teamsForSelect = computed(() => {
-    const typeId = this.selectedTypeId();
-    return typeId === null ? this.teams() : this.teams().filter((t) => t.typeId === typeId);
-  });
+  /** Équipes proposées dans le menu Équipe (le type d'équipe disparaît : plus de pré-filtre). */
+  readonly teamsForSelect = computed(() => this.teams());
 
   /** « À traiter maintenant » : sans effectif confirmé d'abord, puis créneaux non commencés. */
   readonly urgentItems = computed(() => {
@@ -611,9 +592,8 @@ export class JourJ implements OnInit, OnDestroy {
 
   private downloadBlob(blob: Blob, format: 'xlsx' | 'print' | 'pdf'): void {
     const teamPart = this.selectedTeamId() ? `__team-${this.selectedTeamId()}` : '';
-    const typePart = this.selectedTypeId() ? `__type-${this.selectedTypeId()}` : '';
     const placePart = this.selectedPlaceId() ? `__lieu-${this.selectedPlaceId()}` : '';
-    const name = `planning-global__${this.selectedDate()}${teamPart}${typePart}${placePart}.${format === 'print' ? 'html' : format}`;
+    const name = `planning-global__${this.selectedDate()}${teamPart}${placePart}.${format === 'print' ? 'html' : format}`;
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;

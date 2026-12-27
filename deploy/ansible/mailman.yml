@@ -1,0 +1,15 @@
+---
+# Installation de la pile Mailman sur un hote declare.
+# Entrees attendues (extra-vars, jamais dans le depot) :
+#   alegria_mailman:
+#     port: 19113
+#     images: {core: '<depot>@sha256:<empreinte>', database: '<depot>@sha256:<empreinte>'}
+#     env: {core: {DATABASE_URL: '...', ...}, database: {POSTGRES_DB: '...', ...}}
+#     api_container: ''   # conteneur applicatif a rattacher au reseau interne
+- name: Installer la pile Mailman d'un hote declare
+  hosts: alegria
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  roles:
+    - mailman_stack

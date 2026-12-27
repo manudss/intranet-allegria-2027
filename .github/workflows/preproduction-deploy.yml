@@ -1,4 +1,4 @@
-name: Alegria : déployer la préproduction et opérer la production
+name: "Alegria : déployer la préproduction et opérer la production"
 
 on:
   workflow_run:

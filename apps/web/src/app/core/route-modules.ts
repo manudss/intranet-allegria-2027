@@ -17,6 +17,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/benevoles/repartition': 'VOLUNTEER_DIRECTORY',
   '/equipes-operationnelles': 'OPERATIONAL_TEAMS',
   '/missions-benevoles': 'OPERATIONAL_TEAMS',
+  '/listes-diffusion': 'OPERATIONAL_TEAMS',
   '/lieux': 'PLACES',
   '/trajets': 'AGENDA',
   '/restauration-besoins': 'CATERING',

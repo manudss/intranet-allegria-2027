@@ -53,6 +53,7 @@ export const NAV_GROUPS: MenuGroup[] = [
       { label: 'Répartition des bénévoles', path: '/benevoles/repartition', icon: '@tui.users-round' },
       { label: 'Équipes opérationnelles', path: '/equipes-operationnelles', icon: '@tui.users' },
       { label: 'Missions bénévoles', path: '/missions-benevoles', icon: '@tui.clipboard-list' },
+      { label: 'Listes de diffusion', path: '/listes-diffusion', icon: '@tui.mail' },
     ],
   },
   {

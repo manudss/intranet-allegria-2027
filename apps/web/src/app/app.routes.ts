@@ -129,6 +129,14 @@ export const appRoutes: Route[] = [
           import('./features/volunteer-teams/volunteer-teams').then((m) => m.VolunteerTeamsPage),
       },
       {
+        path: 'listes-diffusion',
+        title: 'Listes de diffusion',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN', 'COORDINATOR'] },
+        loadComponent: () =>
+          import('./features/mailing-lists/mailing-lists.page').then((m) => m.MailingListsPage),
+      },
+      {
         path: 'missions-benevoles',
         title: 'Missions bénévoles',
         canActivate: [roleGuard],

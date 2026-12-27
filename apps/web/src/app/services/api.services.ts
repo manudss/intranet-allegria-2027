@@ -1064,3 +1064,36 @@ export class FamilyRegistrationsApiService {
     });
   }
 }
+
+/** Listes de diffusion : configuration et état, calculés côté serveur. */
+@Injectable({ providedIn: 'root' })
+export class MailingListsApiService {
+  private readonly http = inject(HttpClient);
+
+  overview() {
+    return this.http.get<import('../models/models').MailingListOverview>('/api/mailing-lists');
+  }
+
+  update(
+    id: number,
+    payload: {
+      policy?: string;
+      audience?: string;
+      includeManagersInAudience?: boolean;
+      weeklyDigestEnabled?: boolean;
+    },
+  ) {
+    return this.http.patch<{ id: number }>('/api/mailing-lists/' + id, payload);
+  }
+
+  setEnabled(id: number, enabled: boolean) {
+    return this.http.post<{ id: number; enabled: boolean }>(
+      '/api/mailing-lists/' + id + '/activation',
+      { enabled },
+    );
+  }
+
+  installReference() {
+    return this.http.post<{ created: number }>('/api/mailing-lists/reference', {});
+  }
+}

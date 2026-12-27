@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
@@ -8,6 +8,8 @@ import { LoginDto } from './auth.types';
 import { Public } from './public.decorator';
 import { CLEAR_RESET_COOKIE, RESET_COOKIE, RESET_COOKIE_ATTRS, authMailEnabled, loginPage, mailSurface, resetContext, validMailValue, type MailSurface } from './auth-mail';
 import { CLEAR_MAGIC_ATTEMPT } from './magic-mail-attempt';
+import { googleEnabled } from './auth-social';
+import { emailVerificationEnabled } from './auth-verification';
 
 /** Contrôle linéaire, sans expression régulière : aucune longueur ne peut faire dérailler le serveur. */
 function validEmail(value: string): boolean {
@@ -91,8 +93,8 @@ export class AuthController {
       password: !!managedProfile(),
       magicLink: mail,
       passwordReset: mail,
-      google: false,
-      emailVerification: false,
+      google: googleEnabled(),
+      emailVerification: emailVerificationEnabled(),
     };
   }
 
@@ -162,6 +164,95 @@ export class AuthController {
     // conservée hachée côté serveur, jamais réutilisable, et transmise uniquement par
     // un cookie HttpOnly/Secure sur HTTPS.
     if (cookies.length) res.setHeader('Set-Cookie', cookies);
+  }
+
+  /**
+   * Renvoie le lien de validation à l'adresse du compte connecté, jamais à une
+   * adresse fournie par l'appelant : personne ne peut faire envoyer un courriel
+   * à un tiers depuis cette route.
+   */
+  @Post('verify-email/resend')
+  @HttpCode(202)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'auth-mail': { limit: 3, ttl: 600000 } })
+  async resendVerification(
+    @Body() body: { surface?: unknown },
+    @Req() req: Request & { user?: { email?: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!emailVerificationEnabled()) throw new NotFoundException();
+    assertManagedOrigin(req.headers.origin);
+    const surface = mailSurface(body?.surface);
+    if (!surface) throw new BadRequestException('Écran inconnu.');
+    const email = req.user?.email;
+    if (!email) throw new UnauthorizedException('Session requise.');
+    await this.authService.requestVerificationEmail(email, surface, req.headers.origin);
+    res.setHeader('Cache-Control', 'private, no-store');
+  }
+
+  /**
+   * Retour du lien d'invitation : le bénévole qui clique prouve son adresse et
+   * entre directement. L'adresse est marquée validée à ce moment-là.
+   */
+  @Public()
+  @Get('invite/callback/:surface')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  async inviteCallback(@Param('surface') surface: string, @Req() req: Request, @Res() res: Response) {
+    if (!authMailEnabled()) throw new NotFoundException();
+    const known: MailSurface | null = mailSurface(surface);
+    if (!known) throw new NotFoundException();
+    const cookies = !req.query['error']
+      ? await this.authService.finishInvitation(req.query['neon_auth_session_verifier']).catch(() => null)
+      : null;
+    if (cookies?.length) res.setHeader('Set-Cookie', cookies);
+    res.redirect(303, cookies?.length ? (known === 'mobile' ? '/m/' : '/accueil') : `${loginPage(known)}?auth=invite-error`);
+  }
+
+  /** Retour du lien de validation : le fournisseur a validé, aucune session n'est délivrée ici. */
+  @Public()
+  @Get('verify-email/callback/:surface')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  verifyEmailCallback(@Param('surface') surface: string, @Res() res: Response) {
+    const known: MailSurface | null = mailSurface(surface);
+    if (!known) throw new NotFoundException();
+    res.redirect(303, `${known === 'mobile' ? '/' : '/accueil'}?auth=verified`);
+  }
+
+  /** Démarre la connexion Google : renvoie l'URL de consentement du fournisseur. */
+  @Public()
+  @Post('social/start')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ 'auth-mail': { limit: 10, ttl: 600000 } })
+  async startSocial(@Body() body: { surface?: unknown }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    if (!googleEnabled()) throw new NotFoundException();
+    assertManagedOrigin(req.headers.origin);
+    const surface = mailSurface(body?.surface);
+    if (!surface) throw new BadRequestException('Écran inconnu.');
+    const { url, cookie } = await this.authService.startSocialLogin(surface, req.headers.origin);
+    res.setHeader('Set-Cookie', cookie);
+    return { url };
+  }
+
+  /** Retour du fournisseur : même contrôle de preuve navigateur que le lien par courriel. */
+  @Public()
+  @Get('social/callback/:surface')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  async socialCallback(@Param('surface') surface: string, @Req() req: Request, @Res() res: Response) {
+    if (!googleEnabled()) throw new NotFoundException();
+    const known: MailSurface | null = mailSurface(surface);
+    if (!known) throw new NotFoundException();
+    const cookies = !req.query['error']
+      ? await this.authService.finishSocialLogin(req.query['neon_auth_session_verifier'], req.query['attempt'], req.headers.cookie, known)
+        .catch(() => null)
+      : null;
+    if (cookies?.length) res.setHeader('Set-Cookie', [CLEAR_MAGIC_ATTEMPT, ...cookies]);
+    res.redirect(303, cookies?.length ? (known === 'mobile' ? '/m/' : '/accueil') : `${loginPage(known)}?auth=google-error`);
   }
 
   /** Retour du lien de connexion : la preuve navigateur est consommée avant l'échange. */

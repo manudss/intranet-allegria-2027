@@ -64,6 +64,11 @@
               Mot de passe oublié ?
             </button>
           }
+          @if (methods().google) {
+            <button tuiButton appearance="secondary" type="button" (click)="startGoogle()">
+              Continuer avec Google
+            </button>
+          }
         </div>
       }
 

@@ -184,7 +184,7 @@ describe('Session managée : fournisseur fictif local et appariement strict', ()
     try {
       const bound = service({ bound: [{ id: 42 }], roles: ['ADMIN'] });
       await expect(bound.auth.resolveManagedSession(`${MANAGED_SESSION_COOKIE}=fiction-session`))
-        .resolves.toEqual({ id: 42, email: 'fiction@example.invalid', roles: ['ADMIN'] });
+        .resolves.toEqual({ id: 42, email: 'fiction@example.invalid', roles: ['ADMIN'], emailVerified: true });
       // Une seule attestation de cible par processus, puis appariement par (issuer, subject).
       expect(bound.queries.filter((sql) => sql === MANAGED_OBSERVATION_SQL)).toHaveLength(1);
       expect(bound.queries.some((sql) => sql.includes('neon_auth_issuer = $1'))).toBe(true);
@@ -192,7 +192,11 @@ describe('Session managée : fournisseur fictif local et appariement strict', ()
       const unbound = service({ bound: [] });
       await expect(unbound.auth.resolveManagedSession(`${MANAGED_SESSION_COOKIE}=fiction-session`)).resolves.toBeNull();
 
-      for (const cookie of ['fiction-unverified', 'fiction-mismatch', 'fiction-expired', 'inconnu']) {
+      // Une adresse non validée n'empêche plus l'entrée : la session le dit, le bandeau le demande.
+      await expect(bound.auth.resolveManagedSession(`${MANAGED_SESSION_COOKIE}=fiction-unverified`))
+        .resolves.toEqual({ id: 42, email: 'fiction@example.invalid', roles: ['ADMIN'], emailVerified: false });
+
+      for (const cookie of ['fiction-mismatch', 'fiction-expired', 'inconnu']) {
         const auth = service({ bound: [{ id: 42 }] });
         await expect(auth.auth.resolveManagedSession(`${MANAGED_SESSION_COOKIE}=${cookie}`)).resolves.toBeNull();
       }

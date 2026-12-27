@@ -127,6 +127,23 @@ export class UsersController {
     return this.usersService.listPeople(q?.slice(0, 80));
   }
 
+  /**
+   * Envoie un lien de connexion à l'adresse du compte : le bénévole clique, entre,
+   * et son adresse est prouvée du même geste. Aucun mot de passe ne circule.
+   */
+  @ApiOperation({ summary: 'Envoyer un lien d’accès au bénévole (ADMIN)' })
+  @AccessModule('ADMIN')
+  @Post(':userId/send-access-link')
+  async sendAccessLink(
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() body: { surface?: unknown },
+    @Req() req: { headers: { origin?: string } },
+  ) {
+    const surface = body?.surface === 'mobile' ? 'mobile' : 'web';
+    await this.usersService.sendAccessLink(userId, surface, req.headers.origin);
+    return { sent: true };
+  }
+
   @ApiOperation({ summary: 'Ajouter un bénévole, avec compte si un email est donné (ADMIN)' })
   @AccessModule('ADMIN')
   @Post('admin/volunteers')

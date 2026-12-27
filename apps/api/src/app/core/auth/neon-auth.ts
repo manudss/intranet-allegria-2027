@@ -99,11 +99,42 @@ export class NeonAuth {
   }
 
   /**
+   * Démarre une connexion par fournisseur social et renvoie l'URL de redirection.
+   * Le fournisseur gère le consentement ; l'application ne voit aucun secret.
+   */
+  async startSocial(provider: 'google', callbackURL: string, errorCallbackURL: string): Promise<string> {
+    const response = await this.request('sign-in/social', {
+      body: { provider, callbackURL, errorCallbackURL },
+      proxy: true,
+    });
+    const data = await response.json().catch(() => null);
+    const url = typeof data?.url === 'string' && /^https:\/\/[^\s]+$/.test(data.url) ? data.url : null;
+    if (!response.ok || !url) throw new ServiceUnavailableException('Connexion par fournisseur indisponible.');
+    return url;
+  }
+
+  /** Demande l'envoi du lien de validation de l'adresse e-mail. */
+  async sendVerificationEmail(email: string, callbackURL: string): Promise<void> {
+    const response = await this.request('send-verification-email', { body: { email, callbackURL }, proxy: true });
+    if (!response.ok) throw new ServiceUnavailableException('Envoi du lien de validation indisponible.');
+  }
+
+  /**
    * Échange le vérificateur renvoyé par le fournisseur contre une session.
    *
    * L'appelant doit d'abord consommer la preuve navigateur Alegria : sans elle,
    * un lien intercepté ne suffirait pas. Le fournisseur valide ensuite son lien.
    */
+  /** Marque l'adresse d'un compte comme validée, avec le compte de service. */
+  async markEmailVerified(subject: string): Promise<void> {
+    const admin = await this.administrator();
+    try {
+      await admin.setEmailVerified(subject);
+    } finally {
+      await admin.close();
+    }
+  }
+
   async exchangeEmailVerifier(verifier: unknown) {
     if (!validMailValue(verifier)) return null;
     const query = new URLSearchParams({ neon_auth_session_verifier: verifier, disableCookieCache: 'true' });
@@ -160,6 +191,14 @@ export class NeonAuth {
         return user;
       },
       remove,
+      /** Marque l'adresse validée : utilisé quand le lien reçu par courriel vient d'être consommé. */
+      setEmailVerified: async (userId: string): Promise<void> => {
+        const response = await this.request('admin/update-user', {
+          cookie,
+          body: { userId, data: { emailVerified: true } },
+        });
+        if (!response.ok) throw new ServiceUnavailableException('Validation d’adresse indisponible.');
+      },
       close: async (): Promise<void> => { await this.signOut(cookie).catch(() => undefined); },
     };
   }

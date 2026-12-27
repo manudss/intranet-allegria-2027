@@ -25,6 +25,7 @@ Branche de production `br-quiet-bird-bh6oi4qg`, issuer
 | Réglage | Valeur attendue | Pourquoi |
 | --- | --- | --- |
 | Fournisseur d'e-mail | SMTP personnalisé (Resend), expéditeur sur un domaine vérifié | le fournisseur partagé `auth@mail.myneon.app` n'est pas utilisable en production |
+| Adresse d'expéditeur | une seule adresse pour l'authentification et le webmaster, qui reçoit aussi les réponses (choix d'Emmanuel en cours : contact@, bonjour@, webmaster@ ou equipe@) | il veut pouvoir répondre aux messages reçus ; la valeur exacte se pose dans Neon, jamais dans le dépôt |
 | Lien magique | activé, expiration 5 minutes, inscription par lien désactivée | un lien ne doit servir qu'à un compte existant |
 | Vérification d'e-mail | activée en mode lien | exigée par le bandeau de validation |
 | Révocation des sessions au changement de mot de passe | activée | un mot de passe changé doit fermer les autres sessions |

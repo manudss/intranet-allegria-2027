@@ -71,6 +71,9 @@ export class LoginComponent implements OnInit {
     } else if (state === 'magic-error') {
       this.noticeIsError.set(true);
       this.notice.set('Ce lien de connexion n’est plus valide. Demandez-en un nouveau.');
+    } else if (state === 'google-error') {
+      this.noticeIsError.set(true);
+      this.notice.set('La connexion Google n’a pas abouti. Utilisez le mot de passe ou le lien par e-mail.');
     }
   }
 
@@ -131,6 +134,19 @@ export class LoginComponent implements OnInit {
           this.notice.set('Ce lien n’est plus valide. Demandez un nouveau lien.');
         },
       });
+    });
+  }
+
+  /** Redirection vers le fournisseur : la session revient par /api/auth/social/callback. */
+  startGoogle() {
+    this.notice.set('');
+    this.noticeIsError.set(false);
+    this.auth.startGoogle().subscribe({
+      next: ({ url }) => globalThis.location.assign(url),
+      error: () => {
+        this.noticeIsError.set(true);
+        this.notice.set('La connexion Google est momentanément indisponible.');
+      },
     });
   }
 

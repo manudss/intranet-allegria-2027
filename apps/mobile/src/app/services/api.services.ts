@@ -48,6 +48,14 @@ export class AuthApiService {
   completePasswordReset(newPassword: string) {
     return this.http.post<void>('/api/auth/password-reset/complete', { newPassword });
   }
+
+  startGoogle() {
+    return this.http.post<{ url: string }>('/api/auth/social/start', { surface: 'mobile' });
+  }
+
+  resendVerification() {
+    return this.http.post<void>('/api/auth/verify-email/resend', { surface: 'mobile' });
+  }
 }
 
 @Injectable({ providedIn: 'root' })

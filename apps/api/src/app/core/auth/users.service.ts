@@ -6,6 +6,7 @@ import { User } from '../entities';
 import { CreateUserDto, UpdateUserDto } from './auth.types';
 import { hashPassword } from './password.util';
 import { NeonAuth } from './neon-auth';
+import { AuthService } from './auth.service';
 import { attestManagedDatabase, managedProfile, readManagedDatabaseObservation, type ManagedProfile } from './prod-managed-auth';
 
 export interface UserSearchParams {
@@ -41,6 +42,7 @@ export class UsersService {
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
     private readonly neon: NeonAuth,
+    private readonly authService: AuthService,
   ) {}
 
   /**
@@ -292,6 +294,11 @@ export class UsersService {
       isActive: r.isActive,
       roles: r.userId === null ? [] : roleRows.filter((x) => Number(x.user_id) === Number(r.userId)).map((x) => x.code),
     }));
+  }
+
+  /** Invitation : délègue l'envoi à l'authentification, qui seule connaît le fournisseur. */
+  sendAccessLink(userId: number, surface: 'web' | 'mobile', origin: string | undefined): Promise<void> {
+    return this.authService.sendInvitation(userId, surface, origin);
   }
 
   private provisionalPassword(): string {

@@ -96,6 +96,8 @@ export interface User {
   id: number;
   email: string;
   roles: string[];
+  /** Adresse validée par le fournisseur : le bandeau la demande, l'accès n'en dépend pas. */
+  emailVerified?: boolean;
   isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;

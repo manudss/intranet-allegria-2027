@@ -68,6 +68,7 @@ const overview: MailingListOverview = {
       blocked: [{ reason: 'no-managers', count: 1 }],
     }),
   ],
+  candidates: [],
   totals: { configured: 3, enabled: 0, ready: 2, blocked: 1 },
 };
 
@@ -124,10 +125,34 @@ describe('Écran des listes de diffusion', () => {
     expect(open[0].disabled).toBe(false);
   });
 
+  it('crée une liste sur une équipe Jour J sans liste', async () => {
+    const { fixture, http, text } = await render({
+      ...overview,
+      candidates: [{ teamId: 13, name: 'Accueil des cars', kind: 'TEAM', parentTeamId: 12 }],
+    });
+    expect(text()).toContain('Ajouter une liste sur');
+    const select = (fixture.nativeElement as HTMLElement).querySelector(
+      '.creator select',
+    ) as HTMLSelectElement;
+    expect(select.value).toBe('13');
+    const form = (fixture.nativeElement as HTMLElement).querySelector('.creator') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    const request = http.expectOne('/api/mailing-lists');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ teamId: 13 });
+    request.flush({ id: 4, localPart: 'alegria-accueil-cars' });
+    await fixture.whenStable();
+    http.expectOne('/api/mailing-lists').flush(overview);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text()).toContain('Liste créée : alegria-accueil-cars');
+  });
+
   it('signale un espace d’adresses non configuré', async () => {
     const content = (
       await render({
         ...overview,
+        candidates: [],
         namespace: {
           ready: false,
           mode: 'production',

@@ -57,6 +57,27 @@ export class MailingListsController {
     return this.mailingListsService.update(id, dto);
   }
 
+  @ApiOperation({ summary: 'Demander une synchronisation des listes ouvertes' })
+  @AccessModule('ADMIN')
+  @Post('mailing-lists/sync')
+  requestSync() {
+    return this.mailingListsService.requestSync('sync');
+  }
+
+  @ApiOperation({ summary: 'Demander une reconstruction complete des listes ouvertes' })
+  @AccessModule('ADMIN')
+  @Post('mailing-lists/recreate')
+  requestRecreate() {
+    return this.mailingListsService.requestSync('recreate');
+  }
+
+  @ApiOperation({ summary: 'Etat de la synchronisation : demandes recentes et battement de la boucle' })
+  @AccessModule('ADMIN')
+  @Get('mailing-lists/runs')
+  runs() {
+    return this.mailingListsService.syncStatus();
+  }
+
   @ApiOperation({ summary: "Ouvrir ou fermer l'envoi d'une liste" })
   @AccessModule('ADMIN')
   @Post('mailing-lists/:id/activation')

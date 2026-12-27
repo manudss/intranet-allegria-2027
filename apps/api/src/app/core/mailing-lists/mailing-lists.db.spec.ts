@@ -34,9 +34,24 @@ async function database() {
   const db = new PGlite();
   await db.exec(ORGANIZATION);
   for (const statement of MAILING_LISTS_SCHEMA) await db.exec(statement);
+  await db.exec(`CREATE TABLE IF NOT EXISTS mailing_list_sync_heartbeat (
+    singleton boolean PRIMARY KEY DEFAULT true, last_pass_at timestamptz NOT NULL,
+    last_status varchar(16) NOT NULL, last_error_code varchar(40))`);
+  const query = async (statement: string, parameters: unknown[] = []) =>
+    (await db.query(statement, parameters)).rows;
   const dataSource = {
-    query: async (statement: string, parameters: unknown[] = []) =>
-      (await db.query(statement, parameters)).rows,
+    query,
+    transaction: async (run: (manager: { query: typeof query }) => Promise<unknown>) => {
+      await db.exec('BEGIN');
+      try {
+        const value = await run({ query });
+        await db.exec('COMMIT');
+        return value;
+      } catch (error) {
+        await db.exec('ROLLBACK');
+        throw error;
+      }
+    },
   } as unknown as DataSource;
   return { db, service: new MailingListsService(dataSource) };
 }
@@ -241,12 +256,93 @@ describe('Création et réglage depuis l’intranet', () => {
     }
   });
 
-  it('installe les listes de référence manquantes une seule fois', async () => {
+  it('propose les noeuds classes qui n ont pas encore de liste', async () => {
+    const { db, service } = await database();
+    try {
+      await db.exec(`${commissionList};${syncState};`);
+      const overview = await service.overview();
+      expect(overview.candidates.map((candidate) => candidate.teamId).sort()).toEqual([
+        10, 12, 13, 14, 17,
+      ]);
+      const transport = overview.candidates.find((candidate) => candidate.teamId === 12);
+      expect(transport).toEqual({
+        teamId: 12,
+        name: 'Transport',
+        kind: 'SUB_COMMISSION',
+        parentTeamId: 11,
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('installe les listes de reference manquantes une seule fois', async () => {
     const { db, service } = await database();
     try {
       expect(await service.ensureReferenceLists()).toEqual({ created: 5 });
       expect(await service.ensureReferenceLists()).toEqual({ created: 0 });
     } finally {
+      await db.close();
+    }
+  });
+
+  it('ne cible que les listes ouvertes et garde la raison du blocage', async () => {
+    const { db, service } = await database();
+    try {
+      await db.exec(`${commissionList};${securityList};${syncState};`);
+      await service.setEnabled(1, true);
+      const targets = await service.syncTargets();
+      expect(targets).toHaveLength(1);
+      expect(targets[0]).toMatchObject({ listId: 1, blockedReason: null });
+      expect(targets[0].spec?.address).toBe('alegria-logistique@lists.alegria.example');
+      expect(targets[0].spec?.recipients).toHaveLength(2);
+      // Une liste bloquée et ouverte est ciblée avec sa raison, sans roster.
+      await db.query('UPDATE mailing_lists SET enabled = true WHERE id = 2');
+      const blocked = (await service.syncTargets()).find((target) => target.listId === 2);
+      expect(blocked).toEqual({ listId: 2, spec: null, blockedReason: 'no-managers' });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('refuse une demande de synchronisation tant qu’aucun exécuteur n’est activé', async () => {
+    const { db, service } = await database();
+    try {
+      await db.exec(`${commissionList};${syncState};`);
+      await expect(service.requestSync('sync')).rejects.toBeInstanceOf(ConflictException);
+      const status = await service.syncStatus();
+      expect(status.runs).toEqual([]);
+      expect(status.enabled).toBe(false);
+      // Aucun battement : une boucle jamais passee doit se voir.
+      expect(status.lastPassAt).toBeNull();
+      expect(status.stale).toBe(true);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('enregistre une demande quand la synchronisation est activée', async () => {
+    const { db, service } = await database();
+    const previous = process.env.ALEGRIA_MAILMAN_SYNC_ENABLED;
+    process.env.ALEGRIA_MAILMAN_SYNC_ENABLED = 'true';
+    try {
+      await db.exec(`${commissionList};${syncState};`);
+      await service.setEnabled(1, true);
+      const requested = await service.requestSync('recreate');
+      expect(requested.lists).toBe(1);
+      const status = await service.syncStatus();
+      const runs = status.runs as { mode: string; status: string; listsTotal: number }[];
+      expect(runs).toHaveLength(1);
+      expect(runs[0]).toMatchObject({ mode: 'recreate', status: 'pending', listsTotal: 1 });
+      expect(status.enabled).toBe(true);
+      expect(status.intervalSeconds).toBe(60);
+      const state = (
+        await db.query<{ requested: string }>('SELECT requested::text FROM mailing_list_sync_state')
+      ).rows;
+      expect(state[0].requested).toBe('1');
+    } finally {
+      if (previous === undefined) delete process.env.ALEGRIA_MAILMAN_SYNC_ENABLED;
+      else process.env.ALEGRIA_MAILMAN_SYNC_ENABLED = previous;
       await db.close();
     }
   });

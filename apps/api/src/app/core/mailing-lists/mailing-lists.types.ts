@@ -90,5 +90,7 @@ export interface MailingListOverview {
     error: string | null;
   };
   lists: MailingListOverviewEntry[];
+  /** Noeuds classes de l'organigramme qui n'ont pas encore de liste. */
+  candidates: { teamId: number; name: string; kind: string; parentTeamId: number | null }[];
   totals: { configured: number; enabled: number; ready: number; blocked: number };
 }

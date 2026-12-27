@@ -66,6 +66,19 @@ ne recevront rien. En revanche un gestionnaire sans adresse confirmée bloque la
 Aucune adresse personnelle n'est renvoyée par la vue : seulement des compteurs et des raisons de
 blocage.
 
+## Synchronisation
+
+La boucle tourne dans l'API, desactivee par defaut (`ALEGRIA_MAILMAN_SYNC_ENABLED`), avec un
+passage au demarrage puis toutes les 60 secondes. Un verrou consultatif PostgreSQL empeche deux
+instances de traiter la meme demande. Chaque passage ecrit un battement ; l'etat renvoye par
+`GET /api/mailing-lists/runs` signale `stale` quand aucun passage n'a eu lieu depuis trois
+intervalles, pour qu'une boucle morte se voie dans l'ecran.
+
+Le noyau sera joint par le reseau interne partage (`http://core:8001`), pas par la boucle locale
+de l'hote : l'API et la pile Mailman sont deux projets Compose distincts, donc le reseau
+`mailman` devra etre declare externe des deux cotes. L'ecriture Core reste refusee tant qu'elle
+n'est pas ouverte explicitement.
+
 ## Suite
 
 - Lot 2 : écran « Listes de diffusion » (organigramme réel, alias, réglage, activation) et

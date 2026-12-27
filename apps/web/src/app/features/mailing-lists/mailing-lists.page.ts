@@ -99,6 +99,22 @@ const REASONS: Record<string, string> = {
           service. Cet écran prépare les listes et montre ce qui manque.
         </p>
 
+        @if (data.candidates.length) {
+          <form class="creator" (submit)="createList($event)">
+            <label>
+              Ajouter une liste sur
+              <select [value]="candidate() ?? ''" (change)="setCandidate($event)">
+                @for (choice of data.candidates; track choice.teamId) {
+                  <option [value]="choice.teamId">
+                    {{ choice.name }} ({{ kindLabel(choice.kind) }})
+                  </option>
+                }
+              </select>
+            </label>
+            <button tuiButton type="submit" size="s" [disabled]="busy()">Créer la liste</button>
+          </form>
+        }
+
         <p class="totals">
           {{ data.totals.configured }} listes · {{ data.totals.ready }} prêtes ·
           {{ data.totals.blocked }} bloquées · {{ data.totals.enabled }} ouvertes
@@ -345,6 +361,27 @@ const REASONS: Record<string, string> = {
         gap: 0.4rem;
         align-items: center;
       }
+      .creator {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        align-items: end;
+        padding: 0.75rem 1rem;
+        border: 1px dashed var(--tui-border-normal);
+        border-radius: 0.75rem;
+        margin-block: 0.75rem;
+      }
+      .creator label {
+        display: grid;
+        gap: 0.25rem;
+        font-size: 0.85rem;
+      }
+      .creator select {
+        padding: 0.35rem 0.5rem;
+        border-radius: 0.5rem;
+        border: 1px solid var(--tui-border-normal);
+        background: var(--tui-background-base);
+      }
       .editor-actions {
         display: flex;
         gap: 0.25rem;
@@ -369,6 +406,7 @@ export class MailingListsPage {
     digest: false,
   });
   protected readonly message = signal('');
+  protected readonly candidate = signal<number | null>(null);
 
   protected readonly policies = POLICIES;
   protected readonly audiences = AUDIENCES;
@@ -397,12 +435,41 @@ export class MailingListsPage {
     this.loading.set(true);
     this.error.set(false);
     try {
-      this.overview.set(await firstValueFrom(this.api.overview()));
+      const data = await firstValueFrom(this.api.overview());
+      this.overview.set(data);
+      this.candidate.set(data.candidates[0]?.teamId ?? null);
     } catch {
       this.error.set(true);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  protected setCandidate(event: Event) {
+    this.candidate.set(Number((event.target as HTMLSelectElement).value));
+  }
+
+  protected async createList(event: Event) {
+    event.preventDefault();
+    const teamId = this.candidate();
+    if (teamId === null) return;
+    this.busy.set(true);
+    this.message.set('');
+    try {
+      const created = await firstValueFrom(this.api.create(teamId));
+      this.message.set(`Liste créée : ${created.localPart}.`);
+      await this.reload();
+    } catch {
+      this.message.set('La création a été refusée : ce nœud est peut-être déjà équipé.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected kindLabel(kind: string): string {
+    return (
+      { COPIL: 'pilotage', COMMISSION: 'commission', SUB_COMMISSION: 'sous-commission', TEAM: 'équipe Jour J' } as Record<string, string>
+    )[kind] ?? kind;
   }
 
   protected async installReference() {

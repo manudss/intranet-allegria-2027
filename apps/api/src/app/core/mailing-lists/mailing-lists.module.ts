@@ -9,6 +9,7 @@ import {
   VolunteerTeam,
 } from '../entities';
 import { MailingListsController } from './mailing-lists.controller';
+import { MailingListSyncRunner } from './mailing-list-sync.runner';
 import { MailingListsService } from './mailing-lists.service';
 
 @Module({
@@ -23,7 +24,7 @@ import { MailingListsService } from './mailing-lists.service';
     AuthModule,
   ],
   controllers: [MailingListsController],
-  providers: [MailingListsService],
+  providers: [MailingListsService, MailingListSyncRunner],
   exports: [MailingListsService],
 })
 export class MailingListsModule {}

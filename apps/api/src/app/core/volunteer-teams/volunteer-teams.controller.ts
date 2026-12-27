@@ -84,6 +84,13 @@ export class VolunteerTeamsController {
     return this.volunteerTeamsService.findAllTeams(teamIds);
   }
 
+  @ApiOperation({ summary: "Organigramme des equipes avec leur commission de rattachement" })
+  @AccessModule('OPERATIONAL_TEAMS')
+  @Get('volunteer-teams/organization')
+  organization() {
+    return this.volunteerTeamsService.organization();
+  }
+
   @ApiOperation({ summary: 'Recuperer une equipe operationnelle par id' })
   @AccessModule('OPERATIONAL_TEAMS')
   @VolunteerScopeAware()

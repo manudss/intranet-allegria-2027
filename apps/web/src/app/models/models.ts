@@ -138,8 +138,12 @@ export type VolunteerTeamTypePayload = {
 };
 export interface VolunteerTeam {
   id: number;
+  /** @deprecated le type d'équipe disparaît : lire `commission`. */
   typeId?: number | null;
+  /** @deprecated le type d'équipe disparaît : lire `commission`. */
   type?: VolunteerTeamType | null;
+  /** Commission (ou sous-commission) de rattachement, calculée par l'API. */
+  commission?: VolunteerTeamOrganizationEntry['commission'];
   name: string;
   code: string;
   description: string | null;
@@ -147,6 +151,22 @@ export interface VolunteerTeam {
   createdAt?: string;
   updatedAt?: string;
   memberships?: VolunteerTeamMembership[];
+}
+
+/** Equipe lue par les ecrans, avec sa commission ou sous-commission de rattachement. */
+export interface VolunteerTeamOrganizationEntry {
+  id: number;
+  name: string;
+  code: string;
+  organizationKind: 'COPIL' | 'COMMISSION' | 'SUB_COMMISSION' | 'TEAM' | null;
+  parentTeamId: number | null;
+  isActive: boolean;
+  commission: {
+    id: number;
+    code: string;
+    name: string;
+    kind: 'COMMISSION' | 'SUB_COMMISSION';
+  } | null;
 }
 export interface VolunteerTeamMembership {
   id: number;

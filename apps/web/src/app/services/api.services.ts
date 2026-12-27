@@ -215,6 +215,13 @@ export class VolunteerTagsApiService {
 @Injectable({ providedIn: 'root' })
 export class VolunteerTeamsApiService extends CrudApi<VolunteerTeam, VolunteerTeamPayload> {
   protected readonly path = '/api/volunteer-teams';
+
+  /** Organigramme des equipes avec leur commission de rattachement. */
+  organization() {
+    return this.http.get<import('../models/models').VolunteerTeamOrganizationEntry[]>(
+      '/api/volunteer-teams/organization',
+    );
+  }
 }
 @Injectable({ providedIn: 'root' })
 export class VolunteerTeamTypesApiService extends CrudApi<

@@ -131,10 +131,18 @@ test('real local PostgreSQL: migrations + one-time insert-only seed + additive r
     const before=await readMigrationLedger(next);
     // Le plan approuve couvre exactement les migrations en attente sur cette branche,
     // y compris celles ajoutees apres la premiere release.
-    const applied=new Set(before.map((row)=>row.name));
-    const pendingRows=[...loadMigrations(migrationFiles).map((m)=>({name:m.name,timestamp:String(m.timestamp)})),added]
-      .filter((row)=>!applied.has(row.name)).sort((a,b)=>Number(a.timestamp)-Number(b.timestamp));
+    // La liste en attente vient de TypeORM lui-meme : c'est exactement ce que le controle
+    // d'application comparera, donc aucune divergence d'ordre ou de nom n'est possible.
+    const probe=next.createQueryRunner();
+    await probe.connect();
+    let pendingRows;
+    try {
+      const { MigrationExecutor } = require('typeorm');
+      pendingRows=(await new MigrationExecutor(next,probe).getPendingMigrations())
+        .map((m)=>({name:m.name,timestamp:String(m.timestamp)}));
+    } finally { await probe.release(); }
     assert.ok(pendingRows.length>=1);
+    assert.ok(pendingRows.some((row)=>row.name===added.name));
     const plan={source:sha,ledgerBefore:ledgerDigest(before),ledgerAfter:ledgerDigest([...before,...pendingRows]),migrations:pendingRows};
     await assert.rejects(tx(next,q=>applyOvhAdditiveMigrations(next,q,target,sha,{...plan,ledgerAfter:'c'.repeat(64)})),/final ledger/);
     assert.deepEqual(await readMigrationLedger(next),before);

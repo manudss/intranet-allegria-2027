@@ -42,9 +42,15 @@ export async function applyOvhAdditiveMigrations(dataSource: DataSource, q: Quer
   if (marker.length !== 1 || !/^[0-9a-f]{40}$/.test(marker[0].source) || !/^[0-9a-f]{64}$/.test(marker[0].ledger_sha256) ||
       !/^sha256:[0-9a-f]{64}$/.test(marker[0].plan_digest)) throw new Error('The durable initial contents marker is missing.');
   const originalLedger = await readMigrationLedger(q);
-  // The appended history must continue the original bootstrap, not an unrelated database plus copied marker.
+  // The appended history must continue the original bootstrap, not an unrelated database plus copied
+  // marker. The marker records the ledger as it stood when the seed ran: a migration added afterwards
+  // moves the whole-ledger digest away from the bootstrap prefix without changing the history, so both
+  // exact digests are accepted. Neither is a snapshot of a count, and any other ledger is still refused.
   const seedBootstrapLast = originalLedger.findIndex((r) => r.name === 'NeonMagicMailAttempt1792120000000');
-  if (seedBootstrapLast < 0 || ledgerDigest(originalLedger.slice(0, seedBootstrapLast + 1)) !== marker[0].ledger_sha256) {
+  const continuesBootstrap = seedBootstrapLast >= 0 &&
+    (ledgerDigest(originalLedger.slice(0, seedBootstrapLast + 1)) === marker[0].ledger_sha256 ||
+      ledgerDigest(originalLedger) === marker[0].ledger_sha256);
+  if (!continuesBootstrap) {
     throw new Error('Installed history does not continue the first preproduction release.');
   }
   const executor = new MigrationExecutor(dataSource, q);

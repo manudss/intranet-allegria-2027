@@ -66,7 +66,8 @@ type BlockReason =
   | 'no-managers'
   | 'manager-outside-audience'
   | 'unverified-address'
-  | 'shared-address';
+  | 'shared-address'
+  | 'unverified-manager';
 
 export type ProjectionResult =
   | {
@@ -305,6 +306,8 @@ export function projectVolunteerLists(input: VolunteerListSnapshot): ProjectionR
     }
     flag('unverified-address', audience.size - scoped.size);
     flag('shared-address', sharedAddresses.size);
+    // Un gestionnaire sans adresse vérifiée bloque la liste : la modération doit rester tenue.
+    flag('unverified-manager', [...managers].filter((id) => !scoped.has(id)).length);
     if (reasons.length) return { teamId: team.id, address, ready: false, reasons };
     const spec: MailingListSpec = {
       address,

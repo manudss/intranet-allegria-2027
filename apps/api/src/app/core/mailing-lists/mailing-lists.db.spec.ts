@@ -1,0 +1,270 @@
+import { PGlite } from '@electric-sql/pglite';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DataSource, QueryRunner } from 'typeorm';
+import { MailingLists1792600000000 } from '../../../database/migrations/1792600000000-MailingLists';
+import { MAILING_LISTS_SCHEMA } from '../../../database/mailing-lists.schema';
+import { MailingListsService } from './mailing-lists.service';
+
+const ORGANIZATION = `
+  CREATE TABLE volunteer_teams(id int PRIMARY KEY, name text NOT NULL, code text NOT NULL,
+    organization_kind text, parent_team_id int REFERENCES volunteer_teams(id), "isActive" bool NOT NULL);
+  CREATE TABLE users(id int PRIMARY KEY, email text, "isActive" bool NOT NULL);
+  CREATE TABLE volunteers(id int PRIMARY KEY, user_id int);
+  CREATE TABLE volunteer_team_memberships(id int PRIMARY KEY, volunteer_id int,
+    volunteer_team_id int, "startAt" date, "endAt" date);
+  INSERT INTO volunteer_teams VALUES
+    (10,'COPIL','ORG_COPIL','COPIL',NULL,true),
+    (11,'Logistique','ORG_LOGISTIQUE','COMMISSION',10,true),
+    (12,'Transport','ORG_LOG_TRANSPORT','SUB_COMMISSION',11,true),
+    (13,'Accueil des cars','ACCUEIL_CARS','TEAM',12,true),
+    (14,'Sécurité','ORG_LOG_SECURITE','SUB_COMMISSION',11,true),
+    (15,'Équipe historique','HISTORIQUE',NULL,NULL,true),
+    (17,'Communication','ORG_COMMUNICATION','COMMISSION',10,true);
+  INSERT INTO users VALUES
+    (101,'responsable@example.test',true),
+    (102,'membre@example.test',true),
+    (103,'compte-inactif@example.test',false);
+  INSERT INTO volunteers VALUES (21,101),(22,102),(23,103);
+  INSERT INTO volunteer_team_memberships VALUES
+    (31,21,11,NULL,NULL),(32,22,12,NULL,NULL),(34,21,10,NULL,NULL),(35,23,17,NULL,NULL);
+`;
+
+async function database() {
+  const db = new PGlite();
+  await db.exec(ORGANIZATION);
+  for (const statement of MAILING_LISTS_SCHEMA) await db.exec(statement);
+  const dataSource = {
+    query: async (statement: string, parameters: unknown[] = []) =>
+      (await db.query(statement, parameters)).rows,
+  } as unknown as DataSource;
+  return { db, service: new MailingListsService(dataSource) };
+}
+
+const syncState = `INSERT INTO mailing_list_sync_state (list_id)
+  SELECT id FROM mailing_lists ON CONFLICT (list_id) DO NOTHING`;
+
+const insert = (teamId: number, localPart: string, policy: string, audience: string) =>
+  `INSERT INTO mailing_lists
+     (team_id, local_part, policy, audience, manager_team_id, include_managers_in_audience,
+      weekly_digest_enabled, enabled)
+     VALUES (${teamId}, '${localPart}', '${policy}', '${audience}', ${teamId}, true, false, false)`;
+
+const commissionList = insert(11, 'alegria-logistique', 'moderated-broadcast', 'team-and-descendants');
+const securityList = insert(
+  14,
+  'alegria-logistique-securite',
+  'moderated-broadcast',
+  'team-and-descendants',
+);
+const copilList = insert(10, 'alegria-copil', 'copil-broadcast', 'all-volunteers');
+const communicationList = insert(
+  17,
+  'alegria-communication',
+  'moderated-broadcast',
+  'team-and-descendants',
+);
+
+const previousMode = process.env.ALEGRIA_MAILMAN_MODE;
+const previousDomain = process.env.ALEGRIA_MAILMAN_LIST_DOMAIN;
+
+beforeEach(() => {
+  process.env.ALEGRIA_MAILMAN_MODE = 'lab';
+  delete process.env.ALEGRIA_MAILMAN_LIST_DOMAIN;
+});
+
+afterEach(() => {
+  if (previousMode === undefined) delete process.env.ALEGRIA_MAILMAN_MODE;
+  else process.env.ALEGRIA_MAILMAN_MODE = previousMode;
+  if (previousDomain === undefined) delete process.env.ALEGRIA_MAILMAN_LIST_DOMAIN;
+  else process.env.ALEGRIA_MAILMAN_LIST_DOMAIN = previousDomain;
+});
+
+describe('Migration des listes de diffusion', () => {
+  it('crée les listes de référence quand l’organigramme existe, sans doublon au second passage', async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(ORGANIZATION);
+      const runner = {
+        query: async (statement: string, parameters: unknown[] = []) =>
+          (await db.query(statement, parameters)).rows,
+      } as unknown as QueryRunner;
+      await new MailingLists1792600000000().up(runner);
+      await new MailingLists1792600000000().up(runner);
+      const rows = (
+        await db.query<{ local_part: string }>('SELECT local_part FROM mailing_lists ORDER BY 1')
+      ).rows;
+      expect(rows.map((row) => row.local_part)).toEqual([
+        'alegria-communication',
+        'alegria-copil',
+        'alegria-logistique',
+        'alegria-logistique-securite',
+        'alegria-logistique-transport',
+      ]);
+      const state = (
+        await db.query<{ n: number }>('SELECT count(*)::int AS n FROM mailing_list_sync_state')
+      ).rows;
+      expect(state[0].n).toBe(5);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('ne crée aucune liste sur une base sans organigramme', async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(`
+        CREATE TABLE volunteer_teams(id int PRIMARY KEY, name text, code text, organization_kind text,
+          parent_team_id int, "isActive" bool);
+        CREATE TABLE volunteers(id int PRIMARY KEY, user_id int);
+      `);
+      const runner = {
+        query: async (statement: string, parameters: unknown[] = []) =>
+          (await db.query(statement, parameters)).rows,
+      } as unknown as QueryRunner;
+      await new MailingLists1792600000000().up(runner);
+      const rows = (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM mailing_lists'))
+        .rows;
+      expect(rows[0].n).toBe(0);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('Vue des listes de diffusion', () => {
+  it('résout l’audience hiérarchique et signale chaque blocage', async () => {
+    const { db, service } = await database();
+    try {
+      await db.exec(`${commissionList};${securityList};${copilList};${communicationList};${syncState};`);
+      const overview = await service.overview();
+      expect(overview.namespace).toMatchObject({
+        ready: true,
+        mode: 'lab',
+        domain: 'lists.alegria.example',
+        error: null,
+      });
+      const [logistique, securite, copil, communication] = overview.lists;
+      expect(logistique.address).toBe('alegria-logistique@lists.alegria.example');
+      expect(logistique.ready).toBe(true);
+      expect(logistique.recipients).toBe(2);
+      expect(logistique.managers).toBe(1);
+      expect(logistique.blocked).toEqual([]);
+      expect(securite.ready).toBe(false);
+      expect(securite.blocked).toEqual([{ reason: 'no-managers', count: 1 }]);
+      expect(copil.ready).toBe(false);
+      expect(copil.blocked).toEqual([{ reason: 'unverified-address', count: 1 }]);
+      expect(communication.ready).toBe(false);
+      expect(communication.blocked).toEqual([
+        { reason: 'unverified-address', count: 1 },
+        { reason: 'unverified-manager', count: 1 },
+      ]);
+      expect(overview.totals).toEqual({ configured: 4, enabled: 0, ready: 1, blocked: 3 });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('n’ouvre pas une liste bloquée et ouvre une liste prête', async () => {
+    const { db, service } = await database();
+    try {
+      await db.exec(`${commissionList};${securityList};${syncState};`);
+      await expect(service.setEnabled(2, true)).rejects.toBeInstanceOf(ConflictException);
+      expect(await service.setEnabled(1, true)).toEqual({ id: 1, enabled: true });
+      const overview = await service.overview();
+      expect(overview.lists[0].enabled).toBe(true);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('affiche un espace d’adresses non configuré sans échouer', async () => {
+    const { db, service } = await database();
+    try {
+      process.env.ALEGRIA_MAILMAN_MODE = 'production';
+      await db.exec(`${commissionList};${syncState};`);
+      const overview = await service.overview();
+      expect(overview.namespace.ready).toBe(false);
+      expect(overview.namespace.error).toBe('domaine-non-configure');
+      expect(overview.lists[0].address).toBeNull();
+      expect(overview.lists[0].blocked).toEqual([
+        { reason: 'espace-adresses-indisponible', count: 1 },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('Création et réglage depuis l’intranet', () => {
+  it('crée une liste sur une commission avec un alias dérivé du code', async () => {
+    const { db, service } = await database();
+    try {
+      const created = await service.create({ teamId: 11 });
+      expect(created).toEqual({ id: 1, localPart: 'alegria-org-logistique' });
+      const overview = await service.overview();
+      expect(overview.lists[0].policy).toBe('moderated-broadcast');
+      expect(overview.lists[0].audience).toBe('team-and-descendants');
+      expect(overview.lists[0].ready).toBe(true);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('refuse un nœud non classé, un gestionnaire hors branche et un alias déjà pris', async () => {
+    const { db, service } = await database();
+    try {
+      await expect(service.create({ teamId: 15 })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.create({ teamId: 11, managerTeamId: 12 })).rejects.toMatchObject({
+        response: { errors: ['gestionnaire-hors-branche'] },
+      });
+      await service.create({ teamId: 11, localPart: 'alegria-logistique' });
+      await expect(
+        service.create({ teamId: 12, localPart: 'alegria-logistique' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('règle une liste existante et refuse un réglage incohérent', async () => {
+    const { db, service } = await database();
+    try {
+      await db.exec(`${commissionList};${syncState};`);
+      await service.update(1, { weeklyDigestEnabled: true, includeManagersInAudience: false });
+      const overview = await service.overview();
+      expect(overview.lists[0].weeklyDigestEnabled).toBe(true);
+      expect(overview.lists[0].includeManagersInAudience).toBe(false);
+      await expect(service.update(1, { policy: 'team-discussion' })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('installe les listes de référence manquantes une seule fois', async () => {
+    const { db, service } = await database();
+    try {
+      expect(await service.ensureReferenceLists()).toEqual({ created: 5 });
+      expect(await service.ensureReferenceLists()).toEqual({ created: 0 });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('retire seulement une liste fermée et jamais synchronisée', async () => {
+    const { db, service } = await database();
+    try {
+      await db.exec(`${commissionList};${securityList};${syncState};`);
+      await service.setEnabled(1, true);
+      await expect(service.remove(1)).rejects.toBeInstanceOf(ConflictException);
+      await service.setEnabled(1, false);
+      await db.query('UPDATE mailing_list_sync_state SET requested = 1 WHERE list_id = 1');
+      await expect(service.remove(1)).rejects.toBeInstanceOf(ConflictException);
+      expect(await service.remove(2)).toEqual({ deleted: true });
+    } finally {
+      await db.close();
+    }
+  });
+});

@@ -148,6 +148,7 @@ describe('Projection privée de l’organigramme et des adhésions', () => {
       reasons: [
         { reason: 'unverified-address', count: 1 },
         { reason: 'shared-address', count: 1 },
+        { reason: 'unverified-manager', count: 1 },
       ],
     });
   });
@@ -177,7 +178,10 @@ describe('Projection privée de l’organigramme et des adhésions', () => {
       teamId: 13,
       address: base.rules[1].address,
       ready: false,
-      reasons: [{ reason: 'manager-outside-audience', count: 1 }],
+      reasons: [
+        { reason: 'manager-outside-audience', count: 1 },
+        { reason: 'unverified-manager', count: 1 },
+      ],
     });
   });
 

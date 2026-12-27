@@ -32,6 +32,7 @@ import { AccessControlModule } from './access-control/access-control.module';
 import { DocumentLibraryModule } from './document-library/document-library.module';
 import { DelegationsModule } from './delegations/delegations.module';
 import { GatheringTransportsModule } from './gathering-transports/gathering-transports.module';
+import { MailingListsModule } from './mailing-lists/mailing-lists.module';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { GatheringTransportsModule } from './gathering-transports/gathering-tran
     DocumentLibraryModule,
     DelegationsModule,
     GatheringTransportsModule,
+    MailingListsModule,
   ],
 })
 export class CoreModule {}

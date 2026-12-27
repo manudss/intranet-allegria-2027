@@ -34,6 +34,9 @@ async function database() {
   const db = new PGlite();
   await db.exec(ORGANIZATION);
   for (const statement of MAILING_LISTS_SCHEMA) await db.exec(statement);
+  await db.exec(`CREATE TABLE IF NOT EXISTS mailing_list_sync_heartbeat (
+    singleton boolean PRIMARY KEY DEFAULT true, last_pass_at timestamptz NOT NULL,
+    last_status varchar(16) NOT NULL, last_error_code varchar(40))`);
   const query = async (statement: string, parameters: unknown[] = []) =>
     (await db.query(statement, parameters)).rows;
   const dataSource = {
@@ -307,7 +310,12 @@ describe('Création et réglage depuis l’intranet', () => {
     try {
       await db.exec(`${commissionList};${syncState};`);
       await expect(service.requestSync('sync')).rejects.toBeInstanceOf(ConflictException);
-      expect(await service.runs()).toEqual([]);
+      const status = await service.syncStatus();
+      expect(status.runs).toEqual([]);
+      expect(status.enabled).toBe(false);
+      // Aucun battement : une boucle jamais passee doit se voir.
+      expect(status.lastPassAt).toBeNull();
+      expect(status.stale).toBe(true);
     } finally {
       await db.close();
     }
@@ -322,9 +330,12 @@ describe('Création et réglage depuis l’intranet', () => {
       await service.setEnabled(1, true);
       const requested = await service.requestSync('recreate');
       expect(requested.lists).toBe(1);
-      const runs = (await service.runs()) as { mode: string; status: string; listsTotal: number }[];
+      const status = await service.syncStatus();
+      const runs = status.runs as { mode: string; status: string; listsTotal: number }[];
       expect(runs).toHaveLength(1);
       expect(runs[0]).toMatchObject({ mode: 'recreate', status: 'pending', listsTotal: 1 });
+      expect(status.enabled).toBe(true);
+      expect(status.intervalSeconds).toBe(60);
       const state = (
         await db.query<{ requested: string }>('SELECT requested::text FROM mailing_list_sync_state')
       ).rows;

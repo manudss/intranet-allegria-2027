@@ -71,11 +71,11 @@ export class MailingListsController {
     return this.mailingListsService.requestSync('recreate');
   }
 
-  @ApiOperation({ summary: 'Dernieres demandes de synchronisation et leur etat' })
+  @ApiOperation({ summary: 'Etat de la synchronisation : demandes recentes et battement de la boucle' })
   @AccessModule('ADMIN')
   @Get('mailing-lists/runs')
   runs() {
-    return this.mailingListsService.runs();
+    return this.mailingListsService.syncStatus();
   }
 
   @ApiOperation({ summary: "Ouvrir ou fermer l'envoi d'une liste" })

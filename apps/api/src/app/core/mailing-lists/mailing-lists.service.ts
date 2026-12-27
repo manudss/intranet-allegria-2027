@@ -108,14 +108,48 @@ export class MailingListsService {
   }
 
   /** Dernieres demandes et leur etat, sans donnee personnelle. */
-  async runs(limit = 10): Promise<unknown[]> {
-    return (await this.dataSource.query(
+  async runSyncPass(): Promise<unknown> {
+    return this.syncWorker().runOnce();
+  }
+
+  /**
+   * Etat de la synchronisation : demandes recentes et battement de la boucle. Une boucle
+   * arretee doit se voir, sinon une liste peut rester muette sans que personne ne le sache.
+   */
+  async syncStatus(
+    limit = 10,
+    now = new Date(),
+  ): Promise<{
+    enabled: boolean;
+    intervalSeconds: number;
+    lastPassAt: string | null;
+    lastStatus: string | null;
+    stale: boolean;
+    runs: unknown[];
+  }> {
+    const interval = Number(process.env.ALEGRIA_MAILMAN_SYNC_INTERVAL_SECONDS);
+    const intervalSeconds = Number.isFinite(interval) && interval >= 15 ? interval : 60;
+    const beats = (await this.dataSource.query(
+      `SELECT last_pass_at AS "lastPassAt", last_status AS "lastStatus"
+         FROM public.mailing_list_sync_heartbeat WHERE singleton`,
+    )) as { lastPassAt: Date | string; lastStatus: string }[];
+    const lastPassAt = beats[0]?.lastPassAt ? new Date(beats[0].lastPassAt) : null;
+    const runs = (await this.dataSource.query(
       `SELECT id, mode, status, requested_at AS "requestedAt", started_at AS "startedAt",
               finished_at AS "finishedAt", lists_total AS "listsTotal",
               lists_done AS "listsDone", error_code AS "errorCode"
          FROM public.mailing_list_sync_runs ORDER BY id DESC LIMIT $1::int`,
       [limit],
     )) as unknown[];
+    return {
+      enabled: process.env.ALEGRIA_MAILMAN_SYNC_ENABLED === 'true',
+      intervalSeconds,
+      lastPassAt: lastPassAt ? lastPassAt.toISOString() : null,
+      lastStatus: beats[0]?.lastStatus ?? null,
+      // Trois intervalles sans passage : la boucle est consideree comme arretee.
+      stale: !lastPassAt || now.getTime() - lastPassAt.getTime() > intervalSeconds * 3000,
+      runs,
+    };
   }
 
   /**

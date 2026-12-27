@@ -67,6 +67,13 @@ const markBlocked = `UPDATE public.mailing_list_sync_state
   SET processed = requested, last_result = 'blocked', last_error_code = $2::varchar
   WHERE list_id = $1::int`;
 
+const heartbeat = `INSERT INTO public.mailing_list_sync_heartbeat
+  (singleton, last_pass_at, last_status, last_error_code)
+  VALUES (true, now(), $1::varchar, $2::varchar)
+  ON CONFLICT (singleton) DO UPDATE
+  SET last_pass_at = now(), last_status = excluded.last_status,
+      last_error_code = excluded.last_error_code`;
+
 const markFailed = `UPDATE public.mailing_list_sync_state
   SET last_result = 'failed', last_error_code = $2::varchar
   WHERE list_id = $1::int`;
@@ -109,7 +116,11 @@ export function createMailingListSync(options: {
       if (!lock?.locked) return { status: 'busy' };
 
       const run = first<{ id: number; mode: string }>(await connection.query(takeRun));
-      if (!run) return { status: 'up-to-date' };
+      if (!run) {
+        // Le passage a eu lieu, meme sans rien a faire : c'est ce qui prouve que la boucle vit.
+        await connection.query(heartbeat, ['idle', null]);
+        return { status: 'up-to-date' };
+      }
       await connection.query(
         `UPDATE public.mailing_list_sync_runs SET status = 'running', started_at = now() WHERE id = $1::int`,
         [run.id],
@@ -148,6 +159,7 @@ export function createMailingListSync(options: {
           WHERE id = $1::int`,
         [run.id, failed ? 'failed' : 'done', lists.length, reconciled + unchanged],
       );
+      await connection.query(heartbeat, [failed ? 'failed' : 'ok', failed ? 'echec-mailman' : null]);
       return { status: 'done', runId: run.id, mode: run.mode, reconciled, unchanged, blocked, failed };
     });
 

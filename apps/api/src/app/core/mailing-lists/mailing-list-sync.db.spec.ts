@@ -18,6 +18,10 @@ const spec = (address: string): MailingListSpec => ({
   managers: ['membre@example.test'],
 });
 
+const HEARTBEAT = `CREATE TABLE IF NOT EXISTS mailing_list_sync_heartbeat (
+  singleton boolean PRIMARY KEY DEFAULT true, last_pass_at timestamptz NOT NULL,
+  last_status varchar(16) NOT NULL, last_error_code varchar(40))`;
+
 const commission = spec('alegria-logistique@lists.alegria.example');
 const transport = spec('alegria-logistique-transport@lists.alegria.example');
 
@@ -29,6 +33,7 @@ async function fixture(lists: readonly PendingMailingList[]) {
     CREATE TABLE volunteers(id int PRIMARY KEY, user_id int);
   `);
   for (const statement of MAILING_LISTS_SCHEMA) await db.exec(statement);
+  await db.exec(HEARTBEAT);
   await db.exec(`INSERT INTO volunteer_teams VALUES (11,'Logistique','ORG_LOGISTIQUE','COMMISSION',NULL,true);`);
   await db.exec(`INSERT INTO mailing_lists
     (id, team_id, local_part, policy, audience, manager_team_id, include_managers_in_audience,
@@ -96,6 +101,10 @@ describe('Synchronisation des listes', () => {
     const { db, sync } = await fixture([{ listId: 1, spec: commission, blockedReason: null }]);
     try {
       expect(await sync.runOnce()).toEqual({ status: 'up-to-date' });
+      const beat = (
+        await db.query<{ last_status: string }>('SELECT last_status FROM mailing_list_sync_heartbeat')
+      ).rows;
+      expect(beat).toEqual([{ last_status: 'idle' }]);
       expect(await state(db)).toEqual([
         { requested: '0', processed: '0', last_result: null, last_error_code: null },
       ]);
@@ -118,6 +127,10 @@ describe('Synchronisation des listes', () => {
       expect(await runs(db)).toEqual([{ status: 'done', mode: 'sync', lists_total: 1, lists_done: 1 }]);
       // Rien de neuf : la deuxième exécution ne fait rien.
       expect(await sync.runOnce()).toEqual({ status: 'up-to-date' });
+      const beat = (
+        await db.query<{ last_status: string }>('SELECT last_status FROM mailing_list_sync_heartbeat')
+      ).rows;
+      expect(beat).toEqual([{ last_status: 'idle' }]);
     } finally {
       await db.close();
     }
@@ -164,6 +177,7 @@ describe('Synchronisation des listes', () => {
         CREATE TABLE volunteers(id int PRIMARY KEY, user_id int);
       `);
       for (const statement of MAILING_LISTS_SCHEMA) await db.exec(statement);
+      await db.exec(HEARTBEAT);
       await db.exec(`INSERT INTO volunteer_teams VALUES (11,'Logistique','ORG_LOGISTIQUE','COMMISSION',NULL,true);`);
       await db.exec(`INSERT INTO mailing_lists
         (id, team_id, local_part, policy, audience, manager_team_id, include_managers_in_audience,

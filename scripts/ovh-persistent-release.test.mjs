@@ -16,7 +16,7 @@ const { DataSource } = require('typeorm');
 const { Client } = require('pg');
 const sha = 'a'.repeat(40);
 const baseline = [{name:'NeonMagicMailAttempt1792120000000',timestamp:'1792120000000'}];
-const added = {name:'AddFixtureNote1792200000000', timestamp:'1792200000000'};
+const added = {name:'AddFixtureNote1793000000000', timestamp:'1793000000000'};
 const approved = { source:sha, ledgerBefore:ledgerDigest(baseline), ledgerAfter:ledgerDigest([...baseline,added]), migrations:[added] };
 
 test('reviewed additive plan binds exact source, prior ledger, ordered migration names and final ledger',()=>{
@@ -26,7 +26,7 @@ test('reviewed additive plan binds exact source, prior ledger, ordered migration
     [{...approved,unknown:true},sha,baseline,[added]], [approved,'b'.repeat(40),baseline,[added]],
     [approved,sha,[],[added]], [{...approved,ledgerAfter:'b'.repeat(64)},sha,baseline,[added]],
     [approved,sha,baseline,[{name:'NotApproved1792210000000',timestamp:'1792210000000'}]],
-    [approved,sha,baseline,[added,{name:'Extra1792210000000',timestamp:'1792210000000'}]],
+    [approved,sha,baseline,[added,{name:'Extra1793010000000',timestamp:'1793010000000'}]],
   ]) assert.throws(()=>validateAdditivePlan(plan,source,prior,pending));
   const old={name:'NeonManagedIdentity1792100000000',timestamp:'1792100000000'};
   assert.throws(()=>validateAdditivePlan({...approved,migrations:[old],ledgerAfter:ledgerDigest([...baseline,old])},sha,baseline,[old]),/new reviewed/);
@@ -106,11 +106,11 @@ test('real local PostgreSQL: migrations + one-time insert-only seed + additive r
     await assert.rejects(tx(initial,q=>applyInitialOvhTestContents(q,target,reviewed)),/already attempted/);
     const [[edited], affected]=await initial.query("UPDATE public.groups SET notes='edited during preprod test' WHERE id=(SELECT min(id) FROM public.groups) RETURNING id");
     assert.equal(affected,1);
-    class AddFixtureNote1792200000000 {
+    class AddFixtureNote1793000000000 {
       async up(q){await q.query('ALTER TABLE public.groups ADD COLUMN preprod_test_label text');}
       async down(){throw Error('No automatic downgrades in this test.');}
     }
-    next=await new DataSource({...opts,migrations:[...opts.migrations,AddFixtureNote1792200000000]}).initialize();
+    next=await new DataSource({...opts,migrations:[...opts.migrations,AddFixtureNote1793000000000]}).initialize();
     const before=await readMigrationLedger(next);
     const plan={source:sha,ledgerBefore:ledgerDigest(before),ledgerAfter:ledgerDigest([...before,added]),migrations:[added]};
     await assert.rejects(tx(next,q=>applyOvhAdditiveMigrations(next,q,target,sha,{...plan,ledgerAfter:'c'.repeat(64)})),/final ledger/);

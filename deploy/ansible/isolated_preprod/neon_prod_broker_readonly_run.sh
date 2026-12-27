@@ -42,3 +42,4 @@ export ANSIBLE_NOCOLOR=1
 bin="$RUNNER_TEMP/ansible-ovh/bin"
 [[ "${ISOLATED_EDGE_STAGE-}" == neon-prod-broker-readonly ]]
 "$bin/ansible" -i "$tmp/inventory" alegria-ovh-isolated --become -m ansible.builtin.script -a 'deploy/ansible/isolated_preprod/neon_prod_broker_readonly.py executable=/usr/bin/python3'
+"$bin/ansible" -i "$tmp/inventory" alegria-ovh-isolated --become -m ansible.builtin.script -a 'deploy/ansible/isolated_preprod/neon_prod_broker_caddy_diff.py executable=/usr/bin/python3'

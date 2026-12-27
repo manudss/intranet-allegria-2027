@@ -2,7 +2,7 @@ name: Alegria production broker state reconciliation (read-only)
 on:
   push:
     branches: [review/alegria-preprod-ovh-authoff-dec26]
-    paths: [deploy/ansible/isolated_preprod/neon_prod_broker_readonly.py]
+    paths: [deploy/ansible/isolated_preprod/neon_prod_broker_readonly.py, deploy/ansible/isolated_preprod/neon_prod_broker_caddy_diff.py]
 permissions:
   contents: read
 concurrency:

@@ -1,86 +1,91 @@
 ---
-# Installe la commande forcee qui ecrit le bloc Mailman de la preprod de recette.
+# Installe, sur l'hote declare, la commande forcee qui ecrit le bloc Mailman de la preprod
+# servie, et met a jour la commande de deploiement de cette meme preprod.
+#
+# Cible : la chaine historique, /opt/alegria-preproduction (compose.yml, runtime.env,
+# hosts.env), celle que Caddy sert aujourd'hui sur test-intranet.alegria2027.fr. L'executeur
+# OVH de deploy/ovh n'est pas installe sur l'hote et n'est pas concerne.
 #
 # Idempotent : relancer ne change rien. Le play refuse d'agir si l'hote n'heberge pas la
-# preprod, si l'executeur est introuvable ou ambigu, ou si le compte SSH de preprod n'a pas
-# exactement une ligne de deploiement. La seconde ligne de cle est derivee de la premiere :
-# memes options, meme cle, seule la commande forcee change.
-- name: Installer la commande forcee du bloc Mailman de preprod
+# preprod servie, si la pile Mailman n'est pas installee la ou la commande lira le mot de
+# passe REST, si la commande de deploiement existante est absente, ou si le fichier de cles
+# du compte de preprod n'a pas exactement une ligne de deploiement. La seconde ligne de cle
+# est derivee de la premiere : memes options, meme cle, seule la commande forcee change.
+- name: Installer la commande forcee du bloc Mailman de la preprod servie
   hosts: alegria
   gather_facts: false
   become: true
   any_errors_fatal: true
   serial: 1
   vars:
-    alegria_preprod_root: /etc/alegria-ovh/preproduction
+    alegria_preprod_root: /opt/alegria-preproduction
     alegria_preprod_ssh_user: alegria-preprod
-    alegria_preprod_deploy_command: /usr/local/sbin/alegria-preproduction-deploy
+    alegria_deploy_command: /usr/local/sbin/alegria-preproduction-deploy
     alegria_mailman_env_name: alegria-preproduction-mailman-env
     alegria_mailman_env_link: /usr/local/sbin/alegria-preproduction-mailman-env
+    alegria_mailman_root: /opt/alegria-managed/mailman
   tasks:
-    - name: Exiger la preprod sur cet hote
+    - name: Exiger la preprod servie sur cet hote
       ansible.builtin.stat:
-        path: '{{ alegria_preprod_root }}/slot-files'
-      register: alegria_preprod_slot
+        path: '{{ alegria_preprod_root }}/{{ item }}'
+      loop: [compose.yml, runtime.env, hosts.env, identity.env, .database-target-approved]
+      register: alegria_preprod_files
 
-    - name: Refuser un hote qui n'heberge pas la preprod
+    - name: Refuser un hote qui n'heberge pas la preprod servie
       ansible.builtin.assert:
-        that: alegria_preprod_slot.stat.isdir | default(false)
+        that: alegria_preprod_files.results | rejectattr('stat.exists') | list | length == 0
         fail_msg: >-
-          Refus : {{ alegria_preprod_root }}/slot-files est absent. Cet hote n'heberge pas la
-          preprod de recette ; rien n'a ete installe.
+          Refus : {{ alegria_preprod_root }} n'a pas
+          {{ alegria_preprod_files.results | rejectattr('stat.exists') | map(attribute='item') | join(', ') }}.
+          Cet hote n'heberge pas la preprod servie ; rien n'a ete installe.
         quiet: true
 
-    - name: Localiser l'executeur de preprod
-      ansible.builtin.find:
-        paths: [/usr/local/sbin, /usr/local/bin, /opt/alegria-ovh, '{{ alegria_preprod_root }}']
-        patterns: [execute-preproduction.py]
-        recurse: true
-        file_type: file
-      register: alegria_executor_files
-
-    - name: Refuser un executeur introuvable ou ambigu
-      ansible.builtin.assert:
-        that: alegria_executor_files.matched == 1
-        fail_msg: >-
-          Refus : {{ alegria_executor_files.matched }} executeur(s) de preprod trouve(s).
-          Il en faut exactement un ; rien n'a ete installe.
-        quiet: true
-
-    - name: Retenir le dossier des scripts de preprod
-      ansible.builtin.set_fact:
-        alegria_preprod_bin: '{{ alegria_executor_files.files[0].path | dirname }}'
-
-    - name: Exiger les modules dont la commande depend
+    - name: Exiger la source du mot de passe REST
       ansible.builtin.stat:
-        path: '{{ alegria_preprod_bin }}/{{ item }}'
-      loop: [plan-release.py, executor-state.py]
-      register: alegria_preprod_siblings
+        path: '{{ alegria_mailman_root }}/core.env'
+      register: alegria_mailman_core_env
 
-    - name: Refuser si un module manque
+    - name: Refuser une pile Mailman absente
       ansible.builtin.assert:
-        that: alegria_preprod_siblings.results | rejectattr('stat.exists') | list | length == 0
+        that: alegria_mailman_core_env.stat.isreg | default(false)
         fail_msg: >-
-          Refus : {{ alegria_preprod_bin }} n'a pas plan-release.py et executor-state.py.
-          La commande charge le contrat depuis ce dossier ; rien n'a ete installe.
+          Refus : {{ alegria_mailman_root }}/core.env est absent. La commande y lit le mot de
+          passe REST du noyau ; sans lui elle ne peut pas ecrire un bloc complet. Rien n'a ete
+          installe.
         quiet: true
 
-    - name: Installer la commande a cote de l'executeur
+    - name: Exiger la commande de deploiement existante
+      ansible.builtin.stat:
+        path: '{{ alegria_deploy_command }}'
+      register: alegria_deploy_command_stat
+
+    - name: Refuser une preprod sans commande de deploiement
+      ansible.builtin.assert:
+        that: alegria_deploy_command_stat.stat.isreg | default(false)
+        fail_msg: >-
+          Refus : {{ alegria_deploy_command }} est absent. La seconde ligne de cle est derivee
+          de la ligne de deploiement ; rien n'a ete installe.
+        quiet: true
+
+    - name: Mettre a jour la commande de deploiement, avec sauvegarde
       ansible.builtin.copy:
-        src: '{{ playbook_dir }}/../ovh/mailman-env.py'
-        dest: '{{ alegria_preprod_bin }}/{{ alegria_mailman_env_name }}'
+        src: '{{ playbook_dir }}/../preproduction/deploy.sh'
+        dest: '{{ alegria_deploy_command }}'
         owner: root
         group: root
         mode: '0755'
+        backup: true
+        validate: /usr/bin/bash -n %s
 
-    - name: Exposer la commande sous /usr/local/sbin
-      ansible.builtin.file:
-        src: '{{ alegria_preprod_bin }}/{{ alegria_mailman_env_name }}'
+    - name: Installer la commande du bloc Mailman
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/../preproduction/mailman-env.py'
         dest: '{{ alegria_mailman_env_link }}'
-        state: link
         owner: root
         group: root
-        force: false
+        mode: '0755'
+        validate: >-
+          /usr/bin/python3 -I -B -c "import ast,sys;ast.parse(open(sys.argv[1],encoding='utf-8').read())" %s
 
     - name: Autoriser cette seule commande au compte de preprod
       ansible.builtin.copy:
@@ -124,7 +129,7 @@
 
     - name: Lire la ligne de deploiement existante
       ansible.builtin.command:
-        argv: ['/usr/bin/grep', '-F', 'command="/usr/bin/sudo -n {{ alegria_preprod_deploy_command }}"',
+        argv: ['/usr/bin/grep', '-F', 'command="/usr/bin/sudo -n {{ alegria_deploy_command }}"',
                '{{ alegria_preprod_keys }}']
       register: alegria_preprod_deploy_line
       changed_when: false
@@ -144,7 +149,7 @@
     - name: Ajouter la ligne de la commande Mailman
       ansible.builtin.lineinfile:
         path: '{{ alegria_preprod_keys }}'
-        line: '{{ alegria_preprod_deploy_line.stdout_lines[0] | regex_replace("alegria-preproduction-deploy", alegria_mailman_env_name) }}'
+        line: '{{ alegria_preprod_deploy_line.stdout_lines[0] | regex_replace(alegria_deploy_command, alegria_mailman_env_link) }}'
         owner: '{{ alegria_preprod_ssh_user }}'
         group: '{{ alegria_preprod_ssh_user }}'
         mode: '0600'
@@ -153,7 +158,9 @@
       ansible.builtin.debug:
         msg:
           commande: '{{ alegria_mailman_env_link }}'
-          dossier: '{{ alegria_preprod_bin }}'
+          deploiement: '{{ alegria_deploy_command }}'
+          preprod: '{{ alegria_preprod_root }}'
+          mot_de_passe_rest: '{{ alegria_mailman_root }}/core.env'
           sudoers: /etc/sudoers.d/alegria-preprod-mailman-env
           cles: '{{ alegria_preprod_keys }}'
           compte: '{{ alegria_preprod_ssh_user }}'

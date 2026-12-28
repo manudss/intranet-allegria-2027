@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REPO, WORKSPACE, request, target, candidate, classify, requirePreviewEnvironment, render, neon, verifyDbUri, smoke, managedSmoke, managedDemoPassword, publish } from './alegria-preview2.mjs';
+import { REPO, WORKSPACE, request, closedPullRequest, sweep, target, candidate, classify, requirePreviewEnvironment, render, neon, verifyDbUri, smoke, managedSmoke, managedDemoPassword, publish } from './alegria-preview2.mjs';
 
 const repo = { full_name: REPO, default_branch: 'main', owner: { id: 1046806 } };
 const envelope = { repository: repo, action: 'created', issue: { number: 97, state: 'open', pull_request: {} },
@@ -211,7 +211,7 @@ const neonEnv = { NEON_PROJECT_ID: 'noisy-wind-48690750', NEON_API_KEY: 'fixture
 const np = `/api/v2/projects/${neonEnv.NEON_PROJECT_ID}`;
 const parent = { id: 'br-winter-river-b2h8ysln', project_id: neonEnv.NEON_PROJECT_ID, default: false, protected: false, name: 'preview/template' };
 const now = Date.UTC(2026, 11, 24, 16, 0);
-const child = { ...parent, id: 'br-fixture-child', parent_id: parent.id, name: t.branch, expires_at: new Date(now + 2 * 3600_000).toISOString() };
+const child = { ...parent, id: 'br-fixture-child', parent_id: parent.id, name: t.branch };
 const fresh = 'new-fixture-password';
 const neonRoutes = {
   [`GET ${np}`]: () => j({ project: { id: neonEnv.NEON_PROJECT_ID, owner: { subscription_type: 'free_v3' }, compute_time_seconds: 100, data_transfer_bytes: 100 } }),
@@ -221,7 +221,7 @@ const neonRoutes = {
   [`POST ${np}/branches`]: ({ body }) => {
     assert.equal(body.branch.name, t.branch);
     assert.equal(body.branch.parent_id, parent.id);
-    assert.equal(body.branch.expires_at, child.expires_at);
+    assert.equal(body.branch.expires_at, undefined);
     assert.equal(body.endpoints[0].autoscaling_limit_max_cu, 0.25);
     return j({ branch: child, operations: [] });
   },
@@ -233,12 +233,12 @@ const neonRoutes = {
     return j({ uri: `postgresql://neondb_owner:${fresh}@ep-fixture${u.searchParams.get('pooled') === 'true' ? '-pooler' : ''}.eu.neon.tech/neondb` });
   },
 };
-test('Neon creates one exact expiring child and resets only its own credential before returning URIs', async () => {
+test('Neon creates one exact child without any automatic expiry and resets only its own credential', async () => {
   let saved;
   const { fetcher, calls } = mock(neonRoutes);
   const result = await neon('create', t, neonEnv, { fetcher, now: () => now, remember: (id) => { saved = id; } });
   assert.equal(saved, child.id);
-  assert.equal(result.expires, child.expires_at);
+  assert.equal(result.expires, undefined);
   assert.match(result.values.DATABASE_URL, /ep-fixture-pooler/);
   assert.match(result.values.DATABASE_URL_DIRECT, /ep-fixture\.eu/);
   assert.ok(calls.every((x) => !x.u.pathname.includes('reveal_password')));
@@ -311,8 +311,11 @@ test('only the exact relay change suppresses normal push deliveries, not a mixed
 
 test('issue_comment is the sole deployment entry, privileged job checks out trusted SHA and keeps secrets away from build', () => {
   const w = f('.github/workflows/alegria-preview2.yml');
-  assert.match(w, /on:\n  issue_comment:\n    types: \[created\]/);
-  assert.doesNotMatch(w, /^  (push|pull_request_target|workflow_dispatch|workflow_run):/m);
+  assert.match(w, /on:\n  issue_comment:\n    types: \[created\]\n  # Regle A/);
+  assert.doesNotMatch(w, /^  (push|workflow_dispatch|workflow_run):/m);
+  // Le seul autre declencheur est la fermeture de PR, pour le balayage uniquement.
+  assert.equal((w.match(/^  pull_request_target:/gm) ?? []).length, 1);
+  assert.match(w, /^  pull_request_target:\n    types: \[closed\]$/m);
   assert.doesNotMatch(w, /pr-preview-lyam\.yml|secrets\.RENDER_API_KEY|ALLEG(?:R|L)IA_PROD|FAMILY_RESEND/);
   const build = w.split('\n  build:')[1].split('\n  deploy:')[0];
   assert.match(w, /github\.workflow_ref == 'manudss\/intranet-allegria-2027\/\.github\/workflows\/alegria-preview2\.yml@refs\/heads\/main'/);
@@ -326,11 +329,20 @@ test('issue_comment is the sole deployment entry, privileged job checks out trus
   assert.match(deploy, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(deploy, /ref: \$\{\{ needs\.authorize/);
   assert.match(deploy, /neon-create[\s\S]*render-create[\s\S]*smoke[\s\S]*publish/);
-  assert.match(deploy, /publish\n[\s\S]*?uses: actions\/upload-artifact@[0-9a-f]{40} # v4\.6\.2\n        continue-on-error: true\n        timeout-minutes: 2\n[\s\S]*?path: \$\{\{ runner\.temp \}\}\/alegria-preview2-verified-links\.md[\s\S]*?lease[\s\S]*?always\(\) && steps\.render\.outputs\.id != ''/);
+  assert.match(deploy, /publish\n[\s\S]*?uses: actions\/upload-artifact@[0-9a-f]{40} # v4\.6\.2\n        continue-on-error: true\n        timeout-minutes: 2\n[\s\S]*?path: \$\{\{ runner\.temp \}\}\/alegria-preview2-verified-links\.md[\s\S]*?\(failure\(\) \|\| cancelled\(\)\) && steps\.render\.outputs\.id != ''/);
+  // Aucun minuteur : plus de lease, et le nettoyage ne joue qu'en cas d'echec.
+  assert.doesNotMatch(w, /alegria-preview2\.mjs lease/);
+  const closeSweep = w.split('\n  close-sweep:')[1];
+  assert.match(closeSweep, /github\.event_name == 'pull_request_target' && github\.event\.action == 'closed'/);
+  assert.match(closeSweep, /environment: alegria-preview2/);
+  assert.match(closeSweep, /permissions:\n      contents: read/);
+  assert.match(closeSweep, /ref: main/);
+  assert.match(closeSweep, /alegria-preview2\.mjs sweep/);
+  assert.doesNotMatch(closeSweep, /NEON_AUTH|PREVIEW2_DEMO_ROOT|secrets\.ALEGRIA_PREVIEW2/);
 });
 
 const publicationEnv = { PREVIEW2_SHA: SHA, PREVIEW2_PROFILE: 'annuaire', PREVIEW2_CREATED_SERVICE: renderSvc.id,
-  PREVIEW2_CREATED_BRANCH: child.id, PREVIEW2_EXPIRES: child.expires_at, GH_TOKEN: 'fixture-github-token' };
+  PREVIEW2_CREATED_BRANCH: child.id, GH_TOKEN: 'fixture-github-token' };
 const prLookup = `GET /repos/${REPO}/pulls/97`;
 const commentPost = `POST /repos/${REPO}/issues/97/comments`;
 const pull97 = { number: 97, state: 'open', head: { repo, sha: SHA }, base: { repo, ref: 'internal-base' } };
@@ -345,7 +357,8 @@ test('records exact verified links and durable summary before the optional comme
     assert.match(body.body, new RegExp(t.origin));
     assert.match(body.body, new RegExp(SHA));
     assert.match(body.body, /recette-annuaire/);
-    assert.match(body.body, /2026-12-24T18:00:00.000Z/);
+    assert.match(body.body, /tant que la PR est ouverte/);
+    assert.doesNotMatch(body.body, /jusqu/);
     assert.doesNotMatch(body.body, /fixture-github-token/);
     return j({ id: 192, html_url: 'http://irrelevant.invalid' }, 201);
   } });
@@ -371,12 +384,68 @@ test('a denied or uncertain comment retains the downloadable verified links and 
   }
 });
 
-test('an expired preview, an updated PR, or an unavailable summary must not send a link', async () => {
-  for (const [pull, env, expectedReads] of [[pull97, { ...publicationEnv, PREVIEW2_EXPIRES: new Date(now).toISOString() }, 0],
-    [{ ...pull97, head: { repo, sha: 'a'.repeat(40) } }, publicationEnv, 1], [pull97, publicationEnv, 1]]) {
+test('an updated PR or an unavailable summary must not send a link', async () => {
+  for (const [pull, env, expectedReads] of [[{ ...pull97, head: { repo, sha: 'a'.repeat(40) } }, publicationEnv, 1],
+    [pull97, publicationEnv, 1]]) {
     const api = mock({ [prLookup]: () => j(pull) });
     await assert.rejects(publish(t, '97', env, { ...api, now: () => now, writeLiveLinks: () => {}, writeSummary: () => { throw new Error('unavailable'); } }));
     assert.equal(api.calls.length, expectedReads);
     assert.ok(api.calls.every(({ method }) => method === 'GET'));
   }
+});
+
+test('only a closed internal PR can trigger the sweep, never a push or a fork', () => {
+  const closed = { repository: repo, action: 'closed', pull_request: { number: 97, state: 'closed', head: { repo }, base: { repo } } };
+  const sweepEnv = { ...env, GITHUB_EVENT_NAME: 'pull_request_target' };
+  assert.equal(closedPullRequest(closed, sweepEnv), '97');
+  assert.throws(() => closedPullRequest({ ...closed, action: 'opened' }, sweepEnv));
+  assert.throws(() => closedPullRequest(closed, { ...sweepEnv, GITHUB_REF: 'refs/heads/other' }));
+  assert.throws(() => closedPullRequest(closed, { ...sweepEnv, GITHUB_EVENT_NAME: 'push' }));
+  assert.throws(() => closedPullRequest(closed, { ...sweepEnv, GITHUB_RUN_ATTEMPT: '2' }));
+  const fork = { ...closed, pull_request: { ...closed.pull_request, head: { repo: { ...repo, full_name: 'someone/else' } } } };
+  assert.throws(() => closedPullRequest(fork, sweepEnv));
+});
+
+test('the close sweep deletes only this PR preview resources, by exact prefix', async () => {
+  const PROJECT_ID = 'noisy-wind-48690750';
+  const TEMPLATE_ID = 'br-winter-river-b2h8ysln';
+  let branches = [
+    { id: 'br-child-97', name: 'preview/al-pr97-api-123456', project_id: PROJECT_ID, parent_id: TEMPLATE_ID, default: false, protected: false },
+    { id: 'br-other-pr', name: 'preview/al-pr971-api-1', project_id: PROJECT_ID, parent_id: TEMPLATE_ID, default: false, protected: false },
+  ];
+  const removedBranches = [];
+  const removedServices = [];
+  const services = [
+    { id: 'srv-aaaaaaaaaaaaaaaaaaaa', name: 'al-pr97-api-123456', ownerId: WORKSPACE, type: 'web_service', serviceDetails: { plan: 'free', runtime: 'image' } },
+    { id: 'srv-bbbbbbbbbbbbbbbbbbbb', name: 'al-pr971-api-1', ownerId: WORKSPACE, type: 'web_service', serviceDetails: { plan: 'free', runtime: 'image' } },
+  ];
+  const { fetcher } = mock({
+    'GET /v1/owners': () => j([{ owner: { id: WORKSPACE } }]),
+    'GET /v1/services': () => j(services.map((service) => ({ service }))),
+    'GET /v1/services/srv-aaaaaaaaaaaaaaaaaaaa': () => absent(),
+    'DELETE /v1/services/srv-aaaaaaaaaaaaaaaaaaaa': () => { removedServices.push('srv-aaaaaaaaaaaaaaaaaaaa'); return deleted(); },
+    [`GET /api/v2/projects/${PROJECT_ID}/branches`]: () => j({ branches }),
+    [`DELETE /api/v2/projects/${PROJECT_ID}/branches/br-child-97`]: () => {
+      removedBranches.push('br-child-97');
+      branches = branches.filter((branch) => branch.id !== 'br-child-97');
+      return deleted();
+    },
+  });
+  const swept = await sweep('97', { RENDER_API_KEY: 'fixture-render', NEON_API_KEY: 'fixture-neon' }, { fetcher });
+  assert.deepEqual(swept.services, ['al-pr97-api-123456']);
+  assert.deepEqual(swept.branches, ['preview/al-pr97-api-123456']);
+  assert.deepEqual(removedServices, ['srv-aaaaaaaaaaaaaaaaaaaa']);
+  assert.deepEqual(removedBranches, ['br-child-97']);
+});
+
+test('the close sweep refuses a Neon branch outside the verified preview template', async () => {
+  const PROJECT_ID = 'noisy-wind-48690750';
+  const { fetcher } = mock({
+    'GET /v1/owners': () => j([{ owner: { id: WORKSPACE } }]),
+    'GET /v1/services': () => j([]),
+    [`GET /api/v2/projects/${PROJECT_ID}/branches`]: () => j({ branches: [
+      { id: 'br-child-97', name: 'preview/al-pr97-api-123456', project_id: PROJECT_ID, parent_id: 'br-other', default: false, protected: false },
+    ] }),
+  });
+  await assert.rejects(sweep('97', { RENDER_API_KEY: 'fixture-render', NEON_API_KEY: 'fixture-neon' }, { fetcher }), /outside the verified preview template/);
 });

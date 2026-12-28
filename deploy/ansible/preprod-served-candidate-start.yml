@@ -1,0 +1,111 @@
+---
+# Demarre le candidat prepare et exige qu'il soit sain avant toute bascule.
+# Ne touche ni Caddy, ni les conteneurs servis : seul le projet du candidat est lance.
+- name: Demarrer le candidat de la preprod servie
+  hosts: alegria
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  serial: 1
+  vars:
+    alegria_preprod_root: /opt/alegria-managed-neon-preprod
+    alegria_candidate_dir: '{{ alegria_preprod_root }}/{{ alegria_candidate_project }}'
+  tasks:
+    - name: Refuser un port ou un projet inattendu
+      ansible.builtin.assert:
+        that:
+          - alegria_port | string is search('^1809[3-9]$')
+          - alegria_candidate_project is string
+          - alegria_candidate_project is search('^alegria-served-candidate-[0-9a-f]{8,40}$')
+        fail_msg: 'Refus : port 18093-18099 et nom de projet du candidat attendus.'
+        quiet: true
+
+    - name: Exiger le compose et l environnement du candidat
+      ansible.builtin.stat:
+        path: '{{ alegria_candidate_dir }}/{{ item }}'
+      loop: [compose.yml, mailman.env]
+      register: alegria_candidate_files
+
+    - name: Refuser un candidat incomplet
+      ansible.builtin.assert:
+        that: alegria_candidate_files.results | rejectattr('stat.exists') | list | length == 0
+        fail_msg: 'Refus : le candidat est incomplet ; rien n a ete demarre.'
+        quiet: true
+
+    - name: Demarrer le projet du candidat
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - '{{ alegria_candidate_dir }}'
+          - -f
+          - '{{ alegria_candidate_dir }}/compose.yml'
+          - up
+          - -d
+          - --remove-orphans
+      register: alegria_candidate_up
+      changed_when: true
+
+    - name: Attendre un candidat sain
+      ansible.builtin.command:
+        argv:
+          - docker
+          - inspect
+          - --format
+          - '{{ "{{" }}.State.Health.Status{{ "}}" }}'
+          - '{{ alegria_candidate_project }}-api-1'
+      register: alegria_candidate_health
+      changed_when: false
+      failed_when: false
+      until: alegria_candidate_health.stdout | trim == 'healthy'
+      retries: 24
+      delay: 5
+
+    - name: Refuser un candidat qui ne devient pas sain
+      ansible.builtin.assert:
+        that: alegria_candidate_health.stdout | trim == 'healthy'
+        fail_msg: >-
+          Refus : le candidat n'est pas sain apres deux minutes
+          ({{ alegria_candidate_health.stdout | default('absent') | trim }}). Rien n'a ete bascule.
+        quiet: true
+
+    - name: Exiger le rattachement au reseau Mailman
+      ansible.builtin.command:
+        argv:
+          - docker
+          - inspect
+          - --format
+          - '{{ "{{" }}range $k, $v := .NetworkSettings.Networks{{ "}}{{" }} $k{{ "}}{{" }} end{{ "}}" }}'
+          - '{{ alegria_candidate_project }}-api-1'
+      register: alegria_candidate_networks
+      changed_when: false
+
+    - name: Refuser un candidat hors du reseau Mailman
+      ansible.builtin.assert:
+        that: "'alegria-target-mailman_mailman' in alegria_candidate_networks.stdout"
+        fail_msg: 'Refus : le candidat n est pas rattache au reseau alegria-target-mailman_mailman.'
+        quiet: true
+
+    - name: Exiger un candidat qui repond sur son port
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ alegria_port }}/health'
+        status_code: 200
+        return_content: false
+        timeout: 10
+
+    - name: Exiger un bloc Mailman complet dans l environnement du candidat
+      ansible.builtin.command:
+        argv: ['grep', '-c', '^ALEGRIA_MAILMAN_', '{{ alegria_candidate_dir }}/mailman.env']
+      register: alegria_mailman_lines
+      changed_when: false
+
+    - name: Refuser un bloc Mailman incomplet
+      ansible.builtin.assert:
+        that: alegria_mailman_lines.stdout | trim | int == 9
+        fail_msg: 'Refus : le bloc Mailman du candidat n a pas ses neuf entrees.'
+        quiet: true
+
+    - name: Rapporter le demarrage
+      ansible.builtin.debug:
+        msg: '{{ alegria_candidate_up.stdout_lines }} / candidat sain sur 127.0.0.1:{{ alegria_port }}'

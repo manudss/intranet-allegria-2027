@@ -35,6 +35,11 @@ jobs:
           ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/mailman-verify.yml
           ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/mailman-bootstrap-key.yml
           ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/mailman-access-key.yml
+          ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/preprod-served-verify.yml
+          ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/preprod-served-rollback.yml
+          ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/preprod-served-switch.yml
+          ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/preprod-served-candidate-start.yml
+          ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/preprod-served-candidate.yml
       - name: Apply the three operations on the throwaway runner
         run: bash deploy/ansible/tests/rehearse.sh
       - name: Require the independently pinned SSH key on a local fixture

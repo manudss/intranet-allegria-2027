@@ -1,0 +1,40 @@
+---
+# Controle en lecture seule de ce que sert la preprod : aucun fichier modifie, aucun service recharge.
+- name: Controler la preprod servie
+  hosts: alegria
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  serial: 1
+  vars:
+    alegria_preprod_root: /opt/alegria-managed-neon-preprod
+    alegria_caddyfile: /etc/caddy/Caddyfile
+    alegria_hosts: [test-intranet.alegria2027.fr, test-site.alegria2027.fr, test-m.alegria2027.fr]
+  tasks:
+    - name: Relever les amonts servis
+      ansible.builtin.command:
+        argv: ['grep', '-nE', 'reverse_proxy', '{{ alegria_caddyfile }}']
+      register: alegria_upstreams
+      changed_when: false
+
+    - name: Relever les conteneurs de la preprod
+      ansible.builtin.command:
+        argv: ['docker', 'ps', '--format', '{{ "{{" }}.Names{{ "}}" }} {{ "{{" }}.Status{{ "}}" }}']
+      register: alegria_containers
+      changed_when: false
+
+    - name: Controler les trois hotes
+      ansible.builtin.uri:
+        url: 'https://{{ item }}/health'
+        status_code: 200
+        return_content: false
+        timeout: 15
+      loop: '{{ alegria_hosts }}'
+      delegate_to: localhost
+
+    - name: Rapporter
+      ansible.builtin.debug:
+        msg:
+          - '{{ alegria_upstreams.stdout_lines }}'
+          - '{{ alegria_containers.stdout_lines | select("search", "alegria") | list }}'
+          - 'trois hotes en 200 sur /health'

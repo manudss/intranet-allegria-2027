@@ -1,0 +1,157 @@
+---
+# Deploie une version de main sur la preprod reellement servie.
+#
+# Quatre modes, tous en lancement manuel, derriere la protection d'environnement :
+#   stage    : prepare un candidat sur un port libre et le demarre, sans rien changer a ce qui sert ;
+#   switch   : bascule les trois amonts Caddy vers ce candidat, avec copie de retour ;
+#   rollback : restaure la derniere copie du Caddyfile ;
+#   verify   : controle les trois hotes et rapporte ce qui tourne.
+#
+# Ce workflow ne touche ni la production Render, ni les routes de production OVH, ni la base.
+name: "Alegria : deployer la preprod servie"
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "stage = prepare et demarre un candidat ; switch = bascule vers ce candidat ; rollback = restaure la copie ; verify = controle"
+        type: choice
+        options: [stage, switch, rollback, verify]
+        default: verify
+      image:
+        description: 'Image de l API, epinglee par digest (requise pour stage).'
+        required: false
+        default: ''
+        type: string
+      port:
+        description: 'Port de boucle locale du candidat (18093-18099).'
+        required: true
+        default: '18093'
+        type: string
+      project:
+        description: 'Nom du projet Compose du candidat, par exemple alegria-served-candidate-<empreinte>.'
+        required: false
+        default: ''
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: alegria-preprod-served
+  cancel-in-progress: false
+jobs:
+  served:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: alegria-mailman
+    env:
+      ALEGRIA_MAILMAN_SSH_HOST: ${{ secrets.ALEGRIA_MAILMAN_SSH_HOST }}
+      ALEGRIA_MAILMAN_SSH_USER: ${{ secrets.ALEGRIA_MAILMAN_SSH_USER }}
+      ALEGRIA_MAILMAN_SSH_KEY: ${{ secrets.ALEGRIA_MAILMAN_SSH_KEY }}
+      ALEGRIA_MAILMAN_SSH_PASSWORD: ${{ secrets.ALEGRIA_MAILMAN_SSH_PASSWORD }}
+      ALEGRIA_MAILMAN_SSH_KNOWN_HOSTS: ${{ secrets.ALEGRIA_MAILMAN_SSH_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+
+      - name: Mask the password if any
+        if: env.ALEGRIA_MAILMAN_SSH_PASSWORD != ''
+        run: echo "::add-mask::$ALEGRIA_MAILMAN_SSH_PASSWORD"
+
+      - name: Prepare the connection identity
+        env:
+          SSH_DIR: ${{ runner.temp }}/ssh
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m 700 "$SSH_DIR"
+          printf '%s\n' "$ALEGRIA_MAILMAN_SSH_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+          chmod 600 "$SSH_DIR/known_hosts"
+          python3 - "$SSH_DIR/inventory.json" <<'PY'
+          import json
+          import os
+          import sys
+
+          directory = os.environ['SSH_DIR']
+          key = os.environ.get('ALEGRIA_MAILMAN_SSH_KEY', '').strip()
+          password = os.environ.get('ALEGRIA_MAILMAN_SSH_PASSWORD', '')
+          options = f"-o UserKnownHostsFile={directory}/known_hosts -o StrictHostKeyChecking=yes"
+          variables = {
+              'ansible_host': os.environ['ALEGRIA_MAILMAN_SSH_HOST'],
+              'ansible_user': os.environ['ALEGRIA_MAILMAN_SSH_USER'],
+          }
+          if key:
+              path = f'{directory}/id'
+              with open(path, 'w', encoding='utf-8') as stream:
+                  stream.write(key if key.endswith('\n') else key + '\n')
+              os.chmod(path, 0o600)
+              variables['ansible_ssh_private_key_file'] = path
+          elif password:
+              variables['ansible_password'] = password
+              options += (' -o PreferredAuthentications=password -o PubkeyAuthentication=no'
+                          -o NumberOfPasswordPrompts=1')
+          else:
+              sys.exit('Aucun moyen de connexion : ni SSH_KEY ni SSH_PASSWORD.')
+          if password:
+              variables['ansible_become_password'] = password
+          variables['ansible_become_method'] = 'sudo'
+          variables['ansible_ssh_common_args'] = options
+          with open(sys.argv[1], 'w', encoding='utf-8') as stream:
+              json.dump({'alegria': {'hosts': {'mailman': variables}}}, stream)
+          PY
+          chmod 600 "$SSH_DIR/inventory.json"
+
+      - name: Install Ansible into an isolated environment
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+
+      - name: Exiger les entrees du mode
+        run: |
+          set -euo pipefail
+          mode="${{ inputs.mode }}"
+          image="${{ inputs.image }}"
+          project="${{ inputs.project }}"
+          port="${{ inputs.port }}"
+          if [ "$mode" = stage ]; then
+            echo "$image" | grep -Eq '^ghcr[.]io/manudss/intranet-allegria-2027-preproduction@sha256:[0-9a-f]{64}$'
+            echo "$project" | grep -Eq '^alegria-served-candidate-[0-9a-f]{8,40}$'
+          fi
+          if [ "$mode" = switch ]; then
+            echo "$project" | grep -Eq '^alegria-served-candidate-[0-9a-f]{8,40}$'
+          fi
+          echo "$port" | grep -Eq '^1809[3-9]$'
+
+      - name: Preparer et demarrer le candidat, sans rien changer a ce qui sert
+        if: inputs.mode == 'stage'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-candidate.yml \
+            -e "alegria_image=${{ inputs.image }}" -e "alegria_port=${{ inputs.port }}" \
+            -e "alegria_candidate_project=${{ inputs.project }}"
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-candidate-start.yml \
+            -e "alegria_port=${{ inputs.port }}" -e "alegria_candidate_project=${{ inputs.project }}"
+
+      - name: Basculer les trois amonts vers le candidat
+        if: inputs.mode == 'switch'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-switch.yml \
+            -e "alegria_port=${{ inputs.port }}" -e "alegria_candidate_project=${{ inputs.project }}"
+
+      - name: Restaurer la copie precedente du Caddyfile
+        if: inputs.mode == 'rollback'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-rollback.yml
+
+      - name: Controler ce qui tourne
+        if: inputs.mode == 'verify'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-verify.yml
+
+      - name: Remove the temporary identity
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"

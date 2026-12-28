@@ -1,0 +1,114 @@
+---
+# Prepare le candidat de la preprod servie, sans rien changer a ce qui sert.
+#
+# Le candidat est un projet Compose separe sur un port de boucle locale libre. Il lit le
+# runtime.env partage en lecture seule (jamais reecrit) et un mailman.env qui lui est propre,
+# avec le bloc ALEGRIA_MAILMAN_* et le mot de passe REST lu sur l'hote.
+#
+# Aucune bascule ici : ce playbook ne touche ni Caddy, ni les conteneurs servis.
+- name: Preparer le candidat de la preprod servie
+  hosts: alegria
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  serial: 1
+  vars:
+    alegria_preprod_root: /opt/alegria-managed-neon-preprod
+    alegria_runtime_env: '{{ alegria_preprod_root }}/runtime.env'
+    alegria_socket_dir: '{{ alegria_preprod_root }}/volunteer-v1/socket'
+    alegria_core_env: /opt/alegria-managed/mailman/core.env
+    alegria_staging: '{{ alegria_preprod_root }}/.candidate-kit'
+  tasks:
+    - name: Refuser une image non epinglee ou un port hors plage
+      ansible.builtin.assert:
+        that:
+          - alegria_image is string
+          - alegria_image is search('^ghcr[.]io/manudss/intranet-allegria-2027-preproduction@sha256:[0-9a-f]{64}$')
+          - alegria_port | string is search('^1809[3-9]$')
+          - alegria_candidate_project is string
+          - alegria_candidate_project is search('^alegria-served-candidate-[0-9a-f]{8,40}$')
+        fail_msg: 'Refus : image epinglee par digest, port 18093-18099 et nom de projet attendus.'
+        quiet: true
+
+    - name: Exiger la disposition reelle de la preprod servie
+      ansible.builtin.stat:
+        path: '{{ item }}'
+      loop:
+        - '{{ alegria_runtime_env }}'
+        - '{{ alegria_socket_dir }}'
+        - '{{ alegria_core_env }}'
+      register: alegria_served_inputs
+
+    - name: Refuser un hote qui n a pas cette disposition
+      ansible.builtin.assert:
+        that: alegria_served_inputs.results | rejectattr('stat.exists') | list | length == 0
+        fail_msg: >-
+          Refus : {{ alegria_served_inputs.results | rejectattr('stat.exists')
+          | map(attribute='item') | join(', ') }} absent. Rien n a ete prepare.
+        quiet: true
+
+    - name: Exiger un core.env appartenant a root, sans droit pour les autres
+      ansible.builtin.assert:
+        that:
+          - alegria_served_inputs.results[2].stat.pw_name == 'root'
+          - alegria_served_inputs.results[2].stat.mode == '0600'
+        fail_msg: 'Refus : core.env doit appartenir a root en 0600.'
+        quiet: true
+
+    - name: Relever les ports en ecoute
+      ansible.builtin.command:
+        argv: ['ss', '-ltn']
+      register: alegria_listening
+      changed_when: false
+
+    - name: Refuser un port deja pris
+      ansible.builtin.assert:
+        that: ('127.0.0.1:' + (alegria_port | string)) not in alegria_listening.stdout
+        fail_msg: 'Refus : le port {{ alegria_port }} est deja utilise.'
+        quiet: true
+
+    - name: Poser le kit du candidat sur l hote
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/../preproduction/{{ item }}'
+        dest: '{{ alegria_staging }}/{{ item }}'
+        mode: '0600'
+        owner: root
+        group: root
+      loop: [served_candidate.py, served_candidate.compose.yml]
+
+    - name: Creer le repertoire du candidat
+      ansible.builtin.file:
+        path: '{{ alegria_preprod_root }}/{{ alegria_candidate_project }}'
+        state: directory
+        mode: '0700'
+        owner: root
+        group: root
+
+    - name: Rendre le compose et le bloc Mailman du candidat
+      ansible.builtin.command:
+        argv:
+          - python3
+          - '{{ alegria_staging }}/served_candidate.py'
+          - render
+          - --root
+          - '{{ alegria_preprod_root }}/{{ alegria_candidate_project }}'
+          - --project
+          - '{{ alegria_candidate_project }}'
+          - --image
+          - '{{ alegria_image }}'
+          - --port
+          - '{{ alegria_port | string }}'
+          - --runtime-env
+          - '{{ alegria_runtime_env }}'
+          - --mailman-core-env
+          - '{{ alegria_core_env }}'
+          - --socket-dir
+          - '{{ alegria_socket_dir }}'
+          - --template
+          - '{{ alegria_staging }}/served_candidate.compose.yml'
+      register: alegria_candidate_render
+      changed_when: true
+
+    - name: Rapporter la preparation, sans aucune valeur de secret
+      ansible.builtin.debug:
+        msg: '{{ alegria_candidate_render.stdout_lines }}'

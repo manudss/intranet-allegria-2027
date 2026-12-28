@@ -1,0 +1,141 @@
+---
+# Bascule la preprod servie vers le candidat, sous le verrou de deploiement existant.
+#
+# Ordre : verifier le candidat la ou il ecoute, sauvegarder le Caddyfile, reecrire les deux
+# amonts applicatifs (le capteur 18088 n'est jamais touche), valider, recharger, puis
+# verifier les trois hotes en HTTPS depuis le runner. Si une verification echoue, le
+# Caddyfile sauvegarde est restaure et Caddy recharge : la bascule ne reste pas a moitie faite.
+- name: Basculer la preprod servie vers le candidat
+  hosts: alegria
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  serial: 1
+  vars:
+    alegria_preprod_root: /opt/alegria-managed-neon-preprod
+    alegria_caddyfile: /etc/caddy/Caddyfile
+    alegria_lock: '{{ alegria_preprod_root }}/.deploy.lock'
+    alegria_staging: '{{ alegria_preprod_root }}/.candidate-kit'
+    alegria_hosts: [test-intranet.alegria2027.fr, test-site.alegria2027.fr, test-m.alegria2027.fr]
+  tasks:
+    - name: Refuser un port ou un projet inattendu
+      ansible.builtin.assert:
+        that:
+          - alegria_port | string is search('^1809[3-9]$')
+          - alegria_candidate_project is string
+          - alegria_candidate_project is search('^alegria-served-candidate-[0-9a-f]{8,40}$')
+        fail_msg: 'Refus : port 18093-18099 et nom de projet du candidat attendus.'
+        quiet: true
+
+    - name: Exiger le candidat prepare
+      ansible.builtin.stat:
+        path: '{{ alegria_preprod_root }}/{{ alegria_candidate_project }}/{{ item }}'
+      loop: [compose.yml, mailman.env]
+      register: alegria_candidate_files
+
+    - name: Refuser une bascule sans candidat complet
+      ansible.builtin.assert:
+        that: alegria_candidate_files.results | rejectattr('stat.exists') | list | length == 0
+        fail_msg: 'Refus : le candidat est incomplet ; rien n a ete bascule.'
+        quiet: true
+
+    - name: Exiger un candidat sain
+      ansible.builtin.command:
+        argv:
+          - docker
+          - inspect
+          - --format
+          - '{{ "{{" }}.State.Health.Status{{ "}}" }}'
+          - '{{ alegria_candidate_project }}-api-1'
+      register: alegria_candidate_health
+      changed_when: false
+      failed_when: false
+
+    - name: Refuser un candidat qui n est pas sain
+      ansible.builtin.assert:
+        that:
+          - alegria_candidate_health.rc == 0
+          - alegria_candidate_health.stdout | trim == 'healthy'
+        fail_msg: 'Refus : le conteneur du candidat n est pas sain. Rien n a ete bascule.'
+        quiet: true
+
+    - name: Exiger un candidat qui repond sur son port
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ alegria_port }}/health'
+        status_code: 200
+        return_content: false
+        timeout: 10
+
+    - name: Poser l outil de bascule sur l hote
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/../preproduction/served_edge.py'
+        dest: '{{ alegria_staging }}/served_edge.py'
+        mode: '0600'
+        owner: root
+        group: root
+
+    - name: Basculer les trois amonts sous verrou
+      ansible.builtin.command:
+        argv:
+          - flock
+          - -w
+          - '30'
+          - '{{ alegria_lock }}'
+          - python3
+          - '{{ alegria_staging }}/served_edge.py'
+          - switch
+          - --file
+          - '{{ alegria_caddyfile }}'
+          - --port
+          - '{{ alegria_port | string }}'
+          - --backup
+          - '{{ alegria_preprod_root }}'
+      register: alegria_switch
+      changed_when: true
+
+    - name: Recharger Caddy
+      ansible.builtin.command:
+        argv: [systemctl, reload, caddy]
+      changed_when: true
+
+    - name: Verifier les trois hotes en HTTPS
+      ansible.builtin.uri:
+        url: 'https://{{ item }}/health'
+        status_code: 200
+        return_content: false
+        timeout: 15
+      loop: '{{ alegria_hosts }}'
+      delegate_to: localhost
+      register: alegria_hosts_health
+
+    - name: Rapporter la bascule
+      ansible.builtin.debug:
+        msg: '{{ alegria_switch.stdout_lines }} / trois hotes en 200 sur /health'
+  rescue:
+    - name: Restaurer le Caddyfile precedent
+      ansible.builtin.command:
+        argv:
+          - flock
+          - -w
+          - '30'
+          - '{{ alegria_lock }}'
+          - python3
+          - '{{ alegria_staging }}/served_edge.py'
+          - rollback
+          - --file
+          - '{{ alegria_caddyfile }}'
+          - --backup
+          - '{{ alegria_preprod_root }}'
+      register: alegria_rollback
+      failed_when: false
+
+    - name: Recharger Caddy apres restauration
+      ansible.builtin.command:
+        argv: [systemctl, reload, caddy]
+      failed_when: false
+
+    - name: Declarer la bascule annulee
+      ansible.builtin.fail:
+        msg: >-
+          Bascule annulee, Caddyfile precedent restaure et Caddy recharge.
+          Detail : {{ alegria_rollback.stdout_lines | default(['restauration non confirmee']) }}

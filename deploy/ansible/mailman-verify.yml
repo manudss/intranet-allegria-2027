@@ -58,18 +58,32 @@
           - python3
           - -c
           - |
-            import urllib.error, urllib.request
+            import base64, os, urllib.error, urllib.request
+
+            user = os.environ.get('MAILMAN_REST_USER', '')
+            secret = os.environ.get('MAILMAN_REST_PASSWORD', '')
+            if not user or not secret:
+                print('compte REST absent')
+                raise SystemExit(2)
+            auth = 'Basic ' + base64.b64encode(f'{user}:{secret}'.encode()).decode()
+            request = urllib.request.Request('http://127.0.0.1:8001/3.1/system/versions',
+                                             headers={'Authorization': auth})
             try:
-                print(urllib.request.urlopen('http://127.0.0.1:8001/3.1/system/versions', timeout=5).status)
+                print(urllib.request.urlopen(request, timeout=5).status)
             except urllib.error.HTTPError as status:
                 print(status.code)
       register: alegria_mailman_rest
       changed_when: false
 
-    - name: Exiger une REST qui repond
+    # Authentifie avec le compte REST du conteneur : un mot de passe faux ne se voit pas
+    # a la forme, seulement au 401. C'est cette verification qui ferme le trou entre le
+    # mot de passe du noyau et celui qu'on injectera dans la preprod.
+    - name: Exiger une REST qui accepte le compte configure
       ansible.builtin.assert:
-        that: (alegria_mailman_rest.stdout | trim) in ['200', '401']
-        fail_msg: 'Refus : la REST Mailman ne repond pas dans le reseau interne.'
+        that: (alegria_mailman_rest.stdout | trim) == '200'
+        fail_msg: >-
+          Refus : la REST Mailman n'accepte pas le compte configure dans le conteneur
+          (statut {{ alegria_mailman_rest.stdout | trim }}).
         quiet: true
 
     # Inventaire en lecture seule du noyau, pour ne jamais ecraser des listes creees a la

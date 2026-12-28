@@ -45,5 +45,7 @@ export class MailingListGrants1793000000000 implements MigrationInterface {
   }
 
   /** Aucune descente ne retire de droits peut-être nécessaires à l'application en service. */
-  async down(): Promise<void> {}
+  async down(): Promise<void> {
+    await Promise.resolve();
+  }
 }

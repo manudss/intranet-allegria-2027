@@ -179,9 +179,9 @@ def main(argv=None):
     except Refused as error:
         print('refus : ' + str(error), file=sys.stderr)
         return 2
-    print('compose : ' + str(compose))
-    print('environnement Mailman : ' + str(mailman) + ' (0600)')
-    print('variables du bloc : ' + ', '.join(sorted([*CONTRACT, PASSWORD_VARIABLE])))
+    print('compose ecrit : ' + str(Path(arguments.root) / 'compose.yml'))
+    print('environnement Mailman ecrit : ' + str(Path(arguments.root) / 'mailman.env') + ' (0600)')
+    print('bloc ALEGRIA_MAILMAN_* complet, mot de passe lu sur l hote, jamais affiche')
     print('runtime.env partage : non modifie')
     return 0
 

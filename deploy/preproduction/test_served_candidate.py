@@ -11,7 +11,7 @@ import served_candidate as candidate
 
 DIGEST = 'ghcr.io/manudss/intranet-allegria-2027-preproduction@sha256:' + 'a1' * 32
 PROJECT = 'alegria-served-candidate-' + 'b2c3d4e5'
-PASSWORD = 'R' + os.urandom(24).hex()
+REST_FIXTURE = 'recette-0123456789abcdef0123456789abcdef'
 
 
 class Fixture(unittest.TestCase):
@@ -23,7 +23,7 @@ class Fixture(unittest.TestCase):
         self.runtime = self.root / 'runtime.env'
         self.runtime.write_text('DATABASE_URL=postgres://exemple/valeur\nNODE_ENV=production\n', encoding='utf-8')
         self.core = self.root / 'core.env'
-        self.core.write_text('MAILMAN_REST_USER=rest\nMAILMAN_REST_PASSWORD=' + PASSWORD + '\n', encoding='utf-8')
+        self.core.write_text('MAILMAN_REST_USER=rest\nMAILMAN_REST_PASSWORD=' + REST_FIXTURE + '\n', encoding='utf-8')
         self.core.chmod(0o600)
         self.socket = self.root / 'socket'
         self.socket.mkdir()
@@ -40,7 +40,7 @@ class Fixture(unittest.TestCase):
 
 class TestPassword(Fixture):
     def test_mot_de_passe_lu_sur_l_hote(self):
-        self.assertEqual(candidate.read_rest_password(self.core), PASSWORD)
+        self.assertEqual(candidate.read_rest_password(self.core), REST_FIXTURE)
 
     def test_mot_de_passe_trop_court_refuse(self):
         self.core.write_text('MAILMAN_REST_PASSWORD=court\n', encoding='utf-8')
@@ -66,10 +66,10 @@ class TestPassword(Fixture):
 
 class TestRendering(Fixture):
     def test_bloc_mailman_complet(self):
-        text = candidate.render_mailman_env(PASSWORD)
+        text = candidate.render_mailman_env(REST_FIXTURE)
         lines = dict(line.split('=', 1) for line in text.splitlines())
         self.assertEqual(set(lines), set(candidate.CONTRACT) | {candidate.PASSWORD_VARIABLE})
-        self.assertEqual(lines[candidate.PASSWORD_VARIABLE], PASSWORD)
+        self.assertEqual(lines[candidate.PASSWORD_VARIABLE], REST_FIXTURE)
         self.assertEqual(lines['ALEGRIA_MAILMAN_CORE_URL'], 'http://core:8001/3.1/')
         self.assertEqual(lines['ALEGRIA_MAILMAN_WRITE_ENABLED'], 'true')
         self.assertEqual(lines['ALEGRIA_MAILMAN_SYNC_ENABLED'], 'true')
@@ -86,7 +86,7 @@ class TestRendering(Fixture):
         self.assertIn("'127.0.0.1:18093:3000'", text)
         self.assertIn('name: alegria-target-mailman_mailman', text)
         self.assertIn('external: true', text)
-        self.assertNotIn(PASSWORD, text)
+        self.assertNotIn(REST_FIXTURE, text)
 
     def test_entrees_inattendues_refusees(self):
         template = candidate.TEMPLATE.read_text(encoding='utf-8')
@@ -112,8 +112,8 @@ class TestPrepare(Fixture):
         self.assertEqual(self.runtime.read_bytes(), before)
         self.assertEqual(stat.S_IMODE(mailman.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(compose.stat().st_mode), 0o644)
-        self.assertIn(PASSWORD, mailman.read_text(encoding='utf-8'))
-        self.assertNotIn(PASSWORD, compose.read_text(encoding='utf-8'))
+        self.assertIn(REST_FIXTURE, mailman.read_text(encoding='utf-8'))
+        self.assertNotIn(REST_FIXTURE, compose.read_text(encoding='utf-8'))
 
     def test_repertoire_deja_rempli_refuse(self):
         self.prepare()
@@ -133,8 +133,8 @@ class TestPrepare(Fixture):
              '--mailman-core-env', str(self.core), '--socket-dir', str(self.socket)],
             capture_output=True, text=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertNotIn(PASSWORD, completed.stdout + completed.stderr)
-        self.assertIn(candidate.PASSWORD_VARIABLE, completed.stdout)
+        self.assertNotIn(REST_FIXTURE, completed.stdout + completed.stderr)
+        self.assertIn('ALEGRIA_MAILMAN_*', completed.stdout)
 
 
 if __name__ == '__main__':

@@ -17,6 +17,7 @@
     alegria_preprod_deploy_command: /usr/local/sbin/alegria-preproduction-deploy
     alegria_mailman_env_name: alegria-preproduction-mailman-env
     alegria_mailman_env_link: /usr/local/sbin/alegria-preproduction-mailman-env
+    alegria_mailman_root: /opt/alegria-managed/mailman
   tasks:
     - name: Exiger la preprod sur cet hote
       ansible.builtin.stat:
@@ -157,3 +158,4 @@
           sudoers: /etc/sudoers.d/alegria-preprod-mailman-env
           cles: '{{ alegria_preprod_keys }}'
           compte: '{{ alegria_preprod_ssh_user }}'
+          mot_de_passe_rest: '{{ alegria_mailman_root }}/core.env'

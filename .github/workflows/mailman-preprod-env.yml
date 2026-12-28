@@ -35,5 +35,4 @@ jobs:
           SSH_KEY: ${{ secrets.PREPROD_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.PREPROD_SSH_KNOWN_HOSTS }}
           MAILMAN_MODE: ${{ inputs.action }}
-          MAILMAN_REST_PASSWORD: ${{ secrets.ALEGRIA_MAILMAN_REST_PASSWORD }}
         run: bash .ci/alegria-release/ssh-mailman-env.sh

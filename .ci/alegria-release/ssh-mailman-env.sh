@@ -1,22 +1,19 @@
 #!/usr/bin/env bash
 # Ecrit ou retire le bloc Mailman de recette dans le runtime.env de preprod.
-# Un seul enregistrement JSON sur stdin de la commande forcee dediee : jamais d'argument,
-# donc le mot de passe REST n'apparait sur aucune ligne de commande (ni ps, ni journal sudo).
+# Un seul enregistrement JSON sur stdin de la commande forcee dediee : jamais d'argument.
+# Aucun secret ici : la commande lit le mot de passe REST du noyau sur l'hote.
 set -euo pipefail
 umask 077
 [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
 [[ "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && -n "$SSH_KEY" && -n "$SSH_KNOWN_HOSTS" ]]
 case "$MAILMAN_MODE" in
-  on)
-    [[ ${#MAILMAN_REST_PASSWORD} -ge 16 ]] || { echo 'Mot de passe REST absent ou trop court : bloc Mailman refuse.' >&2; exit 1; }
-    ;;
+  on) ;;
   off) ;;
   *)
     echo 'mailman_env doit valoir on ou off.' >&2
     exit 1
     ;;
 esac
-echo "::add-mask::$MAILMAN_REST_PASSWORD"
 ssh_dir=$(mktemp -d "$RUNNER_TEMP/ssh-mailman.XXXXXXXX")
 trap 'rm -rf -- "$ssh_dir"' EXIT
 printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
@@ -32,14 +29,14 @@ if mode == 'off':
     record = {'action': 'off'}
 else:
     # Valeurs imposees par le contrat de preprod : le domaine de recette, le noyau du
-    # reseau interne et le compte REST manage. Seul le mot de passe vient d'un secret.
+    # reseau interne et le compte REST manage. Le mot de passe n'est pas transmis : la
+    # commande forcee le lit dans l'environnement du noyau, sur l'hote.
     record = {'action': 'on', 'mailman': {
         'ALEGRIA_MAILMAN_MODE': 'preproduction',
         'ALEGRIA_MAILMAN_LIST_DOMAIN': 'test.liste.alegria2027.fr',
         'ALEGRIA_MAILMAN_STAGE_INSTANCE': 'recette',
         'ALEGRIA_MAILMAN_CORE_URL': 'http://core:8001/3.1/',
         'ALEGRIA_MAILMAN_CORE_USER': 'mailman-rest',
-        'ALEGRIA_MAILMAN_CORE_PASSWORD': os.environ['MAILMAN_REST_PASSWORD'],
         'ALEGRIA_MAILMAN_WRITE_ENABLED': 'true',
         'ALEGRIA_MAILMAN_SYNC_ENABLED': 'true',
         'ALEGRIA_MAILMAN_SYNC_INTERVAL_SECONDS': '60',
@@ -50,7 +47,6 @@ if len(raw) > 8192:
 with open(path, 'wb') as stream:
     stream.write(raw)
 PY
-unset MAILMAN_REST_PASSWORD
 ssh -F /dev/null -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
     -o UserKnownHostsFile="$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
     -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 \

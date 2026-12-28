@@ -25,6 +25,7 @@ BLOCK = {
     'ALEGRIA_MAILMAN_SYNC_ENABLED': 'true',
     'ALEGRIA_MAILMAN_SYNC_INTERVAL_SECONDS': '60',
 }
+SENT = {key: value for key, value in BLOCK.items() if key != 'ALEGRIA_MAILMAN_CORE_PASSWORD'}
 BASE = {'ALEGRIA_PREPROD_STRICT_DB': 'true', 'NEON_AUTH_DURABLE_CANARY': 'true', 'DATABASE_URL': 'postgresql://x'}
 TARGET = {'project': 'fictional'}
 
@@ -40,23 +41,29 @@ def parse(path):
 def refused(call, label):
     try:
         call()
-    except (ValueError, KeyError, TypeError, m.state.StateError):
+    except (ValueError, KeyError, TypeError, OSError, m.state.StateError):
         return
     raise AssertionError('accepte a tort : ' + label)
 
 
 def main():
-    # 1. Le contrat : bloc complet accepte, tout le reste refuse.
-    action, block = m.request({'action': 'on', 'mailman': dict(BLOCK)})
+    # 1. Le contrat : bloc complet accepte, tout le reste refuse. Le mot de passe REST
+    # n'est jamais transmis par l'appelant : il vient de l'hote, via host_rest_password.
+    real_host_password = m.host_rest_password
+    m.host_rest_password = lambda: BLOCK['ALEGRIA_MAILMAN_CORE_PASSWORD']
+    action, block = m.request({'action': 'on', 'mailman': dict(SENT)})
     assert action == 'on' and block == BLOCK
     assert m.request({'action': 'off'}) == ('off', {})
-    refused(lambda: m.request({'action': 'on', 'mailman': {**BLOCK, 'EN_PLUS': 'x'}}), 'cle en trop')
-    refused(lambda: m.request({'action': 'on', 'mailman': {k: v for k, v in BLOCK.items() if k != 'ALEGRIA_MAILMAN_CORE_URL'}}), 'bloc incomplet')
-    refused(lambda: m.request({'action': 'on', 'mailman': {**BLOCK, 'ALEGRIA_MAILMAN_CORE_PASSWORD': 'motdepasse-de-recette'}}), 'mot de passe d exemple')
-    refused(lambda: m.request({'action': 'on', 'mailman': {**BLOCK, 'ALEGRIA_MAILMAN_LIST_DOMAIN': 'alegria2027.fr'}}), 'mauvais domaine')
-    refused(lambda: m.request({'action': 'on', 'mailman': {**BLOCK, 'ALEGRIA_MAILMAN_WRITE_ENABLED': 'true', 'ALEGRIA_MAILMAN_SYNC_ENABLED': 'false'}}), 'ecriture sans boucle')
-    refused(lambda: m.request({'action': 'on', 'mailman': {**BLOCK, 'ALEGRIA_MAILMAN_STAGE_INSTANCE': 3}}), 'valeur non textuelle')
-    refused(lambda: m.request({'action': 'off', 'mailman': dict(BLOCK)}), 'bloc avec off')
+    refused(lambda: m.request({'action': 'on', 'mailman': {**SENT, 'EN_PLUS': 'x'}}), 'cle en trop')
+    refused(lambda: m.request({'action': 'on', 'mailman': {**SENT, 'ALEGRIA_MAILMAN_CORE_PASSWORD': BLOCK['ALEGRIA_MAILMAN_CORE_PASSWORD']}}), 'mot de passe transmis par l appelant')
+    refused(lambda: m.request({'action': 'on', 'mailman': {k: v for k, v in SENT.items() if k != 'ALEGRIA_MAILMAN_CORE_URL'}}), 'bloc incomplet')
+    m.host_rest_password = lambda: 'motdepasse-de-recette'
+    refused(lambda: m.request({'action': 'on', 'mailman': dict(SENT)}), 'mot de passe d exemple sur l hote')
+    m.host_rest_password = lambda: BLOCK['ALEGRIA_MAILMAN_CORE_PASSWORD']
+    refused(lambda: m.request({'action': 'on', 'mailman': {**SENT, 'ALEGRIA_MAILMAN_LIST_DOMAIN': 'alegria2027.fr'}}), 'mauvais domaine')
+    refused(lambda: m.request({'action': 'on', 'mailman': {**SENT, 'ALEGRIA_MAILMAN_WRITE_ENABLED': 'true', 'ALEGRIA_MAILMAN_SYNC_ENABLED': 'false'}}), 'ecriture sans boucle')
+    refused(lambda: m.request({'action': 'on', 'mailman': {**SENT, 'ALEGRIA_MAILMAN_STAGE_INSTANCE': 3}}), 'valeur non textuelle')
+    refused(lambda: m.request({'action': 'off', 'mailman': dict(SENT)}), 'bloc avec off')
     refused(lambda: m.request({'action': 'peut-etre'}), 'action inconnue')
     refused(lambda: m.request(['action']), 'enregistrement non objet')
 
@@ -121,7 +128,21 @@ def main():
     refused(lambda: m.stdin_object(io.BytesIO(b'{"action":"off","action":"on"}\n')), 'cle dupliquee')
     refused(lambda: m.stdin_object(io.BytesIO(b'{' + b'x' * m.LIMIT + b'}\n')), 'enregistrement trop grand')
 
-    print('OK: contrat mailman-env, ecriture atomique, sauvegarde, restauration et entree bornee.')
+    # 6. La lecture du mot de passe sur l'hote : fichier absent, court, duplique, refuse.
+    root = Path(tempfile.mkdtemp())
+    m.host_rest_password = real_host_password
+    m.MAILMAN_ROOT = root
+    m.trusted_dir = lambda path: path
+    m.trusted_file = lambda path: path
+    refused(lambda: m.host_rest_password(), 'fichier du noyau absent')
+    (root / 'core.env').write_text('MAILMAN_REST_PASSWORD=court\n')
+    refused(lambda: m.host_rest_password(), 'mot de passe trop court sur l hote')
+    (root / 'core.env').write_text('MAILMAN_REST_PASSWORD=Xk7-rouge-42-canard-9182\nMAILMAN_REST_PASSWORD=autre-valeur-42-9182\n')
+    refused(lambda: m.host_rest_password(), 'mot de passe duplique sur l hote')
+    (root / 'core.env').write_text('MAILMAN_REST_USER=mailman-rest\nMAILMAN_REST_PASSWORD=Xk7-rouge-42-canard-9182\n')
+    assert m.host_rest_password() == 'Xk7-rouge-42-canard-9182'
+
+    print('OK: contrat mailman-env, ecriture atomique, sauvegarde, restauration, entree bornee et mot de passe lu sur l hote.')
 
 
 if __name__ == '__main__':

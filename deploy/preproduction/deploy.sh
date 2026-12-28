@@ -55,4 +55,22 @@ if ! docker compose --env-file hosts.env up -d --wait --wait-timeout 120 api; th
   echo 'Health check failed. Review database compatibility before any rollback.' >&2
   exit 1
 fi
+# Rattachement idempotent au reseau du noyau Mailman. `docker compose up` recree le
+# conteneur api, donc un rattachement fait une seule fois a l'installation ne survit pas
+# au deploiement suivant : on le refait apres chaque demarrage reussi. Le reseau n'existe
+# que si la pile Mailman est installee ; sans lui, la preprod demarre normalement.
+mailman_network=alegria-target-mailman_mailman
+if docker network inspect "$mailman_network" >/dev/null 2>&1; then
+  api_container=$(docker compose --env-file hosts.env ps -q api)
+  if [[ -z "$api_container" ]]; then
+    echo 'Rattachement Mailman impossible : conteneur api introuvable apres le demarrage.' >&2
+    exit 1
+  fi
+  attached=$(docker network inspect "$mailman_network" \
+    --format '{{range $id, $container := .Containers}}{{$id}} {{end}}')
+  if [[ " $attached " != *" $api_container "* ]]; then
+    docker network connect "$mailman_network" "$api_container"
+    echo 'API de preprod rattachee au reseau du noyau Mailman.'
+  fi
+fi
 printf 'Preproduction running: %s\n' "$sha"

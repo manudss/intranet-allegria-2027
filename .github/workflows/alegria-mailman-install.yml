@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check = valide sans hote ; install = applique ; verify = controle ; bootstrap = pose la cle dediee"
+        description: "check = valide sans hote ; install = applique ; verify = controle ; bootstrap = pose la cle dediee ; env-install = installe la commande forcee du bloc Mailman de preprod"
         type: choice
-        options: [check, install, verify, bootstrap]
+        options: [check, install, verify, bootstrap, env-install]
         default: check
       core_image:
         description: 'Image du noyau, epinglee par empreinte. Par defaut celle du lot revu ; requise sauf en mode bootstrap.'
@@ -251,6 +251,14 @@ jobs:
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/mailman.yml \
             --extra-vars "@$RUNNER_TEMP/mailman-vars.json" \
             --extra-vars "alegria_mailman_pull=${{ inputs.pull_images == 'yes' }}"
+
+      # Installe la commande forcee qui ecrit le bloc Mailman de la preprod de recette, et
+      # sa ligne de cle derivee de celle du deploiement. Idempotent : relancer ne change rien.
+      - name: Installer la commande forcee du bloc Mailman de preprod
+        if: inputs.mode == 'env-install'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-mailman-env-install.yml
 
       - name: Verify the installed stack, read-only
         if: inputs.mode == 'verify'

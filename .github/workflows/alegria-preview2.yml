@@ -3,6 +3,10 @@ name: Alegria /preview2 (second Render)
 on:
   issue_comment:
     types: [created]
+  # Regle A : la preview vit tant que la PR est ouverte. La fermeture de la PR declenche
+  # le balayage qui supprime les services Render et les branches Neon de cette PR.
+  pull_request_target:
+    types: [closed]
 
 permissions: {}
 
@@ -201,7 +205,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREVIEW2_CREATED_SERVICE: ${{ steps.render.outputs.id }}
           PREVIEW2_CREATED_BRANCH: ${{ steps.neon.outputs.id }}
-          PREVIEW2_EXPIRES: ${{ steps.neon.outputs.expires }}
         run: node scripts/alegria-preview2.mjs publish
       - name: Make the verified links downloadable before the lease ends
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -212,20 +215,46 @@ jobs:
           path: ${{ runner.temp }}/alegria-preview2-verified-links.md
           if-no-files-found: error
           retention-days: 1
-      - name: Keep the service until the PR changes, closes or the verified TTL expires
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PREVIEW2_EXPIRES: ${{ steps.neon.outputs.expires }}
-        run: node scripts/alegria-preview2.mjs lease
+      # Pas de minuteur : une preview publiee survit a la fin du run et n'est retiree
+      # qu'a la fermeture de la PR. Le nettoyage ne joue donc que si le run n'a pas
+      # publie de preview saine (echec ou annulation), pour ne rien laisser d'orphelin.
       - name: Delete and verify the exact Render service created by this run
-        if: always() && steps.render.outputs.id != ''
+        if: (failure() || cancelled()) && steps.render.outputs.id != ''
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
           PREVIEW2_CREATED_SERVICE: ${{ steps.render.outputs.id }}
         run: node scripts/alegria-preview2.mjs render-cleanup
       - name: Delete and verify the exact Neon branch created by this run
-        if: always() && steps.neon.outputs.id != ''
+        if: (failure() || cancelled()) && steps.neon.outputs.id != ''
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           PREVIEW2_CREATED_BRANCH: ${{ steps.neon.outputs.id }}
         run: node scripts/alegria-preview2.mjs neon-cleanup
+
+  # Fermeture d'une PR interne : supprime les previews de cette PR, par prefixe de nom.
+  # Le job lit le fichier de travail de la branche par defaut, jamais le code de la PR.
+  close-sweep:
+    if: >-
+      github.event_name == 'pull_request_target' && github.event.action == 'closed' &&
+      github.repository == 'manudss/intranet-allegria-2027' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: alegria-preview2
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the default branch (trusted code)
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Sweep this PR preview services and Neon branches
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_LYAM_PREVIEW_API_KEY }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: node scripts/alegria-preview2.mjs sweep

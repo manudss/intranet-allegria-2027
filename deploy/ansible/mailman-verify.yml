@@ -4,6 +4,8 @@
 - name: Verifier la pile Mailman installee
   hosts: alegria
   gather_facts: false
+  # Lecture seule, mais les fichiers du compose sont root 0600.
+  become: true
   any_errors_fatal: true
   serial: 1
   tasks:

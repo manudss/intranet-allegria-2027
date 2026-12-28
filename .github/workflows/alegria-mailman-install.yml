@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          python3 - "$RUNNER_TEMP/mailman-input.json" <<'PY'
+          python3 - "$RUNNER_TEMP/mailman-input.json" "$RUNNER_TEMP/mailman-vars.json" <<'PY'
           import json
           import os
           import sys
@@ -84,6 +84,10 @@ jobs:
           }
           with open(sys.argv[1], 'w', encoding='utf-8') as stream:
               json.dump(spec, stream)
+          # Les playbooks attendent une seule variable `alegria_mailman` : le meme plan est
+          # donc relu sous cette cle. La validation, elle, continue de lire la forme plate.
+          with open(sys.argv[2], 'w', encoding='utf-8') as stream:
+              json.dump({'alegria_mailman': spec}, stream)
           PY
         env:
           INPUT_PORT: ${{ inputs.port }}
@@ -243,7 +247,7 @@ jobs:
         run: |
           set -euo pipefail
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/mailman.yml \
-            --extra-vars "@$RUNNER_TEMP/mailman-input.json" \
+            --extra-vars "@$RUNNER_TEMP/mailman-vars.json" \
             --extra-vars "alegria_mailman_pull=${{ inputs.pull_images == 'yes' }}"
 
       - name: Verify the installed stack, read-only
@@ -251,8 +255,8 @@ jobs:
         run: |
           set -euo pipefail
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/mailman-verify.yml \\
-            --extra-vars "@$RUNNER_TEMP/mailman-input.json"
+            --extra-vars "@$RUNNER_TEMP/mailman-vars.json"
 
       - name: Remove the temporary identity
         if: always()
-        run: rm -rf "$RUNNER_TEMP/ssh" "$RUNNER_TEMP/mailman-input.json" "$RUNNER_TEMP/plan.json"
+        run: rm -rf "$RUNNER_TEMP/ssh" "$RUNNER_TEMP/mailman-input.json" "$RUNNER_TEMP/mailman-vars.json" "$RUNNER_TEMP/plan.json"

@@ -98,8 +98,10 @@ def mail_capture(images, port, root):
 
 
 def mailman(images, port, root):
+    # Aucun port publie, pas meme en boucle locale : le REST n'est joignable que dans le
+    # reseau interne, par le nom `core`. L'operateur passe par `docker compose exec`
+    # (voir mailman-verify.yml). Le port du plan reste reserve, il n'ouvre rien.
     core = {**base(images['core']),
-            'ports': [f'127.0.0.1:{port}:8001'],
             'env_file': [{'path': f'{root}/core.env', 'format': 'raw'}],
             'depends_on': ['database'],
             'volumes': ['core-var:/opt/mailman/var'],
@@ -110,8 +112,8 @@ def mailman(images, port, root):
                 'networks': ['mailman'],
                 'healthcheck': {'test': ['CMD-SHELL', 'pg_isready -U mailman'], 'interval': '5s',
                                 'timeout': '3s', 'retries': 12}}
-    # Only the REST API is reachable, and only from the host loopback. LMTP stays on the
-    # internal network, no SMTP port is published, and the network has no route out.
+    # Nothing is published on the host: LMTP stays on the internal network, no SMTP port
+    # is opened, and the network has no route out.
     return {'services': {'core': core, 'database': database},
             'volumes': {'core-var': {}, 'mailman-db': {}},
             'networks': {'mailman': {'internal': True}}}

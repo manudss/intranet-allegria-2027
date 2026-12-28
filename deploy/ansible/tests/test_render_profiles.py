@@ -50,8 +50,8 @@ class TestProfiles(unittest.TestCase):
         mail = render(fixture())['mailman']
         self.assertEqual(set(mail['services']), {'core', 'database'})
         published = [port for service in mail['services'].values() for port in service.get('ports', [])]
-        # Seule l'API REST est joignable, et seulement depuis la boucle locale de l'hote.
-        self.assertEqual(published, ['127.0.0.1:19113:8001'])
+        # Rien n'est publie sur l'hote : le REST n'est joignable que dans le reseau interne.
+        self.assertEqual(published, [])
         # Reseau interne : aucune route sortante, donc aucun relais possible.
         self.assertEqual(mail['networks'], {'mailman': {'internal': True}})
         self.assertTrue(mail['networks']['mailman']['internal'])

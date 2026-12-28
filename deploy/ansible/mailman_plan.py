@@ -121,7 +121,8 @@ def plan(spec):
                           for service in ('core', 'database')],
             'network': f'{PROJECT}_mailman',
             # Le noyau versionne son API sous /3.1/ ; la racine repond 404.
-            'rest_health': f'http://127.0.0.1:{port}/3.1/system/versions',
+            # Le noyau ne publie aucun port : cette adresse ne vit que dans le reseau interne.
+            'rest_health': 'http://core:8001/3.1/system/versions',
             'api_container': api_container}
 
 

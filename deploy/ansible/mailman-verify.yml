@@ -1,6 +1,8 @@
 ---
 # Verification en lecture seule de la pile Mailman installee : ne change rien sur l'hote.
-# Entrees : alegria_mailman.port, alegria_mailman.env.database (POSTGRES_USER, POSTGRES_DB).
+# Entrees : alegria_mailman.env.database (POSTGRES_USER, POSTGRES_DB).
+# Le noyau ne publie aucun port : le REST se verifie depuis le reseau interne, par le
+# conteneur lui-meme, jamais depuis la boucle locale de l'hote.
 - name: Verifier la pile Mailman installee
   hosts: alegria
   gather_facts: false
@@ -13,10 +15,9 @@
       ansible.builtin.assert:
         that:
           - alegria_mailman is mapping
-          - alegria_mailman.port is defined
           - alegria_mailman.env.database.POSTGRES_USER is defined
           - alegria_mailman.env.database.POSTGRES_DB is defined
-        fail_msg: 'Refus : la verification demande le port et la base configures.'
+        fail_msg: 'Refus : la verification demande la base configuree.'
         quiet: true
 
     - name: Lire l'etat des conteneurs
@@ -42,13 +43,34 @@
         fail_msg: 'Refus : un service de la pile Mailman n''est pas en marche.'
         quiet: true
 
-    - name: Interroger la REST en boucle locale
-      ansible.builtin.uri:
-        url: 'http://127.0.0.1:{{ alegria_mailman.port }}/3.1/system/versions'
-        status_code: [200, 401]
-        return_content: false
+    - name: Interroger la REST depuis le reseau interne
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/docker
+          - compose
+          - -p
+          - alegria-target-mailman
+          - -f
+          - '{{ alegria_mailman_root }}/compose.yml'
+          - exec
+          - -T
+          - core
+          - python3
+          - -c
+          - |
+            import urllib.error, urllib.request
+            try:
+                print(urllib.request.urlopen('http://127.0.0.1:8001/3.1/system/versions', timeout=5).status)
+            except urllib.error.HTTPError as status:
+                print(status.code)
       register: alegria_mailman_rest
       changed_when: false
+
+    - name: Exiger une REST qui repond
+      ansible.builtin.assert:
+        that: (alegria_mailman_rest.stdout | trim) in ['200', '401']
+        fail_msg: 'Refus : la REST Mailman ne repond pas dans le reseau interne.'
+        quiet: true
 
     - name: Lister les ports en ecoute
       ansible.builtin.command:
@@ -102,7 +124,7 @@
         msg:
           services: '{{ alegria_mailman_ps.stdout_lines | map("from_json") | map(attribute="Service") | list }}'
           etats: '{{ alegria_mailman_ps.stdout_lines | map("from_json") | map(attribute="State") | list }}'
-          rest_status: '{{ alegria_mailman_rest.status }}'
+          rest_status: '{{ alegria_mailman_rest.stdout | trim }}'
           ports_smtp: 'aucun'
           reseau_interne: true
           listes_dans_le_noyau: '{{ alegria_mailman_lists.stdout | trim }}'

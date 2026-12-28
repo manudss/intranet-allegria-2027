@@ -66,16 +66,16 @@ class TestMailmanPlan(unittest.TestCase):
         self.assertEqual(set(compose['services']), {'core', 'database'})
         self.assertEqual(result['project'], 'alegria-target-mailman')
         self.assertEqual(result['network'], 'alegria-target-mailman_mailman')
-        self.assertEqual(result['rest_health'], 'http://127.0.0.1:19113/3.1/system/versions')
+        self.assertEqual(result['rest_health'], 'http://core:8001/3.1/system/versions')
         self.assertEqual(compose['networks'], {'mailman': {'internal': True}})
         self.assertEqual(set(compose['volumes']), {'core-var', 'mailman-db'})
         for service in compose['services'].values():
             self.assertEqual(service['pull_policy'], 'never')
         published = [port for service in compose['services'].values() for port in service.get('ports', [])]
-        self.assertEqual(published, ['127.0.0.1:19113:8001'])
+        # Rien n'est publie sur l'hote, pas meme en boucle locale : le REST ne vit que
+        # dans le reseau interne, ou l'API applicative l'atteint par le nom du service.
+        self.assertEqual(published, [])
         self.assertNotIn('ports', compose['services']['database'])
-        for forbidden in ('25', '465', '587', '8024'):
-            self.assertFalse(any(port.endswith(':' + forbidden) for port in published))
         self.assertEqual([entry['path'] for entry in result['env_files']],
                          ['/opt/alegria-managed/mailman/core.env',
                           '/opt/alegria-managed/mailman/database.env'])

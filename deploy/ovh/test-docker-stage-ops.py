@@ -11,6 +11,8 @@ def fake(label,args,timeout,env):
     record.append((label,args,timeout,env))
     if label=='pinned image inspection': return f'{manifest} linux/amd64 {source} '+json.dumps([ref])+'\n'
     if 'probe' in label or 'migration' in label: return '{}'
+    if label=='read the Mailman network': return m.MAILMAN_NETWORK+'\n'
+    if label=='read the Mailman network members': return json.dumps({'id1':{'Name':'un-autre-conteneur'}})
     return ''
 engine=m.Engine(Path('/var/lib/fixture'),fake)
 engine.pull(ref)
@@ -37,6 +39,9 @@ assert '/var/lib/fixture/migration.env' in args['read-only DB probe'][1]
 assert args['first migration'][0][-1]=='/app/scripts/migrate-ovh-auth-durable.cjs'
 assert 'alegria-preproduction-next-123456789a-bootstrap-db' in args['first migration'][0]
 assert 'OVH_AUTH_SOURCE_COMMIT='+source in args['first migration'][0]
-assert record[-1][3]['ALEGRIA_CANDIDATE_ORIGIN']=='https://fixture.invalid'
+start=[entry for entry in record if entry[0]=='isolated Compose start'][0]
+assert start[3]['ALEGRIA_CANDIDATE_ORIGIN']=='https://fixture.invalid'
+attach=[entry for entry in record if entry[0]=='attach the candidate to the Mailman network']
+assert len(attach)==1 and attach[0][1][-2:]==(m.MAILMAN_NETWORK,'alegria-preproduction-next-123456789a-api-1'), attach
 assert '--no-build' in args['isolated Compose start'][0] and 'never' in args['isolated Compose start'][0]
 print('OK: fixed no-build argv, restricted jobs, roles and immutable pulls without issuing Docker commands.')

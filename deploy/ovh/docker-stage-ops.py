@@ -17,6 +17,7 @@ ROLE_STATE={'runtime','before-migration','after-migration','seed-status'}
 PROJECT=re.compile(r'alegria-preproduction-next-[0-9a-f]{10}\Z')
 SHA=re.compile(r'[0-9a-f]{40}\Z')
 DIGEST=re.compile(r'sha256:[0-9a-f]{64}\Z')
+MAILMAN_NETWORK='alegria-target-mailman_mailman'
 
 
 class EngineError(RuntimeError):
@@ -134,3 +135,19 @@ class Engine:
                '-f',path_ok(self.root/'compose.preproduction.yml'))
         self.invoke('isolated Compose config',(*flags,'config','--quiet'),15,env)
         self.invoke('isolated Compose start',(*flags,'up','-d','--wait','--wait-timeout','120','--no-build','--pull','never','api'),150,env)
+        self.attach_mailman(project)
+
+    def attach_mailman(self,project):
+        # Compose ne declare pas le reseau du noyau Mailman, et un conteneur recree perd
+        # tout rattachement fait a la main : le lien est donc refait a chaque demarrage,
+        # et seulement quand le reseau existe, pour ne pas bloquer une preprod sans Mailman.
+        need(PROJECT.fullmatch(project),'invalid dedicated project')
+        listed=self.call('read the Mailman network',(*DOCKER,'network','ls','--filter','name=^'+MAILMAN_NETWORK+'$','--format','{{.Name}}'),15,BASE_ENV).strip()
+        if listed!=MAILMAN_NETWORK:
+            return False
+        members=self.call('read the Mailman network members',(*DOCKER,'network','inspect','--format','{{json .Containers}}',MAILMAN_NETWORK),15,BASE_ENV)
+        names={entry.get('Name') for entry in json.loads(members).values()}
+        if f'{project}-api-1' in names:
+            return True
+        self.call('attach the candidate to the Mailman network',(*DOCKER,'network','connect',MAILMAN_NETWORK,f'{project}-api-1'),30,BASE_ENV)
+        return True

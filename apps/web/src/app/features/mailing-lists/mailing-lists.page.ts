@@ -542,18 +542,25 @@ export class MailingListsPage {
   protected async reload() {
     this.loading.set(true);
     this.error.set(false);
+    // Les deux lectures partent ensemble ; l'etat de la boucle est un complement, il ne peut
+    // jamais empecher la page de s'afficher ni la rendre muette s'il manque.
+    void this.refreshSync();
     try {
-      const [data, sync] = await Promise.all([
-        firstValueFrom(this.api.overview()),
-        firstValueFrom(this.api.syncStatus()).catch(() => null),
-      ]);
+      const data = await firstValueFrom(this.api.overview());
       this.overview.set(data);
-      this.syncState.set(sync);
       this.candidate.set(data.candidates[0]?.teamId ?? null);
     } catch {
       this.error.set(true);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  private async refreshSync() {
+    try {
+      this.syncState.set(await firstValueFrom(this.api.syncStatus()));
+    } catch {
+      this.syncState.set(null);
     }
   }
 

@@ -92,7 +92,8 @@ async function render(data: MailingListOverview = overview, sync: MailingListSyn
   const http = TestBed.inject(HttpTestingController);
   fixture.detectChanges();
   http.expectOne('/api/mailing-lists').flush(data);
-  http.expectOne('/api/mailing-lists/runs').flush(sync);
+  await fixture.whenStable();
+  for (const request of http.match('/api/mailing-lists/runs')) request.flush(sync);
   await fixture.whenStable();
   fixture.detectChanges();
   return { fixture, http, text: () => fixture.nativeElement.textContent as string };
@@ -154,7 +155,7 @@ describe('Écran des listes de diffusion', () => {
     request.flush({ id: 4, localPart: 'alegria-accueil-cars' });
     await fixture.whenStable();
     http.expectOne('/api/mailing-lists').flush(overview);
-    http.expectOne('/api/mailing-lists/runs').flush(runningLoop);
+    for (const request of http.match('/api/mailing-lists/runs')) request.flush(runningLoop);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(text()).toContain('Liste créée : alegria-accueil-cars');
@@ -226,7 +227,7 @@ describe('Écran des listes de diffusion', () => {
     request.flush({ runId: 7, lists: 2 });
     await fixture.whenStable();
     http.expectOne('/api/mailing-lists').flush(open);
-    http.expectOne('/api/mailing-lists/runs').flush(runningLoop);
+    for (const request of http.match('/api/mailing-lists/runs')) request.flush(runningLoop);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(text()).toContain('Reconstruction demandée pour 2 liste(s)');

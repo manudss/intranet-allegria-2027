@@ -17,6 +17,9 @@
  *  7. une base neuve, migrée de zéro, converge vers les mêmes 19 listes.
  */
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import type { DataSource, QueryRunner } from 'typeorm';
 import { MailingLists1792600000000 } from './database/migrations/1792600000000-MailingLists';
@@ -223,7 +226,9 @@ function dataSourceFor(db: PGlite): DataSource {
 
 /** Base de banc : schéma bénévole minimal, organigramme réel, puis la vraie migration. */
 async function bench(options: { withOrganization?: boolean } = {}): Promise<Bench> {
-  const db = new PGlite();
+  // Base sur disque dans un dossier temporaire : deux bases en memoire et un noyau ne tiennent
+  // pas dans la memoire du banc.
+  const db = new PGlite(mkdtempSync(join(tmpdir(), 'alegria-reference-db-')));
   await db.exec(`
     CREATE TABLE volunteer_teams(id int PRIMARY KEY, name text NOT NULL, code text NOT NULL,
       organization_kind text, parent_team_id int REFERENCES volunteer_teams(id), "isActive" bool NOT NULL);
@@ -275,8 +280,9 @@ function report(label: string, detail: unknown = {}) {
 }
 
 async function run() {
-  const domain = await api('POST', 'domains', { mail_host: DOMAIN });
-  assert.ok([201, 400].includes(domain.status), `domain: ${domain.status}`);
+  // Le noyau demarre sans aucun domaine declare : c'est l'etat d'une pile fraichement
+  // installee, et c'est l'adaptateur qui doit le declarer avant d'ecrire.
+  assert.equal((await api('GET', `domains/${DOMAIN}`)).status, 404, 'the core must start with no domain');
 
   // 1. La migration crée les 19 listes, sans doublon.
   const first = await bench();
@@ -400,6 +406,8 @@ async function run() {
   report('6. Tout recreer', { reconciled: rebuilt.reconciled });
 
   // 7. Base neuve, migrée de zéro : la même cible converge sans rien réécrire.
+  // La première base est fermée : deux bases en mémoire et un noyau ne tiennent pas ensemble.
+  await first.db.close();
   const replay = await bench();
   const replayOverview = await replay.service.overview();
   assert.deepEqual(replayOverview.totals, { configured: 19, enabled: 0, ready: 19, blocked: 0 });
@@ -417,7 +425,6 @@ async function run() {
   assert.equal(status.lastStatus, 'ok');
 
   await replay.db.close();
-  await first.db.close();
   report('OK', { listes: 19, etapes: 7 });
 }
 

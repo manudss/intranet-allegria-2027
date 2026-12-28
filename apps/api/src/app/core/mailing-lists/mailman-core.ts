@@ -45,6 +45,8 @@ export class MailmanCore {
   private readonly domain: string;
   private readonly mode: MailingListMode;
   private readonly stagePrefix: string | null;
+  /** Le domaine n'est declare qu'une fois par instance : un passage de synchronisation, pas une liste. */
+  private domainReady = false;
 
   constructor(
     options: MailmanCoreOptions,
@@ -199,7 +201,25 @@ export class MailmanCore {
     await this.applyRoster(spec);
   }
 
+  /**
+   * Un noyau neuf ne connait aucun domaine, et sans domaine declare toute creation de liste
+   * echoue : les 19 listes sont refusees sur une pile fraichement installee. On declare donc le
+   * seul domaine configure avant d'ecrire, ce qui rend « tout recreer » rejouable depuis un noyau
+   * vide sans etape manuelle.
+   */
+  private async ensureDomain(): Promise<void> {
+    if (this.domainReady) return;
+    const reply = await this.call('GET', `domains/${encodeURIComponent(this.domain)}`, [200, 404]);
+    await reply.body?.cancel();
+    if (reply.status === 404) {
+      const created = await this.call('POST', 'domains', [201], { mail_host: this.domain });
+      await created.body?.cancel();
+    }
+    this.domainReady = true;
+  }
+
   private async applyRoster(spec: MailingListSpec) {
+    await this.ensureDomain();
     const list = this.list(spec.address);
     let operations = planRoster(spec, []);
     const reply = await this.call('GET', list.resource, [200, 404]);

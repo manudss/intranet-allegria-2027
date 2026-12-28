@@ -14,6 +14,8 @@ type Member = {
 /** Petit noyau Mailman en memoire : listes, roster, membres. Aucun reseau. */
 function fakeMailman() {
   const lists = new Map<string, Member[]>();
+  const domains = new Set<string>();
+  const domainCalls = { get: 0, post: 0 };
   let counter = 0;
   const nextId = () => (++counter).toString(16).padStart(32, '0');
   const handler = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -24,6 +26,18 @@ function fakeMailman() {
     const body = init?.body
       ? (Object.fromEntries(new URLSearchParams(String(init.body))) as Record<string, string>)
       : ({} as Record<string, string>);
+    const domainPath = path.match(/^domains\/(.+)$/);
+    if (method === 'GET' && domainPath) {
+      domainCalls.get += 1;
+      return domains.has(decodeURIComponent(domainPath[1]))
+        ? new Response('{}', { status: 200 })
+        : new Response(null, { status: 404 });
+    }
+    if (method === 'POST' && path === 'domains') {
+      domainCalls.post += 1;
+      domains.add(String(body.mail_host));
+      return new Response(null, { status: 201 });
+    }
     const listPath = path.match(/^lists\/([^/]+)$/);
     if (method === 'GET' && listPath) {
       const id = decodeURIComponent(listPath[1]);
@@ -83,7 +97,7 @@ function fakeMailman() {
     }
     return new Response(null, { status: 500 });
   };
-  return { handler, lists };
+  return { handler, lists, domains, domainCalls };
 }
 
 const spec: MailingListSpec = {
@@ -123,6 +137,22 @@ describe('Ecriture reelle du noyau Mailman', () => {
     // Rejouer ne cree ni ne duplique rien.
     await core.reconcile(complete);
     expect(fake.lists.get(spec.address.replace('@', '.')) ?? []).toHaveLength(members.length);
+  });
+
+  it('declare le domaine du noyau quand il manque, une seule fois par instance', async () => {
+    const fake = fakeMailman();
+    const core = new MailmanCore(configuration, fake.handler);
+    const manager = { email: 'responsable@example.org', delivery: 'regular' as const };
+    const complete: MailingListSpec = { ...spec, recipients: [...spec.recipients, manager] };
+
+    // Un noyau neuf ne connait aucun domaine : sans declaration, la creation de liste echoue.
+    await core.reconcile(complete);
+    expect(fake.domains.has(ALEGRIA_PRODUCTION_LIST_DOMAIN)).toBe(true);
+    expect(fake.domainCalls).toEqual({ get: 1, post: 1 });
+
+    // Le domaine est connu : plus aucune lecture ni ecriture de domaine sur les listes suivantes.
+    await core.reconcile(complete);
+    expect(fake.domainCalls).toEqual({ get: 1, post: 1 });
   });
 
   it('refuse un roster qui ne converge pas apres ecriture', async () => {

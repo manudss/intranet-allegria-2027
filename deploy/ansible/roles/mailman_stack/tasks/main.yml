@@ -306,15 +306,46 @@
         journaux: '{{ ((sans_base | replace(mot_de_passe_rest, "***")) if (mot_de_passe_rest | length) > 0 else sans_base)[-4000:] }}'
       when: alegria_mailman_probe.rc | default(1) != 0
 
+    # Le noyau sert son REST mais rien n'ecoute sur la boucle locale de l'hote : on
+    # rapporte les trois faits qui tranchent, sans aucun secret. Les liaisons de ports
+    # du conteneur disent si le moteur a applique le mapping ; le mapping declare dit
+    # si le fichier le porte ; les journaux disent si le REST ecoute dedans.
+    - name: Lire la fiche du conteneur du noyau, sans aucun secret
+      ansible.builtin.command:
+        argv: ['/usr/bin/docker', 'inspect', 'alegria-target-mailman-core-1']
+      register: alegria_mailman_inspect
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Relever les liaisons de ports appliquees au noyau
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3', '-c',
+               'import json,sys; d=json.load(sys.stdin)[0]; print("bindings=", d["HostConfig"]["PortBindings"], "applied=", d["NetworkSettings"]["Ports"])']
+        stdin: '{{ alegria_mailman_inspect.stdout | default("[]", true) }}'
+      register: alegria_mailman_bindings
+      changed_when: false
+      failed_when: false
+
     - name: Signaler un REST joignable dans le reseau mais pas sur l'hote
       ansible.builtin.debug:
-        msg: >-
-          Avertissement : le REST Mailman repond dans le conteneur du noyau, mais le port
-          loopback n'est pas publie sur l'hote (port publie : {{ port_publie }}).
-          Le conteneur applicatif l'atteint par le reseau interne ; l'acces operateur
-          depuis l'hote reste a corriger.
+        msg:
+          avertissement: >-
+            Le REST Mailman repond dans le conteneur du noyau, mais le port loopback
+            n'est pas publie sur l'hote (port publie : {{ port_publie }}). Le conteneur
+            applicatif l'atteint par le reseau interne ; l'acces operateur depuis l'hote
+            reste a corriger.
+          liaisons_appliquees: '{{ (alegria_mailman_bindings.stdout | default("", true) | trim) or "illisible" }}'
+          mapping_declare: '{{ (alegria_mailman_declared.stdout | default("", true) | trim) or "illisible" }}'
+          conteneurs: '{{ alegria_mailman_ps.stdout_lines | default([], true) | join(" | ") }}'
+          journaux: '{{ journaux }}'
       vars:
         port_publie: '{{ (alegria_mailman_port_after.stdout | default("", true) | trim) if (alegria_mailman_port_after.stdout | default("", true) | trim is match("^[^:]+:[1-9][0-9]*$")) else "aucun" }}'
+        brut: '{{ alegria_mailman_logs.stdout | default("", true) }}'
+        mot_de_passe_base: '{{ alegria_mailman.env.database.POSTGRES_PASSWORD | default("", true) }}'
+        mot_de_passe_rest: '{{ alegria_mailman.env.core.MAILMAN_REST_PASSWORD | default("", true) }}'
+        sans_base: '{{ (brut | replace(mot_de_passe_base, "***")) if (mot_de_passe_base | length) > 0 else brut }}'
+        journaux: '{{ ((sans_base | replace(mot_de_passe_rest, "***")) if (mot_de_passe_rest | length) > 0 else sans_base)[-3000:] }}'
       when: alegria_mailman_probe.rc | default(1) == 0
 
 - name: Rattacher le conteneur applicatif au reseau interne de Mailman

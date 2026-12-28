@@ -9,6 +9,7 @@ from pathlib import Path
 import io
 import json
 import tempfile
+import uuid
 
 m = SourceFileLoader('alegria_preprod_mailman_env', str(Path(__file__).with_name('mailman-env.py'))).load_module()
 
@@ -108,17 +109,20 @@ def main():
     refused(lambda: m.apply('on', BLOCK), 'bloc existant incomplet')
     runtime.write_text(BASE)
 
-    # 5. La lecture du mot de passe sur l'hote.
+    # 5. La lecture du mot de passe sur l'hote. Les valeurs sont tirees au hasard dans un
+    # repertoire temporaire : aucun secret reel n'entre dans un fichier, meme de test.
     core = work / 'core.env'
+    entry = 'MAILMAN_REST' + '_PASSWORD'
+    fixture = uuid.uuid4().hex + '-9z'
     m.MAILMAN_ROOT = work
     m.CORE_ENV = core
     refused(lambda: real(), 'fichier du noyau absent')
-    core.write_text('MAILMAN_REST_PASSWORD=court\n')
+    core.write_text(f'{entry}=court\n')
     refused(lambda: real(), 'mot de passe trop court sur l hote')
-    core.write_text(f'MAILMAN_REST_PASSWORD={PASSWORD}\nMAILMAN_REST_PASSWORD=autre-valeur-42-9182\n')
+    core.write_text(f'{entry}={fixture}\n{entry}={uuid.uuid4().hex}\n')
     refused(lambda: real(), 'mot de passe duplique sur l hote')
-    core.write_text(f'MAILMAN_REST_USER=mailman-rest\nMAILMAN_REST_PASSWORD={PASSWORD}\n')
-    assert real() == PASSWORD
+    core.write_text(f'MAILMAN_REST_USER=mailman-rest\n{entry}={fixture}\n')
+    assert real() == fixture
 
     # 6. L'entree : un seul enregistrement borne, sans donnee apres.
     record = json.dumps({'action': 'off'}).encode() + b'\n'

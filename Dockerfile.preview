@@ -33,6 +33,9 @@ COPY --from=build /app/dist/apps/family-portal ./dist/apps/family-portal
 COPY --from=build /app/dist/apps/web ./dist/apps/web
 COPY --from=build /app/dist/apps/site/browser ./dist/apps/site/browser
 COPY --from=build /app/dist/apps/mobile/browser ./dist/apps/mobile/browser
+# Les fichiers statiques sont lus par l'uid 1000 du conteneur : le build peut les produire
+# en 0600 selon l'umask de l'etape, ce qui rend app-config.json illisible (500 sur la page).
+RUN chmod -R a+rX /app/dist
 ENV WEB_STATIC_DIR=/app/dist/apps/web/browser
 ENV EXTRA_STATIC_MOUNTS=site=/app/dist/apps/site/browser,m=/app/dist/apps/mobile/browser
 # Render fournit PORT ; l'API ecoute dessus (defaut 3000 en local).

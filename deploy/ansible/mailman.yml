@@ -9,6 +9,8 @@
 - name: Installer la pile Mailman d'un hote declare
   hosts: alegria
   gather_facts: false
+  # La pile vit sous /opt en root : tout le play s'execute avec escalation.
+  become: true
   any_errors_fatal: true
   serial: 1
   roles:

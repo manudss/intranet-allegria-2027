@@ -165,6 +165,38 @@
     or 'Recreated' in alegria_mailman_up.stdout
   when: not ansible_check_mode
 
+# Un conteneur cree avant l'ajout du mapping garde ses anciens ports : Compose ne
+# recree un service que si son empreinte de configuration a change depuis sa
+# creation. Le mapping reel se lit donc, et le seul noyau est recree quand il
+# manque, avant de conclure que le REST ne repond pas.
+- name: Lire le port loopback publie par le noyau
+  ansible.builtin.command:
+    argv: ['/usr/bin/docker', 'compose', '-p', 'alegria-target-mailman', '-f', '{{ alegria_mailman_root }}/compose.yml',
+           'port', 'core', '8001']
+  register: alegria_mailman_port
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Recrer le noyau quand son port loopback manque
+  ansible.builtin.command:
+    argv: ['/usr/bin/docker', 'compose', '-p', 'alegria-target-mailman', '-f', '{{ alegria_mailman_root }}/compose.yml',
+           'up', '-d', '--no-deps', '--force-recreate', 'core']
+  register: alegria_mailman_recreate
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - alegria_mailman_port.stdout | default('', true) | trim | length == 0
+
+- name: Relire le port loopback publie par le noyau
+  ansible.builtin.command:
+    argv: ['/usr/bin/docker', 'compose', '-p', 'alegria-target-mailman', '-f', '{{ alegria_mailman_root }}/compose.yml',
+           'port', 'core', '8001']
+  register: alegria_mailman_port_after
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
 - name: Attendre que la base reponde
   ansible.builtin.command:
     argv:
@@ -207,7 +239,19 @@
       delay: 5
       changed_when: false
   rescue:
-    # Diagnostic sans secret : Compose ne rend que noms, etats et codes de sortie.
+    # Le noyau peut servir son REST sans que le port soit publie sur l'hote : le
+    # conteneur applicatif l'atteint par le reseau interne. Le noyau est donc sonde
+    # de l'interieur avant de conclure. Le diagnostic reste sans secret : Compose ne
+    # rend que noms et etats, et les journaux passent aux deux mots de passe pres.
+    - name: Sonder le REST depuis le noyau lui-meme
+      ansible.builtin.command:
+        argv: ['/usr/bin/docker', 'compose', '-p', 'alegria-target-mailman', '-f', '{{ alegria_mailman_root }}/compose.yml',
+               'exec', '-T', 'core', 'python3', '-c',
+               "import socket; socket.create_connection(('127.0.0.1', 8001), 5).close()"]
+      register: alegria_mailman_probe
+      changed_when: false
+      failed_when: false
+
     - name: Relever l'etat des conteneurs, sans aucun secret
       ansible.builtin.command:
         argv: ['/usr/bin/docker', 'compose', '-p', 'alegria-target-mailman', '-f', '{{ alegria_mailman_root }}/compose.yml',
@@ -215,12 +259,41 @@
       register: alegria_mailman_ps
       changed_when: false
       failed_when: false
-    - name: Rapporter l'echec du REST avec l'etat exact des conteneurs
+
+    - name: Relever les journaux du noyau, mots de passe retires
+      ansible.builtin.command:
+        argv: ['/usr/bin/docker', 'compose', '-p', 'alegria-target-mailman', '-f', '{{ alegria_mailman_root }}/compose.yml',
+               'logs', '--no-color', '--tail', '120', 'core']
+      register: alegria_mailman_logs
+      changed_when: false
+      failed_when: false
+
+    - name: Rapporter l'echec du REST avec l'etat exact et les journaux du noyau
       ansible.builtin.fail:
         msg: >-
           Refus : l'API REST Mailman ne repond pas sur
           {{ (alegria_mailman_plan.stdout | from_json).rest_health }} apres cinq minutes.
-          Etat des conteneurs : {{ alegria_mailman_ps.stdout_lines | default([], true) | join(' | ') }}
+          Port loopback publie : {{ port_publie }}.
+          Etat des conteneurs : {{ alegria_mailman_ps.stdout_lines | default([], true) | join(' | ') }}.
+          Journaux du noyau : {{ journaux }}
+      vars:
+        port_publie: '{{ (alegria_mailman_port_after.stdout | default("", true) | trim) or "aucun" }}'
+        brut: '{{ alegria_mailman_logs.stdout | default("", true) }}'
+        mot_de_passe_base: '{{ alegria_mailman.env.database.POSTGRES_PASSWORD | default("", true) }}'
+        mot_de_passe_rest: '{{ alegria_mailman.env.core.MAILMAN_REST_PASSWORD | default("", true) }}'
+        sans_base: '{{ (brut | replace(mot_de_passe_base, "***")) if (mot_de_passe_base | length) > 0 else brut }}'
+        journaux: '{{ ((sans_base | replace(mot_de_passe_rest, "***")) if (mot_de_passe_rest | length) > 0 else sans_base)[-4000:] }}'
+      when: alegria_mailman_probe.rc | default(1) != 0
+
+    - name: Signaler un REST joignable dans le reseau mais pas sur l'hote
+      ansible.builtin.debug:
+        msg: >-
+          Avertissement : le REST Mailman repond dans le conteneur du noyau, mais le port
+          loopback n'est pas publie sur l'hote (port publie :
+          {{ (alegria_mailman_port_after.stdout | default('', true) | trim) or 'aucun' }}).
+          Le conteneur applicatif l'atteint par le reseau interne ; l'acces operateur
+          depuis l'hote reste a corriger.
+      when: alegria_mailman_probe.rc | default(1) == 0
 
 - name: Rattacher le conteneur applicatif au reseau interne de Mailman
   when:
@@ -255,5 +328,6 @@
       services: '{{ (alegria_mailman_plan.stdout | from_json).compose.services | list }}'
       network: '{{ (alegria_mailman_plan.stdout | from_json).network }}'
       rest_health: '{{ (alegria_mailman_plan.stdout | from_json).rest_health }}'
+      port_loopback_publie: '{{ (alegria_mailman_port_after.stdout | default("", true) | trim) or "aucun" }}'
       api_container: '{{ alegria_mailman_api_container | default("") }}'
   when: not ansible_check_mode

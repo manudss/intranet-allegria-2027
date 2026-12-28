@@ -175,10 +175,10 @@ test('does not mutate the verified branch until SMTP TLS and credentials have be
 const relayExpiry = '2026-12-25T18:00:00.000Z';
 const relayEnv = { ...env, NEON_PROJECT_ID: 'noisy-wind-48690750', GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'issue_comment',
   GITHUB_REF: 'refs/heads/main', GITHUB_ACTOR_ID: '1046806', GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '123456', NEON_AUTH_PREVIEW2_RUN: '123456',
-  NEON_AUTH_PREVIEW2_EXPIRY: relayExpiry, NEON_AUTH_APP_ORIGIN: 'https://al-pr93-api-123456.onrender.com' };
+  NEON_AUTH_APP_ORIGIN: 'https://al-pr93-api-123456.onrender.com' };
 const relayParent = { ...parent, id: 'br-winter-river-b2h8ysln', project_id: relayEnv.NEON_PROJECT_ID, protected: false };
 const relayChild = { ...child, name: 'preview/al-pr93-api-123456', parent_id: relayParent.id,
-  project_id: relayEnv.NEON_PROJECT_ID, expires_at: relayExpiry };
+  project_id: relayEnv.NEON_PROJECT_ID };
 const relayNow = () => Date.parse('2026-12-25T16:10:00.000Z');
 const relayFixture = (changes = {}) => fake({ settings: relayEnv, parentBranch: relayParent, childBranch: relayChild, ...changes });
 

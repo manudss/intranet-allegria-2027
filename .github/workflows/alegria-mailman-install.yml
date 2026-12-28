@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check = valide sans hote ; install = applique ; verify = controle ; bootstrap = pose la cle dediee ; env-install = installe la commande forcee du bloc Mailman de preprod"
+        description: "check = valide sans hote ; install = applique ; verify = controle ; bootstrap = pose la cle dediee ; env-install = installe la commande forcee du bloc Mailman ; inventory = releve la disposition reelle de la preprod, sans rien modifier"
         type: choice
-        options: [check, install, verify, bootstrap, env-install]
+        options: [check, install, verify, bootstrap, env-install, inventory]
         default: check
       core_image:
         description: 'Image du noyau, epinglee par empreinte. Par defaut celle du lot revu ; requise sauf en mode bootstrap.'
@@ -259,6 +259,15 @@ jobs:
         run: |
           set -euo pipefail
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-mailman-env-install.yml
+
+      # Releve en lecture seule de la disposition reelle de la preprod servie : chemins,
+      # droits, conteneurs, reseaux, ports et unites. Aucune ecriture, aucun demarrage,
+      # aucun fichier d'environnement lu, aucune valeur de secret affichee.
+      - name: Relever la disposition de la preprod servie, sans rien modifier
+        if: inputs.mode == 'inventory'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-host-inventory.yml
 
       - name: Verify the installed stack, read-only
         if: inputs.mode == 'verify'

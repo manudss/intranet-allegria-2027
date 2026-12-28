@@ -1,0 +1,24 @@
+---
+# Releve en lecture seule de la disposition reelle de la preprod servie sur l'hote declare.
+#
+# Aucune tache n'ecrit, ne demarre, n'arrete ni ne modifie quoi que ce soit : le script
+# releve des chemins, des droits, des conteneurs, des reseaux, des ports et des unites.
+# Il ne lit ni n'affiche aucun fichier d'environnement, et n'inspecte pas les conteneurs.
+#
+# Usage : workflow « Alegria Mailman install (declared host) », mode = inventory.
+- name: Relever la disposition de la preprod servie, sans rien modifier
+  hosts: alegria
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  serial: 1
+  tasks:
+    - name: Executer le releve en lecture seule
+      ansible.builtin.script:
+        cmd: '{{ playbook_dir }}/preprod-host-inventory.sh'
+      register: alegria_inventory
+      changed_when: false
+
+    - name: Afficher le releve
+      ansible.builtin.debug:
+        msg: '{{ alegria_inventory.stdout_lines }}'

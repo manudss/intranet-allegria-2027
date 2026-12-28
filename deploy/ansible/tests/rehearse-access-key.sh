@@ -38,4 +38,16 @@ grep -qxF "$existing" "$home/.ssh/authorized_keys"
 vars absent "$work/ops.pub"; run
 [[ $(lines) == 1 ]]
 vars present absent-value; if run; then echo 'Unexpected acceptance of an empty key'; exit 1; fi
+# Sans domicile force, le compte de connexion est resolu par getent passwd : le domicile
+# doit etre celui du compte, jamais l'interpreteur de commandes.
+real_run() {
+  ansible-playbook -i "$work/inventory.ini" -c local "$GITHUB_WORKSPACE/deploy/ansible/mailman-access-key.yml" \
+    -e ansible_python_interpreter=/usr/bin/python3 -e "@$work/vars.json"
+}
+real_home=$(getent passwd "$USER" | cut -d: -f6)
+[[ $real_home == /* && $real_home != */bin/* ]]
+vars present "$work/ops.pub"; real_run
+grep -qxF "$(cat "$work/ops.pub")" "$real_home/.ssh/authorized_keys"
+vars absent "$work/ops.pub"; real_run
+if grep -qxF "$(cat "$work/ops.pub")" "$real_home/.ssh/authorized_keys"; then echo 'Unexpected remaining key'; exit 1; fi
 printf 'La cle dediee est posee une fois, rejouable, retiree sans toucher aux autres, et une valeur vide est refusee.\n'

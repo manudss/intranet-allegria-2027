@@ -36,16 +36,30 @@
         argv:
           - getent
           - passwd
-          - '{{ ansible_user | default(lookup("env", "USER"), true) }}'
+          - '{{ alegria_access_account }}'
+      vars:
+        alegria_access_account: '{{ ansible_user | default(lookup("env", "USER"), true) }}'
       register: alegria_access_entry
       changed_when: false
+      when: (alegria_access_home | default('', true) | trim) == ''
+
+    # getent passwd rend sept champs : compte, mot de passe, uid, gid, gecos, domicile,
+    # interpreteur. Le domicile est le sixieme (indice 5). Prendre le dernier champ
+    # donnait l'interpreteur, donc un chemin impossible : ce cas est refuse ici.
+    - name: Refuser un compte de connexion introuvable ou tronque
+      ansible.builtin.assert:
+        that:
+          - (alegria_access_entry.stdout | default('')).split(':') | length >= 7
+          - ((alegria_access_entry.stdout | default('')).split(':')[5]) is search('^/')
+        fail_msg: 'Refus : le compte de connexion ou son repertoire personnel est introuvable.'
+        quiet: true
       when: (alegria_access_home | default('', true) | trim) == ''
 
     - name: Fixer le chemin du fichier de cles
       ansible.builtin.set_fact:
         alegria_access_path: >-
           {{ (alegria_access_home | default('', true) | trim)
-             or ((alegria_access_entry.stdout | default('')).split(':') | last) }}
+             or ((alegria_access_entry.stdout | default('')).split(':')[5]) }}
         alegria_access_key_line: '{{ alegria_access_public_key | trim }}'
 
     - name: Refuser un repertoire personnel introuvable

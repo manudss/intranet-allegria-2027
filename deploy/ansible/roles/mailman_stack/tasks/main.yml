@@ -190,17 +190,37 @@
   no_log: true
   when: not ansible_check_mode
 
+# Le noyau Mailman met plus d'une minute a initialiser sa base et son REST sur un hote
+# neuf : la fenetre est de cinq minutes, comme pour les fixtures de la CI.
 - name: Attendre que l'API REST reponde en local
-  ansible.builtin.uri:
-    url: '{{ (alegria_mailman_plan.stdout | from_json).rest_health }}'
-    status_code: [200, 401]
-    return_content: false
-  register: alegria_mailman_rest
-  until: alegria_mailman_rest.status in [200, 401]
-  retries: 30
-  delay: 2
-  changed_when: false
   when: not ansible_check_mode
+  block:
+    - name: Attendre que l'API REST reponde en local
+      ansible.builtin.uri:
+        url: '{{ (alegria_mailman_plan.stdout | from_json).rest_health }}'
+        status_code: [200, 401]
+        return_content: false
+        timeout: 10
+      register: alegria_mailman_rest
+      until: alegria_mailman_rest.status in [200, 401]
+      retries: 60
+      delay: 5
+      changed_when: false
+  rescue:
+    # Diagnostic sans secret : Compose ne rend que noms, etats et codes de sortie.
+    - name: Relever l'etat des conteneurs, sans aucun secret
+      ansible.builtin.command:
+        argv: ['/usr/bin/docker', 'compose', '-p', 'alegria-target-mailman', '-f', '{{ alegria_mailman_root }}/compose.yml',
+               'ps', '--all', '--format', 'json']
+      register: alegria_mailman_ps
+      changed_when: false
+      failed_when: false
+    - name: Rapporter l'echec du REST avec l'etat exact des conteneurs
+      ansible.builtin.fail:
+        msg: >-
+          Refus : l'API REST Mailman ne repond pas sur
+          {{ (alegria_mailman_plan.stdout | from_json).rest_health }} apres cinq minutes.
+          Etat des conteneurs : {{ alegria_mailman_ps.stdout_lines | default([], true) | join(' | ') }}
 
 - name: Rattacher le conteneur applicatif au reseau interne de Mailman
   when:

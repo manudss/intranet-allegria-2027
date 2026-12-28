@@ -287,3 +287,26 @@ l'origine HTTPS et n'accepte aucun paramètre ou destinataire. L'accès expiré 
 crée ni service, ni secret, ni route sur Render. La validation sur un hôte réel et la remise privée du
 mot de passe restent des étapes distinctes. Ne pas utiliser un mot de passe existant : le vérificateur
 est réservé à une valeur aléatoire d'au moins 32 octets d'entropie.
+
+### Campagne fonctionnelle des 19 listes de reference
+
+`deploy/mailman/lab/reference/` deroule les 19 listes du referentiel sur un vrai noyau
+Mailman, sans VPS : vraie migration, vrai `MailingListsService`, vrai worker, vrai adaptateur.
+Le noyau tourne en boucle locale sur un domaine `.example`, avec une capture SMTP qui n'accepte
+que des adresses fictives. Aucun port n'est publie, aucun MX n'existe.
+
+```sh
+python3 -m venv /tmp/alegria-mailman-venv
+/tmp/alegria-mailman-venv/bin/pip install -r deploy/mailman/lab/requirements.txt
+work=$(mktemp -d)
+bash deploy/mailman/lab/reference/prepare.sh "$work"
+/tmp/alegria-mailman-venv/bin/python deploy/mailman/lab/reference/run-reference.py "$work"
+```
+
+Ce qui est verifie, dans l'ordre : la migration cree les 19 listes sans doublon ; les 19 sont
+pretes avec l'audience hierarchique attendue (une commission ecrit a ses sous-commissions) ;
+une synchronisation reelle cree les 19 listes avec les bons membres, les gestionnaires en
+proprietaire et moderateur, sans mail de bienvenue ; un second passage ne change rien ; un
+gestionnaire sans adresse confirmee bloque sa seule liste sans toucher au noyau ; « tout
+recréer » reconstruit les 19 listes depuis un noyau vide ; une base neuve migree de zero
+converge vers les memes 19 listes.

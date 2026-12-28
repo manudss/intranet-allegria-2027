@@ -1,11 +1,14 @@
 ---
 # Deploie une version de main sur la preprod reellement servie.
 #
-# Quatre modes, tous en lancement manuel, derriere la protection d'environnement :
+# Cinq modes, tous en lancement manuel, derriere la protection d'environnement :
 #   stage    : prepare un candidat sur un port libre et le demarre, sans rien changer a ce qui sert ;
 #   switch   : bascule les trois amonts Caddy vers ce candidat, avec copie de retour ;
 #   rollback : restaure la derniere copie du Caddyfile ;
-#   verify   : controle les trois hotes et rapporte ce qui tourne.
+#   verify   : controle les trois hotes et rapporte ce qui tourne ;
+#   migrate  : applique les migrations en attente et les droits du role applicatif sur les
+#              tables neuves, depuis l'image de migration epinglee. Ne touche ni Caddy ni les
+#              conteneurs servis.
 #
 # Ce workflow ne touche ni la production Render, ni les routes de production OVH, ni la base.
 name: "Alegria : deployer la preprod servie"
@@ -13,12 +16,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "stage = prepare et demarre un candidat ; switch = bascule vers ce candidat ; rollback = restaure la copie ; verify = controle"
+        description: "stage = prepare et demarre un candidat ; switch = bascule vers ce candidat ; rollback = restaure la copie ; verify = controle ; migrate = applique les migrations et les droits"
         type: choice
-        options: [stage, switch, rollback, verify]
+        options: [stage, switch, rollback, verify, migrate]
         default: verify
       image:
-        description: 'Image de l API, epinglee par digest (requise pour stage).'
+        description: 'Image epinglee par digest : image de l API pour stage, image de migration pour migrate.'
         required: false
         default: ''
         type: string
@@ -120,6 +123,9 @@ jobs:
             printf '%s' "$IMAGE" | grep -Eq '^ghcr[.]io/manudss/intranet-allegria-2027-preproduction@sha256:[0-9a-f]{64}$'
             printf '%s' "$PROJECT" | grep -Eq '^alegria-served-candidate-[0-9a-f]{8,40}$'
           fi
+          if [ "$MODE" = migrate ]; then
+            printf '%s' "$IMAGE" | grep -Eq '^ghcr[.]io/manudss/intranet-allegria-2027-preproduction@sha256:[0-9a-f]{64}$'
+          fi
           if [ "$MODE" = switch ]; then
             printf '%s' "$PROJECT" | grep -Eq '^alegria-served-candidate-[0-9a-f]{8,40}$'
           fi
@@ -153,6 +159,16 @@ jobs:
         run: |
           set -euo pipefail
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-rollback.yml
+
+      - name: Appliquer les migrations et les droits du role applicatif
+        if: inputs.mode == 'migrate'
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-migrate.yml \
+            -e "alegria_migration_image=$IMAGE" \
+            -e "alegria_migration_env=/opt/alegria-managed-neon-preprod/migration.env"
 
       - name: Controler ce qui tourne
         if: inputs.mode == 'verify'

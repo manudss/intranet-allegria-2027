@@ -28,6 +28,10 @@ export const PAGE_HELP: Readonly<Record<string, PageHelp>> = {
   'benevoles/repartition': { purpose: 'Répartir les bénévoles dans les équipes en trois étapes. Rien n’est enregistré avant la validation.' },
   'equipes-operationnelles': { purpose: 'Les équipes de bénévoles qui font vivre le rassemblement, avec leur responsable.' },
   'missions-benevoles': { purpose: 'Les missions, leurs créneaux horaires et les bénévoles affectés.' },
+  'listes-diffusion': {
+    purpose:
+      "Les adresses de diffusion des commissions et sous-commissions, leur audience et ce qui manque pour les ouvrir. Aucun envoi n'est actif pour l'instant.",
+  },
   'journal-benevoles': { purpose: 'L’historique des changements sur les bénévoles et leurs missions.' },
   'rgpd': {
     purpose:

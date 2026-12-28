@@ -1135,3 +1135,68 @@ export interface RegistrationDetail {
   revision: number;
   youth: import('@mej-allegria/shared').YouthDossier;
 }
+
+export type MailingListPolicy = 'team-discussion' | 'moderated-broadcast' | 'copil-broadcast';
+export type MailingListAudience =
+  | 'only-team'
+  | 'team-and-descendants'
+  | 'preparation-instance'
+  | 'preparation-branch'
+  | 'operational-branch'
+  | 'all-volunteers';
+
+export interface MailingListReason {
+  reason: string;
+  count: number;
+}
+
+export interface MailingListSyncSummary {
+  requested: number;
+  processed: number;
+  pending: boolean;
+  lastResult: string | null;
+  lastSyncedAt: string | null;
+}
+
+/** Une liste telle que le serveur la calcule : aucune adresse personnelle, seulement des compteurs. */
+export interface MailingListOverviewEntry {
+  id: number;
+  teamId: number;
+  teamName: string;
+  teamKind: 'COPIL' | 'COMMISSION' | 'SUB_COMMISSION' | 'TEAM';
+  parentTeamId: number | null;
+  localPart: string;
+  address: string | null;
+  policy: MailingListPolicy;
+  audience: MailingListAudience;
+  managerTeamId: number;
+  managerTeamName: string;
+  includeManagersInAudience: boolean;
+  weeklyDigestEnabled: boolean;
+  enabled: boolean;
+  ready: boolean;
+  recipients: number | null;
+  managers: number;
+  blocked: readonly MailingListReason[];
+  excluded: readonly MailingListReason[];
+  sync: MailingListSyncSummary;
+}
+
+export interface MailingListOverview {
+  namespace: {
+    ready: boolean;
+    mode: string | null;
+    domain: string | null;
+    instance: string | null;
+    error: string | null;
+  };
+  lists: readonly MailingListOverviewEntry[];
+  /** Nœuds classés de l'organigramme qui n'ont pas encore de liste. */
+  candidates: readonly {
+    teamId: number;
+    name: string;
+    kind: MailingListOverviewEntry['teamKind'];
+    parentTeamId: number | null;
+  }[];
+  totals: { configured: number; enabled: number; ready: number; blocked: number };
+}

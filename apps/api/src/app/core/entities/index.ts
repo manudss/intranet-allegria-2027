@@ -101,3 +101,7 @@ export { RgpdDataCategory, RGPD_SENSITIVE_CATEGORIES } from './rgpd-data-categor
 export { RgpdAlertSeverity, RgpdAlertStatus } from './rgpd-alert.enums';
 export { RgpdAuditEvent } from './rgpd-audit-event.entity';
 export { RgpdAlert } from './rgpd-alert.entity';
+export { MailingList } from './mailing-list.entity';
+export { MailingListDeliveryPreference } from './mailing-list-delivery-preference.entity';
+export { MailingListSyncState } from './mailing-list-sync-state.entity';
+export { MailingListSyncRun } from './mailing-list-sync-run.entity';

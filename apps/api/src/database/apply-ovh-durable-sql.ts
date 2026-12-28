@@ -21,7 +21,7 @@ export async function applyOvhDurableSql(dataSource: DataSource, q: QueryRunner,
   if (!ledger.length || applied.length !== dataSource.migrations.length || ledger.length !== applied.length ||
       applied.some((m, i) => m.name !== ledger[i].name || String(m.timestamp) !== ledger[i].timestamp) ||
       ledger.filter(m => m.name === 'NeonManagedIdentity1792100000000').length !== 1 ||
-      ledger[ledger.length - 1]?.name !== 'NeonMagicMailAttempt1792120000000') throw new Error('Unexpected migration ledger.');
+      ledger.filter(m => m.name === 'NeonMagicMailAttempt1792120000000').length !== 1) throw new Error('Unexpected migration ledger.');
   const columns = await q.query(`SELECT column_name, is_nullable FROM information_schema.columns
     WHERE table_schema='public' AND table_name='users' AND column_name IN ('passwordHash','neon_auth_id')`);
   const [facts] = await q.query(`SELECT EXISTS (SELECT 1 FROM public.users) AS users,

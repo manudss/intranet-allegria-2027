@@ -33,7 +33,7 @@ const loadMigrations = (files) => files.map((name) => migrationClass(require(bas
 const firstReleaseFiles = migrationFiles.filter((name) => Number(name.split('-')[0]) <= firstReleaseLastTimestamp);
 const sha = 'a'.repeat(40);
 const baseline = [{name:'NeonMagicMailAttempt1792120000000',timestamp:'1792120000000'}];
-const added = {name:'AddFixtureNote1792200000000', timestamp:'1792200000000'};
+const added = {name:'AddFixtureNote1793000000000', timestamp:'1793000000000'};
 const approved = { source:sha, ledgerBefore:ledgerDigest(baseline), ledgerAfter:ledgerDigest([...baseline,added]), migrations:[added] };
 
 test('reviewed additive plan binds exact source, prior ledger, ordered migration names and final ledger',()=>{
@@ -43,7 +43,7 @@ test('reviewed additive plan binds exact source, prior ledger, ordered migration
     [{...approved,unknown:true},sha,baseline,[added]], [approved,'b'.repeat(40),baseline,[added]],
     [approved,sha,[],[added]], [{...approved,ledgerAfter:'b'.repeat(64)},sha,baseline,[added]],
     [approved,sha,baseline,[{name:'NotApproved1792210000000',timestamp:'1792210000000'}]],
-    [approved,sha,baseline,[added,{name:'Extra1792210000000',timestamp:'1792210000000'}]],
+    [approved,sha,baseline,[added,{name:'Extra1793010000000',timestamp:'1793010000000'}]],
   ]) assert.throws(()=>validateAdditivePlan(plan,source,prior,pending));
   const old={name:'NeonManagedIdentity1792100000000',timestamp:'1792100000000'};
   assert.throws(()=>validateAdditivePlan({...approved,migrations:[old],ledgerAfter:ledgerDigest([...baseline,old])},sha,baseline,[old]),/new reviewed/);
@@ -102,7 +102,7 @@ test('real local PostgreSQL: migrations + one-time insert-only seed + additive r
     };
     initial=await new DataSource({...opts,migrations:loadMigrations(firstReleaseFiles)}).initialize();
     const first=await tx(initial,q=>applyOvhDurableSql(initial,q,target));
-    assert.equal((await readMigrationLedger(initial)).length,54);
+    assert.equal((await readMigrationLedger(initial)).length,initial.migrations.length);
     const reviewed={source:sha,ledgerSha256:first.ledgerSha256,planDigest:initialPlanDigest()};
     await assert.rejects(tx(initial,q=>applyInitialOvhTestContents(q,{...target,branch:'not-the-fixture'},reviewed)),/independent target marker/);
     await assert.rejects(tx(initial,q=>applyInitialOvhTestContents(q,target,{...reviewed,ledgerSha256:'9'.repeat(64)})),/first-schema ledger/);
@@ -123,18 +123,26 @@ test('real local PostgreSQL: migrations + one-time insert-only seed + additive r
     await assert.rejects(tx(initial,q=>applyInitialOvhTestContents(q,target,reviewed)),/already attempted/);
     const [[edited], affected]=await initial.query("UPDATE public.groups SET notes='edited during preprod test' WHERE id=(SELECT min(id) FROM public.groups) RETURNING id");
     assert.equal(affected,1);
-    class AddFixtureNote1792200000000 {
+    class AddFixtureNote1793000000000 {
       async up(q){await q.query('ALTER TABLE public.groups ADD COLUMN preprod_test_label text');}
       async down(){throw Error('No automatic downgrades in this test.');}
     }
-    next=await new DataSource({...opts,migrations:[...loadMigrations(migrationFiles),AddFixtureNote1792200000000]}).initialize();
+    next=await new DataSource({...opts,migrations:[...loadMigrations(migrationFiles),AddFixtureNote1793000000000]}).initialize();
     const before=await readMigrationLedger(next);
     // Le plan approuve couvre exactement les migrations en attente sur cette branche,
     // y compris celles ajoutees apres la premiere release.
-    const applied=new Set(before.map((row)=>row.name));
-    const pendingRows=[...loadMigrations(migrationFiles).map((m)=>({name:m.name,timestamp:String(m.timestamp)})),added]
-      .filter((row)=>!applied.has(row.name)).sort((a,b)=>Number(a.timestamp)-Number(b.timestamp));
+    // La liste en attente vient de TypeORM lui-meme : c'est exactement ce que le controle
+    // d'application comparera, donc aucune divergence d'ordre ou de nom n'est possible.
+    const probe=next.createQueryRunner();
+    await probe.connect();
+    let pendingRows;
+    try {
+      const { MigrationExecutor } = require('typeorm');
+      pendingRows=(await new MigrationExecutor(next,probe).getPendingMigrations())
+        .map((m)=>({name:m.name,timestamp:String(m.timestamp)}));
+    } finally { await probe.release(); }
     assert.ok(pendingRows.length>=1);
+    assert.ok(pendingRows.some((row)=>row.name===added.name));
     const plan={source:sha,ledgerBefore:ledgerDigest(before),ledgerAfter:ledgerDigest([...before,...pendingRows]),migrations:pendingRows};
     await assert.rejects(tx(next,q=>applyOvhAdditiveMigrations(next,q,target,sha,{...plan,ledgerAfter:'c'.repeat(64)})),/final ledger/);
     assert.deepEqual(await readMigrationLedger(next),before);

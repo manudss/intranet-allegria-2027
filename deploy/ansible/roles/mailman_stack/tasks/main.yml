@@ -87,17 +87,44 @@
     content: '{{ (alegria_mailman_plan.stdout | from_json).compose | to_nice_json }}\n'
   when: not ansible_check_mode
 
-- name: Tirer les deux images epinglees, par empreinte seulement
+# Inventaire avant tirage : il decide quelles images manquent reellement.
+- name: Inventorier les images deja presentes, avant tout tirage
   ansible.builtin.command:
-    argv: ['/usr/bin/docker', 'pull', '{{ item }}']
+    argv: ['/usr/bin/docker', 'image', 'inspect', '{{ item }}']
   loop: '{{ alegria_mailman.images | dict2items | map(attribute="value") | list }}'
+  register: alegria_mailman_images_before
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+# Le tirage se fait par empreinte epinglee, jamais par tag mobile. Une image absente est
+# tiree meme si l'operateur a laisse `pull_images` sur non : sans elle la pile ne peut pas
+# demarrer, et l'empreinte rend le resultat identique quelle que soit la demande.
+- name: Tirer les images epinglees absentes, par empreinte seulement
+  ansible.builtin.command:
+    argv: ['/usr/bin/docker', 'pull', '{{ item.item }}']
+  loop: '{{ alegria_mailman_images_before.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item }}'
   register: alegria_mailman_pulled
   changed_when: >-
     'Downloaded newer image' in alegria_mailman_pulled.stdout
     or 'Pull complete' in alegria_mailman_pulled.stdout
   when:
     - not ansible_check_mode
+    - (alegria_mailman_pull | bool) or (item.rc | default(1) != 0)
+
+- name: Tirer aussi les images deja presentes quand l'operateur le demande
+  ansible.builtin.command:
+    argv: ['/usr/bin/docker', 'pull', '{{ item.item }}']
+  loop: '{{ alegria_mailman_images_before.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item }}'
+  changed_when: false
+  when:
+    - not ansible_check_mode
     - alegria_mailman_pull | bool
+    - item.rc | default(1) == 0
 
 - name: Verifier que les deux images epinglees sont deja presentes
   ansible.builtin.command:

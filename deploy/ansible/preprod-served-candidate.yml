@@ -67,6 +67,14 @@
         fail_msg: 'Refus : le port {{ alegria_port }} est deja utilise.'
         quiet: true
 
+    - name: Creer le repertoire du kit
+      ansible.builtin.file:
+        path: '{{ alegria_staging }}'
+        state: directory
+        mode: '0700'
+        owner: root
+        group: root
+
     - name: Poser le kit du candidat sur l hote
       ansible.builtin.copy:
         src: '{{ playbook_dir }}/../preproduction/{{ item }}'

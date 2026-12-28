@@ -52,6 +52,7 @@
         timeout: 15
       loop: '{{ alegria_hosts }}'
       delegate_to: localhost
+      become: false
 
     - name: Rapporter le retour arriere
       ansible.builtin.debug:

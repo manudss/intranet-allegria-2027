@@ -32,6 +32,21 @@
         fail_msg: 'Refus : le candidat est incomplet ; rien n a ete demarre.'
         quiet: true
 
+    - name: Lire l image epinglee du candidat
+      ansible.builtin.command:
+        argv: ['grep', '-m1', 'image:', '{{ alegria_candidate_dir }}/compose.yml']
+      register: alegria_candidate_image
+      changed_when: false
+
+    - name: Tirer l image epinglee avant de demarrer
+      ansible.builtin.command:
+        argv:
+          - docker
+          - pull
+          - '{{ alegria_candidate_image.stdout.split("image:")[1] | trim }}'
+      register: alegria_candidate_pull
+      changed_when: true
+
     - name: Demarrer le projet du candidat
       ansible.builtin.command:
         argv:

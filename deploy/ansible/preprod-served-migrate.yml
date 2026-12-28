@@ -1,0 +1,54 @@
+---
+# Applique les migrations en attente sur la base de la preprod servie, puis les droits du role
+# applicatif sur les tables neuves. Tout se rejoue depuis le depot : l'image de migration est
+# epinglee par digest, l'environnement de migration porte les deux URL de base, et aucune
+# commande n'est tapee a la main sur l'hote.
+- name: Appliquer les migrations de la preprod servie
+  hosts: alegria
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  serial: 1
+  vars:
+    alegria_preprod_root: /opt/alegria-managed-neon-preprod
+  tasks:
+    - name: Refuser une image non epinglee ou un environnement inattendu
+      ansible.builtin.assert:
+        that:
+          - alegria_migration_image is string
+          - alegria_migration_image is search('^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$')
+          - alegria_migration_env is string
+          - alegria_migration_env is search('^/opt/alegria-managed-neon-preprod/[A-Za-z0-9._/-]+$')
+        fail_msg: 'Refus : image de migration epinglee par digest et chemin d environnement attendus.'
+        quiet: true
+
+    - name: Exiger le fichier d environnement de migration
+      ansible.builtin.stat:
+        path: '{{ alegria_migration_env }}'
+      register: alegria_migration_env_stat
+
+    - name: Refuser un environnement de migration absent
+      ansible.builtin.assert:
+        that: alegria_migration_env_stat.stat.exists
+        fail_msg: 'Refus : l environnement de migration est absent ; rien n a ete applique.'
+        quiet: true
+
+    - name: Appliquer les migrations en attente
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          set -a
+          . {{ alegria_migration_env }}
+          set +a
+          docker run --rm --network host \
+            -e DATABASE_URL="$DATABASE_URL_DIRECT" \
+            -e ALEGRIA_APP_DB_ROLE="{{ alegria_app_db_role | default('alegria_auth_preprod_api') }}" \
+            {{ alegria_migration_image }} \
+            node node_modules/.bin/typeorm-ts-node-commonjs \
+              -d apps/api/src/database/typeorm.config.ts migration:run
+      register: alegria_migrate
+      changed_when: "'No migrations are pending' not in alegria_migrate.stdout"
+
+    - name: Rapporter les migrations appliquees
+      ansible.builtin.debug:
+        msg: '{{ alegria_migrate.stdout_lines[-10:] }}'

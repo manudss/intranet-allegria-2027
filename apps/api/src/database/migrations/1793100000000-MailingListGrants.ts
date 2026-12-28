@@ -22,8 +22,8 @@ const TABLES = [
 
 const ROLE_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
 
-export class MailingListGrants1793000000000 implements MigrationInterface {
-  name = 'MailingListGrants1793000000000';
+export class MailingListGrants1793100000000 implements MigrationInterface {
+  name = 'MailingListGrants1793100000000';
 
   async up(queryRunner: QueryRunner): Promise<void> {
     const role = (process.env.ALEGRIA_APP_DB_ROLE ?? '').trim();

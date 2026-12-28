@@ -15,6 +15,11 @@ on:
         description: Vérifier le répertoire Neon uniquement (aucun build, publication ou SSH)
         type: boolean
         default: false
+      mailman_env:
+        description: "keep = ne rien changer ; on = écrire le bloc Mailman de recette dans le runtime ; off = le retirer"
+        type: choice
+        options: [keep, on, off]
+        default: keep
 
 permissions: {}
 concurrency:
@@ -139,6 +144,19 @@ jobs:
           PREPROD_NEON_DATABASE: ${{ vars.PREPROD_NEON_DATABASE }}
           PROD_NEON_BRANCH_ID: ${{ vars.PROD_NEON_BRANCH_ID }}
         run: node .ci/alegria-release/neon-preprod-readiness.mjs
+      # Le bloc Mailman doit être en place avant le stage : l'exécuteur de l'hôte relit
+      # runtime.env et le valide au début de son passage. La commande forcée dédiée écrit
+      # le bloc sur stdin ; le mot de passe REST ne passe jamais en argument.
+      - if: steps.stage.outputs.enabled == 'true' && github.event_name == 'workflow_dispatch' && inputs.mailman_env != 'keep'
+        name: Appliquer le bloc Mailman de recette au runtime de préproduction
+        env:
+          SSH_HOST: ${{ secrets.PREPROD_SSH_HOST }}
+          SSH_KEY: ${{ secrets.PREPROD_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PREPROD_SSH_KNOWN_HOSTS }}
+          MAILMAN_MODE: ${{ inputs.mailman_env }}
+          MAILMAN_REST_PASSWORD: ${{ secrets.ALEGRIA_MAILMAN_REST_PASSWORD }}
+        run: bash .ci/alegria-release/ssh-mailman-env.sh
+
       - if: steps.stage.outputs.enabled == 'true'
         name: Stage du candidat isolé, sans promotion Caddy
         env:

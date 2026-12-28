@@ -15,3 +15,29 @@ Le workflow **Déployer la préproduction** se lance automatiquement après la r
 - Après un déploiement, contrôler que le commit annoncé est celui de l'exécution GitHub et que `/health` répond sur chaque hôte depuis un réseau public. Vérifier aussi les écrans d’entrée et le refus des opérations privées sans compte de test ; la documentation d’API ne doit pas être accessible. Contrôler aussi que l'intranet, le site et Jour J utilisent chacun leur API de même origine. Vérifier les deux environnements existants séparément, sans mutation.
 - Le mail sortant, les appels externes de géocodage et de calcul des trajets, et les images/connexions tierces des pages sont volontairement désactivés. Le tracé et le placement manuels restent possibles ; les fonds de carte externes ne sont pas chargés. Pour un essai de connexion/signature avec code, un canal de capture ou d'envoi de test distinct doit être configuré avant de modifier ce comportement. N'utiliser aucune clé de production.
 - Un échec d'une migration empêche le démarrage de la nouvelle image. Si la nouvelle image ne passe pas son contrôle de santé, le script tente de relancer l'ancienne image. Cela **ne défait pas** les migrations déjà appliquées. En cas de schéma incompatible, rétablir le service uniquement après avoir vérifié les migrations et l'état de la branche préproduction.
+
+## Bloc Mailman de recette, écrit depuis GitHub Actions
+
+
+
+Le bloc `ALEGRIA_MAILMAN_*` du `runtime.env` n'est jamais posé à la main : la commande forcée `alegria-preproduction-mailman-env` l'écrit ou le retire, à partir d'un seul enregistrement JSON sur stdin (jamais d'argument : les arguments sont visibles dans `ps` et dans les journaux de sudo, pas stdin). Le mot de passe REST vient du secret `ALEGRIA_MAILMAN_REST_PASSWORD` au moment du déploiement et n'est jamais écrit ailleurs.
+
+
+
+Mise en place, une fois :
+
+
+
+1. Installer `deploy/ovh/mailman-env.py` en `/usr/local/sbin/alegria-preproduction-mailman-env` (root, `0755`), à côté de `execute-preproduction.py`, `plan-release.py` et `executor-state.py` dont il charge le contrat.
+
+2. Ajouter au compte SSH de préprod une **seconde** ligne de commande forcée : `restrict,command="/usr/bin/sudo -n /usr/local/sbin/alegria-preproduction-mailman-env"`.
+
+3. Dans l'environnement GitHub `preproduction`, rendre disponible le secret `ALEGRIA_MAILMAN_REST_PASSWORD` (le même que celui de l'installation Mailman).
+
+
+
+Ensuite, le workflow de déploiement porte l'entrée `mailman_env` : `keep` (défaut) ne touche à rien, `on` écrit le bloc complet, `off` le retire. Le fichier visé est `<conf>/slot-files/runtime.env`, celui que l'exécuteur relit et valide — pas `/opt/alegria-preproduction/runtime.env`.
+
+
+
+Garde-fous : le contrat `check_mailman` valide le bloc avant toute écriture ; l'écriture est atomique (fichier temporaire, `fsync`, `0600`, root, renommage) ; une sauvegarde horodatée `runtime.env.<UTC>.bak` est conservée ; et si la relecture `check_env` refuse le fichier écrit, l'ancien est restauré et la commande sort en erreur.

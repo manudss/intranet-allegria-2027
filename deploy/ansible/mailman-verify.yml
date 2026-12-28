@@ -72,6 +72,55 @@
         fail_msg: 'Refus : la REST Mailman ne repond pas dans le reseau interne.'
         quiet: true
 
+    # Inventaire en lecture seule du noyau, pour ne jamais ecraser des listes creees a la
+    # main : domaines, listes (nom, creation, publication, membres) et compte REST.
+    # Le mot de passe REST reste dans l'environnement du conteneur et n'est jamais imprime.
+    - name: Inventorier domaines et listes depuis le reseau interne
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/docker
+          - compose
+          - -p
+          - alegria-target-mailman
+          - -f
+          - '{{ alegria_mailman_root }}/compose.yml'
+          - exec
+          - -T
+          - core
+          - python3
+          - -c
+          - |
+            import base64, json, os, urllib.request
+
+            base = 'http://127.0.0.1:8001/3.1'
+            user = os.environ.get('MAILMAN_REST_USER', '')
+            secret = os.environ.get('MAILMAN_REST_PASSWORD', '')
+            auth = 'Basic ' + base64.b64encode(f'{user}:{secret}'.encode()).decode()
+
+
+            def get(path):
+                req = urllib.request.Request(base + path, headers={'Authorization': auth})
+                with urllib.request.urlopen(req, timeout=10) as response:
+                    return json.load(response)
+
+
+            out = {'compte_rest': user, 'domaines': [], 'listes': []}
+            for domain in get('/domains')['entries']:
+                out['domaines'].append(domain['mail_host'])
+            for entry in get('/lists')['entries'][:40]:
+                list_id = entry['list_id']
+                detail = get('/lists/' + list_id)
+                config = get('/lists/' + list_id + '/config')
+                roster = get('/lists/' + list_id + '/roster/member')
+                out['listes'].append({'list_id': list_id,
+                                      'nom': detail.get('display_name'),
+                                      'creee_le': detail.get('created_at'),
+                                      'publiee': config.get('advertised'),
+                                      'membres': roster.get('total_size', 0)})
+            print(json.dumps(out, ensure_ascii=False, sort_keys=True))
+      register: alegria_mailman_inventaire
+      changed_when: false
+
     - name: Lister les ports en ecoute
       ansible.builtin.command:
         argv: ['/usr/bin/ss', '-ltn']
@@ -128,3 +177,4 @@
           ports_smtp: 'aucun'
           reseau_interne: true
           listes_dans_le_noyau: '{{ alegria_mailman_lists.stdout | trim }}'
+          inventaire: '{{ alegria_mailman_inventaire.stdout | trim }}'

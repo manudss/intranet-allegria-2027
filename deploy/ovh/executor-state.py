@@ -14,6 +14,37 @@ class StateError(RuntimeError):
     pass
 
 
+# Bloc Mailman de la preprod : soit absent en entier, soit complet. Les valeurs sont figees ici
+# pour qu'un fichier d'environnement ne puisse pas faire pointer la preprod vers la production,
+# vers un autre domaine de listes ou vers un autre noyau. Le mot de passe vient du secret de
+# l'environnement de deploiement et n'est jamais ecrit dans le depot.
+MAILMAN_PREFIX='ALEGRIA_MAILMAN_'
+MAILMAN_KEYS=('ALEGRIA_MAILMAN_MODE','ALEGRIA_MAILMAN_LIST_DOMAIN','ALEGRIA_MAILMAN_STAGE_INSTANCE',
+              'ALEGRIA_MAILMAN_CORE_URL','ALEGRIA_MAILMAN_CORE_USER','ALEGRIA_MAILMAN_CORE_PASSWORD',
+              'ALEGRIA_MAILMAN_WRITE_ENABLED','ALEGRIA_MAILMAN_SYNC_ENABLED',
+              'ALEGRIA_MAILMAN_SYNC_INTERVAL_SECONDS')
+MAILMAN_PLACEHOLDERS=('exemple','example','change','motdepasse','password','remplacer','todo','xxxx')
+
+
+def check_mailman(env):
+    """Refuse tout ce qui ne serait pas exactement la preprod de recette des listes."""
+    need(env['ALEGRIA_MAILMAN_MODE']=='preproduction','mailman mode is not preproduction')
+    need(env['ALEGRIA_MAILMAN_LIST_DOMAIN']=='test.liste.alegria2027.fr','mailman list domain is not the staging domain')
+    need(re.fullmatch(r'[a-z0-9]{3,10}',env['ALEGRIA_MAILMAN_STAGE_INSTANCE']),'invalid mailman stage instance')
+    need(env['ALEGRIA_MAILMAN_CORE_URL']=='http://core:8001/3.1/','mailman core is not the shared internal network')
+    need(env['ALEGRIA_MAILMAN_CORE_USER']=='mailman-rest','mailman REST user is not the managed one')
+    password=env['ALEGRIA_MAILMAN_CORE_PASSWORD']
+    need(len(password)>=16 and not any(word in password.lower() for word in MAILMAN_PLACEHOLDERS),
+         'mailman REST password looks like a placeholder')
+    need(env['ALEGRIA_MAILMAN_WRITE_ENABLED'] in ('true','false') and env['ALEGRIA_MAILMAN_SYNC_ENABLED'] in ('true','false'),
+         'invalid mailman enable flag')
+    need(not (env['ALEGRIA_MAILMAN_WRITE_ENABLED']=='true' and env['ALEGRIA_MAILMAN_SYNC_ENABLED']!='true'),
+         'mailman write requires the synchronization loop')
+    need(re.fullmatch(r'[0-9]{1,4}',env['ALEGRIA_MAILMAN_SYNC_INTERVAL_SECONDS'])
+         and 15<=int(env['ALEGRIA_MAILMAN_SYNC_INTERVAL_SECONDS'])<=3600,
+         'invalid mailman synchronization interval')
+
+
 def need(ok, note):
     if not ok:
         raise StateError(note)
@@ -55,8 +86,12 @@ def check_env(runtime,migration,target):
             'OVH_AUTH_TARGET_MIGRATION_ROLE':'migration_role','OVH_AUTH_TARGET_CAPTURE_DOMAIN':'capture_domain',
             'NEON_AUTH_APP_ORIGIN':'origin','NEON_AUTH_BASE_URL':'issuer'}
     required={**{key:target[value] for key,value in common.items()},'ALEGRIA_PREPROD_STRICT_DB':'true','NEON_AUTH_DURABLE_CANARY':'true'}
-    need(set(runtime)==set(required)|{'DATABASE_URL'} and set(migration)==set(required)|{'DATABASE_URL','DATABASE_URL_DIRECT','NEON_AUTH_SEED_TARGET'},
+    declared_mailman={key for key in runtime if key.startswith(MAILMAN_PREFIX)}
+    need(not any(key.startswith(MAILMAN_PREFIX) for key in migration),'mailman settings belong to the runtime environment only')
+    need(not declared_mailman or declared_mailman==set(MAILMAN_KEYS),'mailman environment must be complete or absent')
+    need(set(runtime)==set(required)|{'DATABASE_URL'}|declared_mailman and set(migration)==set(required)|{'DATABASE_URL','DATABASE_URL_DIRECT','NEON_AUTH_SEED_TARGET'},
          'env contains unexpected or missing runtime/migration keys')
+    if declared_mailman: check_mailman(runtime)
     need(all(runtime[k]==migration[k]==v for k,v in required.items()),'env target does not equal independently reviewed host target')
     need(runtime['DATABASE_URL']==migration['DATABASE_URL'] and migration['NEON_AUTH_SEED_TARGET']=='durable-ovh-preprod',
          'runtime and migration do not match target contract')

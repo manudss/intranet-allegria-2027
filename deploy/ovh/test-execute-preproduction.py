@@ -117,4 +117,26 @@ refuse('unexpected or missing',lambda:m.state.check_env({**runtime,'DATABASE_URL
 refuse('unexpected or missing',lambda:m.state.check_env({**runtime,'NEON_AUTH_OVH_TEST_SIGNUP':'capture-only'},mig,target))
 wrong={**mig,'DATABASE_URL_DIRECT':mig['DATABASE_URL_DIRECT'].replace('ep-fixture.', 'ep-render-main.')}
 refuse('exact role',lambda:m.state.check_env(runtime,wrong,target))
+
+# Bloc Mailman de preprod : absent par defaut, complet et strict quand il est declare.
+mailman={'ALEGRIA_MAILMAN_MODE':'preproduction','ALEGRIA_MAILMAN_LIST_DOMAIN':'test.liste.alegria2027.fr',
+         'ALEGRIA_MAILMAN_STAGE_INSTANCE':'recette','ALEGRIA_MAILMAN_CORE_URL':'http://core:8001/3.1/',
+         'ALEGRIA_MAILMAN_CORE_USER':'mailman-rest',
+         'ALEGRIA_MAILMAN_CORE_PASSWORD':'fixture-rest-7f3c9a1b5d2e8c40',
+         'ALEGRIA_MAILMAN_WRITE_ENABLED':'true','ALEGRIA_MAILMAN_SYNC_ENABLED':'true',
+         'ALEGRIA_MAILMAN_SYNC_INTERVAL_SECONDS':'60'}
+m.state.check_env({**runtime,**mailman},mig,target)
+refuse('complete or absent',lambda:m.state.check_env({**runtime,**{k:v for k,v in mailman.items() if k!='ALEGRIA_MAILMAN_CORE_PASSWORD'}},mig,target))
+refuse('runtime environment only',lambda:m.state.check_env(runtime,{**mig,**mailman},target))
+refuse('not preproduction',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_MODE':'production'},mig,target))
+refuse('staging domain',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_LIST_DOMAIN':'liste.alegria2027.fr'},mig,target))
+refuse('stage instance',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_STAGE_INSTANCE':'Recette 1'},mig,target))
+refuse('internal network',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_CORE_URL':'https://core.alegria2027.fr/3.1/'},mig,target))
+refuse('managed one',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_CORE_USER':'restadmin'},mig,target))
+refuse('placeholder',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_CORE_PASSWORD':'motdepasse-exemple'},mig,target))
+refuse('enable flag',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_WRITE_ENABLED':'yes'},mig,target))
+refuse('requires the synchronization loop',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_SYNC_ENABLED':'false'},mig,target))
+refuse('synchronization interval',lambda:m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_SYNC_INTERVAL_SECONDS':'5'},mig,target))
+# La boucle seule, sans ecriture, reste acceptee : c'est un mode d'observation.
+m.state.check_env({**runtime,**mailman,'ALEGRIA_MAILMAN_WRITE_ENABLED':'false'},mig,target)
 print('OK: host executor lifecycle across real fsynced journal and mocked Docker/Neon; no replay after ambiguous commit; no Render, prod, activation or real writes.')

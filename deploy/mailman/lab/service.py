@@ -14,6 +14,9 @@ from urllib.request import Request, ProxyHandler, build_opener
 from base64 import b64encode
 
 HOST = '127.0.0.1'
+# Le demarrage du noyau Mailman prend quelques secondes sur un runner charge : une borne
+# trop courte fait echouer le job au hasard. La valeur reste reglable par l'environnement.
+START_TIMEOUT = float(os.environ.get('ALEGRIA_MAILMAN_START_TIMEOUT', '180'))
 HERE = Path(__file__).resolve().parent
 
 
@@ -83,7 +86,7 @@ smtp_port: {args.smtp_capture}
 
     def stop():
         if pid_file.exists():
-            subprocess.run(command + ['stop'], check=True, timeout=20)
+            subprocess.run(command + ['stop'], check=True, timeout=START_TIMEOUT)
             wait_for(lambda: not pid_file.exists(), 'Mailman did not stop')
 
     def start():
@@ -95,7 +98,7 @@ smtp_port: {args.smtp_capture}
             if not smtp.recv(512).startswith(b'220'):
                 raise RuntimeError('Private SMTP capture is not ready')
             smtp.sendall(b'QUIT\r\n')
-        subprocess.run(command + ['start'], check=True, timeout=20)
+        subprocess.run(command + ['start'], check=True, timeout=START_TIMEOUT)
         try:
             wait_for(ready, 'Mailman REST did not become ready')
         except Exception:

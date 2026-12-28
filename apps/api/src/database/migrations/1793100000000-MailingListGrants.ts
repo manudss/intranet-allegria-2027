@@ -41,6 +41,11 @@ export class MailingListGrants1793100000000 implements MigrationInterface {
       await queryRunner.query(
         `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.${table} TO "${role}"`,
       );
+      // Les identifiants sont servis par des sequences : sans USAGE, un INSERT echoue en 42501
+      // alors meme que la table est accordee.
+      await queryRunner.query(
+        `GRANT USAGE, SELECT ON ALL SEQUENCES OWNED BY public.${table} TO "${role}"`,
+      );
     }
   }
 

@@ -10,7 +10,9 @@ const PREVIEW_ENVIRONMENT = 'alegria-preview2';
 export const WORKSPACE = 'tea-dbppb5d9fdbs73f1fqf0';
 const PROJECT = 'noisy-wind-48690750';
 const TEMPLATE = 'br-winter-river-b2h8ysln';
-const TTL = 120 * 60_000;
+// Regle A : une preview vit tant que sa PR est ouverte, sans minuteur. Elle n'est
+// supprimee qu'a la fermeture de la PR, par le balayage `sweep`.
+const PR_PREFIX = (pr) => `al-pr${pr}-`;
 const SHA = /^[0-9a-f]{40}$/;
 const number = /^[1-9][0-9]{0,18}$/;
 const serviceID = /^srv-[a-z0-9]{10,40}$/;
@@ -29,6 +31,48 @@ export function request(event, e) {
     throw new Error('Only the repository owner can request an exact /preview2 in a PR comment on the trusted default branch.');
   }
   return String(event.issue.number);
+}
+
+// Fermeture d'une PR interne : le balayage supprime les previews de cette PR.
+// Meme exigence de confiance que la commande : depot scope, branche par defaut, owner.
+export function closedPullRequest(event, e) {
+  if (e.GITHUB_ACTIONS !== 'true' || e.GITHUB_REPOSITORY !== REPO || e.GITHUB_REF !== 'refs/heads/main' ||
+      e.GITHUB_EVENT_NAME !== 'pull_request_target' || e.GITHUB_RUN_ATTEMPT !== '1' ||
+      !scoped(event.repository) || event.repository.default_branch !== 'main' || event.action !== 'closed' ||
+      !event.pull_request || event.pull_request.state !== 'closed' ||
+      !scoped(event.pull_request.base?.repo) || !scoped(event.pull_request.head?.repo) ||
+      !number.test(String(event.pull_request.number))) {
+    throw new Error('Only a closed internal PR can be swept, from the trusted default branch.');
+  }
+  return String(event.pull_request.number);
+}
+
+// Regle A : suppression a la fermeture de la PR, par prefixe de nom. Aucune ressource
+// hors de ce prefixe n'est touchee ; tout ce qui ne correspond pas exactement est refuse.
+export async function sweep(pr, e, { fetcher = fetch } = {}) {
+  if (!number.test(String(pr))) throw new Error('Expected one exact PR number to sweep.');
+  const prefix = PR_PREFIX(pr);
+  const renderApi = http('https://api.render.com/v1', e.RENDER_API_KEY, fetcher, 'Render second workspace');
+  const owners = await renderApi('GET', '/owners?limit=100');
+  if (!owners.some((x) => (x.owner ?? x).id === WORKSPACE)) throw new Error('Render key cannot see the verified second workspace.');
+  const services = (await renderApi('GET', `/services?${new URLSearchParams({ ownerId: WORKSPACE, limit: '100' })}`)).map((x) => x.service ?? x);
+  const doomed = services.filter((x) => typeof x?.name === 'string' && x.name.startsWith(prefix) && serviceID.test(x.id ?? '') &&
+    x.ownerId === WORKSPACE && !x.environmentId && x.type === 'web_service' && x.serviceDetails?.plan === 'free' && x.serviceDetails?.runtime === 'image');
+  for (const x of doomed) {
+    await renderApi('DELETE', `/services/${x.id}`);
+    if (await renderApi('GET', `/services/${x.id}`, undefined, true)) throw new Error(`Render service ${x.name} is still present after DELETE.`);
+  }
+  const neonApi = http('https://console.neon.tech/api/v2', e.NEON_API_KEY, fetcher, 'Neon');
+  const p = `/projects/${PROJECT}`;
+  const listed = (await neonApi('GET', `${p}/branches`)).branches.filter((x) => typeof x?.name === 'string' && x.name.startsWith(`preview/${prefix}`));
+  const safe = listed.filter((x) => branchID.test(x.id ?? '') && x.project_id === PROJECT && x.parent_id === TEMPLATE && x.default === false && x.protected === false);
+  if (safe.length !== listed.length) throw new Error('Refusing to sweep a Neon branch outside the verified preview template.');
+  for (const x of safe) await neonApi('DELETE', `${p}/branches/${x.id}`);
+  if (safe.length) {
+    const left = (await neonApi('GET', `${p}/branches`)).branches.filter((x) => safe.some((y) => y.id === x.id));
+    if (left.length) throw new Error('A Neon preview branch is still listed after DELETE.');
+  }
+  return { services: doomed.map((x) => x.name), branches: safe.map((x) => x.name) };
 }
 
 export function target(pr, run, attempt, auth = 'legacy') {
@@ -141,14 +185,14 @@ export async function neon(mode, t, e, { fetcher = fetch, now = Date.now, pause 
   if (!['free', 'free_v2', 'free_v3'].includes(plan) || !Number.isInteger(count) || count >= 10 ||
       !Number.isFinite(project.compute_time_seconds) || project.compute_time_seconds > 95 * 3600 ||
       !Number.isFinite(project.data_transfer_bytes) || project.data_transfer_bytes > 4_500_000_000) throw new Error('Neon Free allowance not verified.');
-  const expiry = now() + TTL;
   const { branch, operations } = await api('POST', `${p}/branches`, {
-    branch: { parent_id: TEMPLATE, name: t.branch, expires_at: new Date(expiry).toISOString(), protected: false },
+    branch: { parent_id: TEMPLATE, name: t.branch, protected: false },
     endpoints: [{ type: 'read_write', autoscaling_limit_min_cu: 0.25, autoscaling_limit_max_cu: 0.25 }],
   });
   if (!valid(branch)) throw new Error('Neon branch create response does not identify the exact child.');
   remember(branch.id);
-  if (!Number.isFinite(Date.parse(branch.expires_at)) || Math.abs(Date.parse(branch.expires_at) - expiry) > 60_000) throw new Error('Automatic Neon expiry is not verified.');
+  // Aucune expiration automatique : la duree de vie est celle de la PR, pas un minuteur.
+  if (branch.expires_at) throw new Error('This preview child must not carry an automatic expiry.');
   for (const op of operations ?? []) {
     if (!/^[a-f0-9-]{36}$/.test(op.id)) throw new Error('Invalid Neon operation identity.');
     let state = op.status;
@@ -164,14 +208,14 @@ export async function neon(mode, t, e, { fetcher = fetch, now = Date.now, pause 
   if (usable.length !== 1) throw new Error('Could not identify one write endpoint for the child.');
   const ep = usable[0];
   // Never reveal or use the inherited secret. Request a reset on this exact child only.
-  if (e.PREVIEW2_AUTH === 'managed') return { expires: branch.expires_at, values: null };
+  if (e.PREVIEW2_AUTH === 'managed') return { values: null };
   const { role } = await api('POST', `${p}/branches/${branch.id}/roles/neondb_owner/reset_password`);
   if (typeof role?.password !== 'string' || role.password.length < 12 || /[\r\n]/.test(role.password)) throw new Error('Child role password reset not verified.');
   const connection = async (pooled) => {
     const query = new URLSearchParams({ branch_id: branch.id, endpoint_id: ep.id, database_name: 'neondb', role_name: 'neondb_owner', pooled: String(pooled) });
     return verifyDbUri((await api('GET', `${p}/connection_uri?${query}`)).uri, ep.id, pooled, role.password);
   };
-  return { expires: branch.expires_at, values: {
+  return { values: {
     DATABASE_URL: await connection(true), DATABASE_URL_DIRECT: await connection(false), DB_SSL: 'true',
     FAMILY_HEALTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     PREVIEW_DEPLOYMENT: 'true', ALEGRIA_FULL_ORGANIZATION_PREVIEW: 'true', CORS_ORIGIN: t.origin,
@@ -253,17 +297,15 @@ export async function smoke(t, profile, { fetcher = fetch, pause = wait, attempt
 
 export async function publish(t, pr, e, { fetcher = fetch, writeSummary, writeLiveLinks, warn = console.warn, now = Date.now } = {}) {
   const profile = e.PREVIEW2_PROFILE;
-  const remaining = Date.parse(e.PREVIEW2_EXPIRES) - now();
   if (!['standard', 'annuaire'].includes(profile) || (pr === '97' && profile !== 'annuaire') ||
       !SHA.test(e.PREVIEW2_SHA ?? '') || !serviceID.test(e.PREVIEW2_CREATED_SERVICE ?? '') ||
-      !branchID.test(e.PREVIEW2_CREATED_BRANCH ?? '') || !Number.isFinite(remaining) || remaining <= 0 || remaining > TTL + 60_000) {
-    throw new Error('Exact preview identity and live expiry are required before publication.');
+      !branchID.test(e.PREVIEW2_CREATED_BRANCH ?? '')) {
+    throw new Error('Exact preview identity is required before publication.');
   }
   const github = http('https://api.github.com', e.GH_TOKEN, fetcher, 'GitHub');
   candidate(await github('GET', `/repos/${REPO}/pulls/${pr}`), pr, e.PREVIEW2_SHA);
-  const ends = new Date(e.PREVIEW2_EXPIRES).toISOString();
   const authNote = e.PREVIEW2_AUTH === 'managed' ? '\n\nConnexion : identités fictives et mot de passe de recette transmis séparément.' : '';
-  const body = `### Preview Alegria, deuxième compte Render\n\nCommit \`${e.PREVIEW2_SHA}\` · données fictives · jusqu’au ${ends} (UTC).\n\n[Intranet](${t.origin}/) · [Jour J](${t.origin}/m/) · [Site](${t.origin}/site/)${profile === 'annuaire' ? ` · [Annuaire](${t.origin}/recette-annuaire)` : ''}\n\nAucun envoi de courriel ni banc Mailman. La recette est retirée si la PR change ou ferme.${authNote}`;
+  const body = `### Preview Alegria, deuxième compte Render\n\nCommit \`${e.PREVIEW2_SHA}\` · données fictives · tant que la PR est ouverte.\n\n[Intranet](${t.origin}/) · [Jour J](${t.origin}/m/) · [Site](${t.origin}/site/)${profile === 'annuaire' ? ` · [Annuaire](${t.origin}/recette-annuaire)` : ''}\n\nAucun envoi de courriel ni banc Mailman. La recette est retirée à la fermeture de la PR, sans minuteur.${authNote}`;
   // The download must carry only viewer-facing links, never resource receipts.
   writeLiveLinks(`${body}\n`);
   // The PR notification is optional and must never discard a healthy lease.
@@ -335,8 +377,16 @@ export async function managedSmoke(t, password, fetcher = fetch) {
 
 async function cli(e) {
   const event = JSON.parse(readFileSync(e.GITHUB_EVENT_PATH, 'utf8'));
-  const pr = request(event, e);
   const mode = process.argv[2];
+  if (mode === 'sweep') {
+    const closing = closedPullRequest(event, e);
+    const swept = await sweep(closing, e);
+    console.log(`Balayage de la PR ${closing} : ${swept.services.length} service(s) Render, ${swept.branches.length} branche(s) Neon supprimes.`);
+    for (const name of swept.services) console.log(`  service ${name}`);
+    for (const name of swept.branches) console.log(`  branche ${name}`);
+    return;
+  }
+  const pr = request(event, e);
   if (mode !== 'authorize' && !['legacy', 'managed'].includes(e.PREVIEW2_AUTH)) throw new Error('Unverified authentication profile.');
   const t = target(pr, e.GITHUB_RUN_ID, e.GITHUB_RUN_ATTEMPT, e.PREVIEW2_AUTH);
   const profile = e.PREVIEW2_PROFILE;
@@ -360,14 +410,13 @@ async function cli(e) {
   } else if (mode === 'neon-create') {
     const result = await neon('create', t, e, { remember: (id) => out({ id }, e) });
     if (result.values) saveEnvironment(secrets, result.values);
-    out({ expires: result.expires }, e);
   } else if (mode === 'managed-create') {
     if (e.PREVIEW2_AUTH !== 'managed' || !permit(profile)) throw new Error('Unexpected Auth profile.');
     const demoPassword = managedDemoPassword(e.PREVIEW2_DEMO_ROOT, t, e.PREVIEW2_SHA);
     let phase = 'input';
     try {
       const vars = await provisionPreview({ ...e, PR_NUMBER: pr, NEON_BRANCH_ID: e.PREVIEW2_CREATED_BRANCH,
-        NEON_AUTH_PREVIEW2_RUN: e.GITHUB_RUN_ID, NEON_AUTH_PREVIEW2_EXPIRY: e.PREVIEW2_EXPIRES,
+        NEON_AUTH_PREVIEW2_RUN: e.GITHUB_RUN_ID,
         NEON_AUTH_PROVISION_SCOPE: 'fictional-preview-only', NEON_AUTH_APP_ORIGIN: t.origin,
       }, { attestDatabase: attestPreviewDatabase, observeStage: (stage) => { phase = stage; } });
       phase = 'runtime-file';
@@ -396,13 +445,6 @@ async function cli(e) {
       writeSummary: (markdown) => appendFileSync(e.GITHUB_STEP_SUMMARY, markdown),
       writeLiveLinks: (markdown) => writeFileSync(`${e.RUNNER_TEMP}/alegria-preview2-verified-links.md`, markdown, { flag: 'wx', mode: 0o600 }),
     });
-  } else if (mode === 'lease') {
-    const deadline = Date.parse(e.PREVIEW2_EXPIRES);
-    if (!Number.isFinite(deadline) || deadline > Date.now() + TTL + 60_000) throw new Error('Unexpected expiry.');
-    while (Date.now() < deadline) {
-      await wait(Math.min(5 * 60_000, deadline - Date.now()));
-      try { await verify(e.PREVIEW2_SHA); } catch { break; }
-    }
   } else throw new Error('Unknown preview2 step.');
 }
 

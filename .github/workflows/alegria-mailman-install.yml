@@ -8,10 +8,15 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check = valide sans hote ; install = applique ; verify = controle ; bootstrap = pose la cle dediee ; env-install = installe la commande forcee du bloc Mailman ; inventory = releve la disposition reelle de la preprod, sans rien modifier"
+        description: "check = valide sans hote ; install = applique ; verify = controle ; bootstrap = pose la cle dediee ; env-install = installe la commande forcee du bloc Mailman ; inventory = releve la disposition reelle de la preprod, sans rien modifier ; grant-key = pose une cle publique d acces dediee ; revoke-key = la retire"
         type: choice
-        options: [check, install, verify, bootstrap, env-install, inventory]
+        options: [check, install, verify, bootstrap, env-install, inventory, grant-key, revoke-key]
         default: check
+      public_key:
+        description: 'grant-key / revoke-key : une seule cle ed25519 publique, sur une ligne (ex. ssh-ed25519 AAAA... alegria-ops). Ignoree par les autres modes.'
+        required: false
+        default: ''
+        type: string
       core_image:
         description: 'Image du noyau, epinglee par empreinte. Par defaut celle du lot revu ; requise sauf en mode bootstrap.'
         required: false
@@ -61,7 +66,7 @@ jobs:
           persist-credentials: false
 
       - name: Build the operator input without echoing it
-        if: inputs.mode != 'bootstrap'
+        if: inputs.mode != 'bootstrap' && inputs.mode != 'grant-key' && inputs.mode != 'revoke-key'
         run: |
           set -euo pipefail
           umask 077
@@ -96,7 +101,7 @@ jobs:
           INPUT_API_CONTAINER: ${{ inputs.api_container }}
 
       - name: Validate the input against the reviewed contract
-        if: inputs.mode != 'bootstrap'
+        if: inputs.mode != 'bootstrap' && inputs.mode != 'grant-key' && inputs.mode != 'revoke-key'
         run: |
           set -euo pipefail
           python3 -B deploy/ansible/mailman_plan.py < "$RUNNER_TEMP/mailman-input.json" > "$RUNNER_TEMP/plan.json"
@@ -260,6 +265,36 @@ jobs:
           set -euo pipefail
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-mailman-env-install.yml
 
+      # Pose ou retire une cle publique dediee dans les authorized_keys de l'utilisateur SSH.
+      # Le seul fichier touche est <repertoire personnel>/.ssh/authorized_keys : ni la pile
+      # Mailman, ni les fichiers d'environnement, ni docker, ni Caddy. La cle publique passe
+      # par un fichier JSON : un --extra-vars "cle=valeur" couperait la valeur au premier espace.
+      - name: Prepare the access key input without echoing it
+        if: inputs.mode == 'grant-key' || inputs.mode == 'revoke-key'
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - "$RUNNER_TEMP/access-vars.json" <<'PY'
+          import json
+          import os
+          import sys
+
+          state = 'present' if os.environ['INPUT_MODE'] == 'grant-key' else 'absent'
+          with open(sys.argv[1], 'w', encoding='utf-8') as stream:
+              json.dump({'alegria_access_public_key': os.environ.get('INPUT_PUBLIC_KEY', '').strip(),
+                         'alegria_access_state': state}, stream)
+          PY
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_PUBLIC_KEY: ${{ inputs.public_key }}
+
+      - name: Poser ou retirer la cle d acces dediee
+        if: inputs.mode == 'grant-key' || inputs.mode == 'revoke-key'
+        run: |
+          set -euo pipefail
+          ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/mailman-access-key.yml \
+            --extra-vars "@$RUNNER_TEMP/access-vars.json"
+
       # Releve en lecture seule de la disposition reelle de la preprod servie : chemins,
       # droits, conteneurs, reseaux, ports et unites. Aucune ecriture, aucun demarrage,
       # aucun fichier d'environnement lu, aucune valeur de secret affichee.
@@ -278,4 +313,4 @@ jobs:
 
       - name: Remove the temporary identity
         if: always()
-        run: rm -rf "$RUNNER_TEMP/ssh" "$RUNNER_TEMP/mailman-input.json" "$RUNNER_TEMP/mailman-vars.json" "$RUNNER_TEMP/plan.json"
+        run: rm -rf "$RUNNER_TEMP/ssh" "$RUNNER_TEMP/mailman-input.json" "$RUNNER_TEMP/mailman-vars.json" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/access-vars.json"

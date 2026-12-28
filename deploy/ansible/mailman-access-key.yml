@@ -1,0 +1,106 @@
+---
+# Pose ou retire une cle publique dediee dans les authorized_keys de l'utilisateur SSH.
+# Ne touche ni la pile Mailman, ni les fichiers d'environnement, ni docker, ni Caddy :
+# le seul fichier modifie est <repertoire personnel>/.ssh/authorized_keys.
+#
+# Entrees :
+#   alegria_access_public_key : une seule cle ed25519 publique, sur une seule ligne
+#   alegria_access_state      : present (poser) ou absent (retirer)
+#   alegria_access_home       : facultatif, force le repertoire personnel (repetition locale)
+#
+# Aucune cle n'est jamais affichee : le rapport ne publie que le commentaire de la cle
+# et le nombre de lignes presentes dans le fichier.
+- name: Poser ou retirer une cle d'acces dediee
+  hosts: alegria
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  tasks:
+    - name: Refuser un etat inconnu
+      ansible.builtin.assert:
+        that:
+          - alegria_access_state | default('') in ['present', 'absent']
+        fail_msg: 'Refus : alegria_access_state doit valoir present ou absent.'
+        quiet: true
+
+    - name: Refuser une cle absente, multiligne ou d un autre type
+      ansible.builtin.assert:
+        that:
+          - alegria_access_public_key is string
+          - alegria_access_public_key | trim is search('^ssh-ed25519 AAAA[0-9A-Za-z+/]+( [^ \n]+)?$')
+        fail_msg: 'Refus : une seule cle ed25519 publique est attendue, sur une seule ligne.'
+        quiet: true
+
+    - name: Relever le compte de connexion et son repertoire personnel
+      ansible.builtin.command:
+        argv:
+          - getent
+          - passwd
+          - '{{ ansible_user | default(lookup("env", "USER"), true) }}'
+      register: alegria_access_entry
+      changed_when: false
+      when: (alegria_access_home | default('', true) | trim) == ''
+
+    - name: Fixer le chemin du fichier de cles
+      ansible.builtin.set_fact:
+        alegria_access_path: >-
+          {{ (alegria_access_home | default('', true) | trim)
+             or ((alegria_access_entry.stdout | default('')).split(':') | last) }}
+        alegria_access_key_line: '{{ alegria_access_public_key | trim }}'
+
+    - name: Refuser un repertoire personnel introuvable
+      ansible.builtin.assert:
+        that: alegria_access_path is search('^/')
+        fail_msg: 'Refus : repertoire personnel de l utilisateur de connexion introuvable.'
+        quiet: true
+
+    - name: Preparer le repertoire .ssh
+      ansible.builtin.file:
+        path: '{{ alegria_access_path }}/.ssh'
+        state: directory
+        mode: '0700'
+
+    - name: Poser la cle dediee, sans toucher aux autres
+      ansible.builtin.lineinfile:
+        path: '{{ alegria_access_path }}/.ssh/authorized_keys'
+        line: '{{ alegria_access_key_line }}'
+        create: true
+        mode: '0600'
+        state: present
+      when: alegria_access_state == 'present'
+
+    - name: Retirer la cle dediee, sans toucher aux autres
+      ansible.builtin.lineinfile:
+        path: '{{ alegria_access_path }}/.ssh/authorized_keys'
+        line: '{{ alegria_access_key_line }}'
+        create: false
+        mode: '0600'
+        state: absent
+      when: alegria_access_state == 'absent'
+
+    - name: Relire le fichier de cles pour attester le resultat
+      ansible.builtin.slurp:
+        src: '{{ alegria_access_path }}/.ssh/authorized_keys'
+      register: alegria_access_file
+      failed_when: false
+
+    - name: Attester le resultat sans afficher aucune cle
+      ansible.builtin.assert:
+        that: >-
+          ((alegria_access_file.content | default('') | b64decode).count(alegria_access_key_line))
+          == (1 if alegria_access_state == 'present' else 0)
+        fail_msg: >-
+          Refus : apres application, le fichier authorized_keys ne contient pas exactement
+          {{ 'une fois' if alegria_access_state == 'present' else 'zero fois' }} la cle demandee.
+        quiet: true
+
+    - name: Rapporter l etat, sans aucune cle
+      ansible.builtin.debug:
+        msg:
+          compte: '{{ ansible_user | default(lookup("env", "USER"), true) }}'
+          chemin: '{{ alegria_access_path }}/.ssh/authorized_keys'
+          etat: '{{ alegria_access_state }}'
+          commentaire_de_la_cle: '{{ alegria_access_key_line.split() | last }}'
+          lignes_presentes: >-
+            {{ (alegria_access_file.content | default('') | b64decode).splitlines()
+               | reject('match', '^\s*$') | list | length }}

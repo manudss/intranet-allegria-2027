@@ -34,9 +34,12 @@ jobs:
           ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/mailman.yml
           ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/mailman-verify.yml
           ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/mailman-bootstrap-key.yml
+          ansible-playbook -i deploy/ansible/tests/inventory.ini --syntax-check deploy/ansible/mailman-access-key.yml
       - name: Apply the three operations on the throwaway runner
         run: bash deploy/ansible/tests/rehearse.sh
       - name: Require the independently pinned SSH key on a local fixture
         run: bash deploy/ansible/tests/rehearse-ssh.sh
+      - name: Grant and revoke a dedicated access key on a throwaway home
+        run: bash deploy/ansible/tests/rehearse-access-key.sh
       - name: Render and check the three Alegria routes without activation
         run: bash deploy/ansible/tests/render-routing.sh

@@ -59,7 +59,7 @@ export async function provisionPreview(env, {
   if (relay && (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_EVENT_NAME !== 'issue_comment' ||
       env.GITHUB_REF !== 'refs/heads/main' || env.GITHUB_ACTOR_ID !== '1046806' || env.GITHUB_RUN_ATTEMPT !== '1' ||
       !/^[1-9][0-9]{0,18}$/.test(relayRun) || relayRun !== env.GITHUB_RUN_ID || run ||
-      project !== PREVIEW2_PROJECT || capture || env.NEON_AUTH_PREVIEW2_EXPIRY === undefined)) {
+      project !== PREVIEW2_PROJECT || capture || env.NEON_AUTH_PREVIEW2_EXPIRY !== undefined)) {
     throw new Error('Requires the owner-triggered password-only preview2 scope.');
   }
   if (env.NEON_AUTH_EMAIL_LINKS_MODE && !capture) throw new Error('Unsupported preview mail mode.');
@@ -111,12 +111,9 @@ export async function provisionPreview(env, {
     throw new Error('Refusing a branch other than this exact disposable PR preview.');
   }
   if (relay) {
-    const expires = Date.parse(child.expires_at);
-    const remaining = expires - now();
-    if (child.expires_at !== env.NEON_AUTH_PREVIEW2_EXPIRY || !Number.isFinite(remaining) ||
-        remaining < 20 * 60_000 || remaining > 121 * 60_000) {
-      throw new Error('Preview2 must have an exact fresh expiry on the attested child.');
-    }
+    // Regle A : la preview vit tant que sa PR est ouverte. Le child ne doit donc porter
+    // aucune expiration automatique, et aucune variable d'expiration ne doit subsister.
+    if (child.expires_at) throw new Error('Preview2 child must not carry an automatic expiry.');
   }
   observeStage('template');
   const { branch: parent } = await api('GET', `${projectPath}/branches/${child.parent_id}`);

@@ -1,0 +1,39 @@
+name: "Alegria : bloc Mailman de la préprod de recette"
+
+# Un seul bouton, un seul effet : écrire ou retirer le bloc ALEGRIA_MAILMAN_* du
+# runtime.env de préprod, par la commande forcée dédiée de l'hôte. Rien d'autre n'est
+# touché : ni les images, ni la base, ni la production.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "on = écrire le bloc complet ; off = le retirer"
+        type: choice
+        options: [on, off]
+        default: on
+
+permissions: {}
+concurrency:
+  group: alegria-mailman-preprod-env
+  cancel-in-progress: false
+
+jobs:
+  appliquer:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: preproduction
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Écrire ou retirer le bloc Mailman
+        env:
+          SSH_HOST: ${{ secrets.PREPROD_SSH_HOST }}
+          SSH_KEY: ${{ secrets.PREPROD_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PREPROD_SSH_KNOWN_HOSTS }}
+          MAILMAN_MODE: ${{ inputs.action }}
+          MAILMAN_REST_PASSWORD: ${{ secrets.ALEGRIA_MAILMAN_REST_PASSWORD }}
+        run: bash .ci/alegria-release/ssh-mailman-env.sh

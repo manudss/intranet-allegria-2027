@@ -107,38 +107,46 @@ jobs:
           "$RUNNER_TEMP/ansible/bin/pip" install -r deploy/ansible/requirements.txt
           echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
 
+      # Les entrees passent par l'environnement : rien n'est interpole dans le script.
       - name: Exiger les entrees du mode
+        env:
+          MODE: ${{ inputs.mode }}
+          IMAGE: ${{ inputs.image }}
+          PROJECT: ${{ inputs.project }}
+          PORT: ${{ inputs.port }}
         run: |
           set -euo pipefail
-          mode="${{ inputs.mode }}"
-          image="${{ inputs.image }}"
-          project="${{ inputs.project }}"
-          port="${{ inputs.port }}"
-          if [ "$mode" = stage ]; then
-            echo "$image" | grep -Eq '^ghcr[.]io/manudss/intranet-allegria-2027-preproduction@sha256:[0-9a-f]{64}$'
-            echo "$project" | grep -Eq '^alegria-served-candidate-[0-9a-f]{8,40}$'
+          if [ "$MODE" = stage ]; then
+            printf '%s' "$IMAGE" | grep -Eq '^ghcr[.]io/manudss/intranet-allegria-2027-preproduction@sha256:[0-9a-f]{64}$'
+            printf '%s' "$PROJECT" | grep -Eq '^alegria-served-candidate-[0-9a-f]{8,40}$'
           fi
-          if [ "$mode" = switch ]; then
-            echo "$project" | grep -Eq '^alegria-served-candidate-[0-9a-f]{8,40}$'
+          if [ "$MODE" = switch ]; then
+            printf '%s' "$PROJECT" | grep -Eq '^alegria-served-candidate-[0-9a-f]{8,40}$'
           fi
-          echo "$port" | grep -Eq '^1809[3-9]$'
+          printf '%s' "$PORT" | grep -Eq '^1809[3-9]$'
 
       - name: Preparer et demarrer le candidat, sans rien changer a ce qui sert
         if: inputs.mode == 'stage'
+        env:
+          IMAGE: ${{ inputs.image }}
+          PORT: ${{ inputs.port }}
+          PROJECT: ${{ inputs.project }}
         run: |
           set -euo pipefail
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-candidate.yml \
-            -e "alegria_image=${{ inputs.image }}" -e "alegria_port=${{ inputs.port }}" \
-            -e "alegria_candidate_project=${{ inputs.project }}"
+            -e "alegria_image=$IMAGE" -e "alegria_port=$PORT" -e "alegria_candidate_project=$PROJECT"
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-candidate-start.yml \
-            -e "alegria_port=${{ inputs.port }}" -e "alegria_candidate_project=${{ inputs.project }}"
+            -e "alegria_port=$PORT" -e "alegria_candidate_project=$PROJECT"
 
       - name: Basculer les trois amonts vers le candidat
         if: inputs.mode == 'switch'
+        env:
+          PORT: ${{ inputs.port }}
+          PROJECT: ${{ inputs.project }}
         run: |
           set -euo pipefail
           ansible-playbook -i "$RUNNER_TEMP/ssh/inventory.json" deploy/ansible/preprod-served-switch.yml \
-            -e "alegria_port=${{ inputs.port }}" -e "alegria_candidate_project=${{ inputs.project }}"
+            -e "alegria_port=$PORT" -e "alegria_candidate_project=$PROJECT"
 
       - name: Restaurer la copie precedente du Caddyfile
         if: inputs.mode == 'rollback'

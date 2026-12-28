@@ -114,11 +114,15 @@ export async function seedCommissionTree(
       for (const member of MEMBERS) {
         const email = emailFor(node.code, member.local, domain);
         const name = displayName(member.local, node.code);
+        // La contrainte users_auth_identity_present exige une identite : ces comptes portent un
+        // sujet de recette, qui ne correspond a aucun compte du fournisseur et ne permet donc
+        // aucune connexion. Ils n'existent que pour attacher une adresse verifiee a un benevole.
+        const subject = `recette:${node.code.toLowerCase()}:${member.local}`;
         const accounts = (await manager.query(
-          `INSERT INTO public.users (email, "isActive") VALUES ($1, true)
+          `INSERT INTO public.users (email, "isActive", neon_auth_id) VALUES ($1, true, $2)
            ON CONFLICT (email) DO NOTHING
            RETURNING id`,
-          [email],
+          [email, subject],
         )) as { id: number }[];
         let userId: number | null = accounts[0] ? Number(accounts[0].id) : null;
         if (userId !== null) report.accountsCreated += 1;

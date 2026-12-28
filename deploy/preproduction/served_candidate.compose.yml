@@ -35,7 +35,6 @@ services:
       ALEGRIA_PREPROD_STRICT_DB: 'true'
       NEON_AUTH_DURABLE_CANARY: 'true'
       NEON_AUTH_OVH_DEMO_SIGN_IN: seeded-preprod-v1
-      NEON_AUTH_OVH_TEST_SIGNUP: capture-domain-with-seed-v1
       OVH_MANAGED_VOLUNTEER_PROVISION: v1
       PREPROD_DISABLE_EXTERNAL_MAP_SERVICES: 'true'
       FAMILY_HEALTH_DEMO_OPEN: ''

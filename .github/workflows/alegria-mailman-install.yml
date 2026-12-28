@@ -13,14 +13,14 @@ on:
         options: [check, install, verify, bootstrap]
         default: check
       core_image:
-        description: 'Image du noyau, epinglee par empreinte (docker.io/maxking/mailman-core@sha256:...). Requise sauf en mode bootstrap.'
+        description: 'Image du noyau, epinglee par empreinte. Par defaut celle du lot revu ; requise sauf en mode bootstrap.'
         required: false
-        default: ''
+        default: 'docker.io/maxking/mailman-core@sha256:cb8e412bb18d74480f996da68f46e92473b6103995e71bc5aeba139b255cc3d2'
         type: string
       database_image:
-        description: 'Image de la base, epinglee par empreinte (docker.io/library/postgres@sha256:...). Requise sauf en mode bootstrap.'
+        description: 'Image de la base, epinglee par empreinte. Par defaut celle du lot revu ; requise sauf en mode bootstrap.'
         required: false
-        default: ''
+        default: 'docker.io/library/postgres@sha256:2c72031ac25606bf94fd2fece7c35efdf263a48b08446950034f0725653f4efc'
         type: string
       port:
         description: 'Port REST en boucle locale (19100-19199)'

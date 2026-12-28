@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { MailingListOverview, MailingListOverviewEntry } from '../../models/models';
+import type { MailingListSyncState } from '../../services/api.services';
 import { MailingListsPage } from './mailing-lists.page';
 
 function entry(
@@ -72,7 +73,16 @@ const overview: MailingListOverview = {
   totals: { configured: 3, enabled: 0, ready: 2, blocked: 1 },
 };
 
-async function render(data: MailingListOverview = overview) {
+const runningLoop: MailingListSyncState = {
+  enabled: true,
+  intervalSeconds: 60,
+  lastPassAt: '2026-12-28T12:00:00.000Z',
+  lastStatus: 'ok',
+  stale: false,
+  runs: [],
+};
+
+async function render(data: MailingListOverview = overview, sync: MailingListSyncState = runningLoop) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     imports: [MailingListsPage],
@@ -82,6 +92,7 @@ async function render(data: MailingListOverview = overview) {
   const http = TestBed.inject(HttpTestingController);
   fixture.detectChanges();
   http.expectOne('/api/mailing-lists').flush(data);
+  http.expectOne('/api/mailing-lists/runs').flush(sync);
   await fixture.whenStable();
   fixture.detectChanges();
   return { fixture, http, text: () => fixture.nativeElement.textContent as string };
@@ -104,7 +115,7 @@ describe('Écran des listes de diffusion', () => {
 
   it('dit qu’aucun mail ne part et combien de bénévoles sont écartés', async () => {
     const content = (await render()).text();
-    expect(content).toContain('Aucun mail ne peut partir');
+    expect(content).toContain('Aucun mail ne sort de cette installation');
     expect(content).toContain('Sans compte à adresse confirmée : 4');
   });
 
@@ -143,6 +154,7 @@ describe('Écran des listes de diffusion', () => {
     request.flush({ id: 4, localPart: 'alegria-accueil-cars' });
     await fixture.whenStable();
     http.expectOne('/api/mailing-lists').flush(overview);
+    http.expectOne('/api/mailing-lists/runs').flush(runningLoop);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(text()).toContain('Liste créée : alegria-accueil-cars');
@@ -164,5 +176,59 @@ describe('Écran des listes de diffusion', () => {
       })
     ).text();
     expect(content).toContain("Espace d'adresses non configuré");
+  });
+
+  it('n’offre pas la synchronisation quand la boucle n’est pas activée', async () => {
+    const { fixture, text } = await render(overview, { ...runningLoop, enabled: false });
+    expect(text()).toContain("La synchronisation n'est pas activée");
+    const buttons = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    const sync = buttons.find((button) => button.textContent?.includes('Synchroniser maintenant'));
+    const recreate = buttons.find((button) => button.textContent?.includes('Tout recréer'));
+    expect(sync?.disabled).toBe(true);
+    expect(recreate?.disabled).toBe(true);
+  });
+
+  it('dit que la boucle s’est arrêtée quand le battement est en retard', async () => {
+    const { text } = await render(overview, { ...runningLoop, stale: true });
+    expect(text()).toContain("La boucle s'est arrêtée");
+  });
+
+  it('demande une reconstruction après confirmation, avec le récapitulatif de ce qui sera fait', async () => {
+    const open = {
+      ...overview,
+      lists: overview.lists.map((item) => (item.id === 3 ? item : { ...item, enabled: true })),
+    };
+    const { fixture, http, text } = await render(open);
+    expect(text()).toContain('À installer : 2 liste(s)');
+    expect(text()).toContain('15 destinataire(s)');
+    expect(text()).toContain('4 personne(s) sans compte confirmé');
+    expect(text()).toContain('1 liste(s) bloquée(s)');
+
+    const click = (label: string) => {
+      const button = (
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+        ) as HTMLButtonElement[]
+      ).find((candidate) => candidate.textContent?.trim() === label);
+      expect(button, label).toBeTruthy();
+      button?.click();
+    };
+
+    click('Tout recréer');
+    fixture.detectChanges();
+    expect(text()).toContain('Confirmer la reconstruction');
+
+    click('Confirmer la reconstruction');
+    const request = http.expectOne('/api/mailing-lists/recreate');
+    expect(request.request.method).toBe('POST');
+    request.flush({ runId: 7, lists: 2 });
+    await fixture.whenStable();
+    http.expectOne('/api/mailing-lists').flush(open);
+    http.expectOne('/api/mailing-lists/runs').flush(runningLoop);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text()).toContain('Reconstruction demandée pour 2 liste(s)');
   });
 });

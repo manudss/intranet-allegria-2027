@@ -68,6 +68,22 @@ function indexById<T extends { id: number }>(rows: readonly T[]): Map<number, T>
   return new Map(rows.map((row) => [row.id, row]));
 }
 
+/**
+ * Deux drapeaux pour la production, un seul ailleurs.
+ *
+ * Le drapeau general ouvre le chemin d'ecriture. En mode production il faut en plus
+ * `ALEGRIA_MAILMAN_PRODUCTION_WRITE=true` : une variable recopiee depuis la recette, ou un
+ * environnement qui herite d'un autre deploiement, ne peut donc pas ecrire dans le noyau de
+ * production. Le refus est total (lecture et ecriture) : un port a moitie ouvert n'existe pas.
+ */
+export function mailmanWriteRefused(
+  env: Record<string, string | undefined>,
+  mode: string | null,
+): boolean {
+  if (env.ALEGRIA_MAILMAN_WRITE_ENABLED !== 'true') return true;
+  return mode === 'production' && env.ALEGRIA_MAILMAN_PRODUCTION_WRITE !== 'true';
+}
+
 @Injectable()
 export class MailingListsService {
   constructor(private readonly dataSource: DataSource) {}
@@ -172,7 +188,7 @@ export class MailingListsService {
     const refuse = async (): Promise<never> => {
       throw new Error('Mailman write path is not enabled');
     };
-    if (process.env.ALEGRIA_MAILMAN_WRITE_ENABLED !== 'true') {
+    if (mailmanWriteRefused(process.env, resolveListNamespace().mode)) {
       return { preview: refuse, reconcile: refuse };
     }
     const namespace = resolveListNamespace();

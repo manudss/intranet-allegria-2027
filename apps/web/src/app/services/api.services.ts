@@ -1107,4 +1107,38 @@ export class MailingListsApiService {
   installReference() {
     return this.http.post<{ created: number }>('/api/mailing-lists/reference', {});
   }
+
+  /** Demande une synchronisation, ou une reconstruction complete des listes ouvertes. */
+  requestSync(mode: 'sync' | 'recreate') {
+    return this.http.post<{ runId: number; lists: number }>(
+      '/api/mailing-lists/' + (mode === 'sync' ? 'sync' : 'recreate'),
+      {},
+    );
+  }
+
+  /** Etat reel de la boucle : dernier passage, retard, dernieres executions. */
+  syncStatus() {
+    return this.http.get<MailingListSyncState>('/api/mailing-lists/runs');
+  }
+}
+
+export interface MailingListSyncRun {
+  id: number;
+  mode: string;
+  status: string;
+  requestedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  listsTotal: number;
+  listsDone: number;
+  errorCode: string | null;
+}
+
+export interface MailingListSyncState {
+  enabled: boolean;
+  intervalSeconds: number;
+  lastPassAt: string | null;
+  lastStatus: string | null;
+  stale: boolean;
+  runs: MailingListSyncRun[];
 }

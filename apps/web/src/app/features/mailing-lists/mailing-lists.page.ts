@@ -4,7 +4,10 @@ import { TuiButton } from '@taiga-ui/core';
 import { firstValueFrom } from 'rxjs';
 import { TuiBadge } from '@taiga-ui/kit';
 import type { MailingListOverview, MailingListOverviewEntry } from '../../models/models';
-import { MailingListsApiService } from '../../services/api.services';
+import {
+  MailingListsApiService,
+  type MailingListSyncState,
+} from '../../services/api.services';
 import { LoadingSkeletonComponent } from '../../shared/loading-skeleton.component';
 import { PageLayoutComponent } from '../../shared/ui-components';
 
@@ -48,8 +51,9 @@ const REASONS: Record<string, string> = {
 
 /**
  * Liste les commissions et sous-commissions avec leur adresse de diffusion, leur état et leurs
- * blocages. Aucun envoi n'est possible ici : la synchronisation Mailman est un lot séparé, et
- * l'écran le dit plutôt que de le laisser croire.
+ * blocages, et pilote la synchronisation Mailman : état réel de la boucle, synchronisation à la
+ * demande, reconstruction complète après confirmation. Aucun mail ne sort de l'installation :
+ * ni relais SMTP ni MX, et l'écran le dit plutôt que de le laisser croire.
  */
 @Component({
   selector: 'app-mailing-lists',
@@ -95,9 +99,93 @@ const REASONS: Record<string, string> = {
         }
 
         <p class="notice">
-          Aucun mail ne peut partir pour l'instant : la synchronisation Mailman n'est pas encore en
-          service. Cet écran prépare les listes et montre ce qui manque.
+          Aucun mail ne sort de cette installation : il n'y a ni relais SMTP ni MX. Cet écran
+          installe les listes dans Mailman et tient leurs membres à jour, rien de plus.
         </p>
+
+        <section class="sync">
+          <h2>Synchronisation Mailman</h2>
+          @if (syncState(); as sync) {
+            <p class="facts">
+              @if (!sync.enabled) {
+                La synchronisation n'est pas activée sur cet environnement : aucune liste ne peut
+                être installée dans Mailman.
+              } @else if (!sync.lastPassAt) {
+                La boucle est activée mais n'a encore jamais tourné.
+              } @else if (sync.stale) {
+                La boucle s'est arrêtée : dernier passage le {{ formatDate(sync.lastPassAt) }}.
+              } @else {
+                Boucle active, dernier passage le {{ formatDate(sync.lastPassAt) }} ({{
+                  sync.lastStatus ?? 'inconnu'
+                }}), toutes les {{ sync.intervalSeconds }} secondes.
+              }
+            </p>
+          } @else {
+            <p class="facts">État de la boucle indisponible pour le moment.</p>
+          }
+
+          <p class="facts">
+            À installer : {{ recap().ready }} liste(s) ouverte(s) et prête(s) ·
+            {{ recap().recipients }} destinataire(s) ·
+            {{ recap().excluded }} personne(s) sans compte confirmé ·
+            {{ recap().blocked }} liste(s) bloquée(s).
+          </p>
+
+          <div class="row-actions">
+            <button
+              tuiButton
+              type="button"
+              size="s"
+              [disabled]="busy() || !syncEnabled()"
+              (click)="requestSync('sync')"
+            >
+              Synchroniser maintenant
+            </button>
+            <button
+              tuiButton
+              type="button"
+              size="s"
+              appearance="secondary"
+              [disabled]="busy() || !syncEnabled()"
+              (click)="startRecreate()"
+            >
+              Tout recréer
+            </button>
+          </div>
+
+          @if (confirmingRecreate()) {
+            <div class="confirm" role="group" aria-label="Confirmer la reconstruction">
+              <p>
+                Tout recréer réinstalle dans Mailman les {{ recap().ready }} liste(s) ouverte(s) et
+                prête(s) et réécrit leurs {{ recap().recipients }} destinataire(s). Les listes
+                fermées ou bloquées ne sont pas touchées, aucune liste n'est supprimée du noyau.
+              </p>
+              <div class="row-actions">
+                <button tuiButton type="button" size="s" [disabled]="busy()" (click)="confirmRecreate()">
+                  Confirmer la reconstruction
+                </button>
+                <button tuiButton type="button" size="s" appearance="flat" (click)="cancelRecreate()">
+                  Annuler
+                </button>
+              </div>
+            </div>
+          }
+
+          @if (lastRuns().length) {
+            <ul class="runs">
+              @for (run of lastRuns(); track run.id) {
+                <li>
+                  {{ run.mode === 'recreate' ? 'Reconstruction' : 'Synchronisation' }} demandée le
+                  {{ formatDate(run.requestedAt) }} : {{ run.status }},
+                  {{ run.listsDone }}/{{ run.listsTotal }} liste(s)
+                  @if (run.errorCode) {
+                    · {{ run.errorCode }}
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
 
         @if (data.candidates.length) {
           <form class="creator" (submit)="createList($event)">
@@ -407,6 +495,26 @@ export class MailingListsPage {
   });
   protected readonly message = signal('');
   protected readonly candidate = signal<number | null>(null);
+  protected readonly syncState = signal<MailingListSyncState | null>(null);
+  protected readonly confirmingRecreate = signal(false);
+
+  protected readonly syncEnabled = computed(() => this.syncState()?.enabled === true);
+  protected readonly lastRuns = computed(() => (this.syncState()?.runs ?? []).slice(0, 3));
+
+  /** Ce qu'une synchronisation installerait maintenant, sans toucher au noyau. */
+  protected readonly recap = computed(() => {
+    const lists = this.overview()?.lists ?? [];
+    const open = lists.filter((entry) => entry.enabled && entry.ready);
+    return {
+      ready: open.length,
+      recipients: open.reduce((total, entry) => total + (entry.recipients ?? 0), 0),
+      excluded: lists.reduce(
+        (total, entry) => total + entry.excluded.reduce((sum, reason) => sum + reason.count, 0),
+        0,
+      ),
+      blocked: lists.filter((entry) => entry.blocked.length > 0).length,
+    };
+  });
 
   protected readonly policies = POLICIES;
   protected readonly audiences = AUDIENCES;
@@ -435,14 +543,63 @@ export class MailingListsPage {
     this.loading.set(true);
     this.error.set(false);
     try {
-      const data = await firstValueFrom(this.api.overview());
+      const [data, sync] = await Promise.all([
+        firstValueFrom(this.api.overview()),
+        firstValueFrom(this.api.syncStatus()).catch(() => null),
+      ]);
       this.overview.set(data);
+      this.syncState.set(sync);
       this.candidate.set(data.candidates[0]?.teamId ?? null);
     } catch {
       this.error.set(true);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** Demande une synchronisation ou une reconstruction ; la boucle fait le reste. */
+  protected async requestSync(mode: 'sync' | 'recreate') {
+    this.busy.set(true);
+    this.message.set('');
+    try {
+      const result = await firstValueFrom(this.api.requestSync(mode));
+      this.confirmingRecreate.set(false);
+      this.message.set(
+        mode === 'sync'
+          ? `Synchronisation demandée pour ${result.lists} liste(s).`
+          : `Reconstruction demandée pour ${result.lists} liste(s).`,
+      );
+      await this.reload();
+    } catch (error) {
+      const code = (error as { error?: { message?: string } }).error?.message;
+      this.message.set(
+        code === 'synchronisation-non-activee'
+          ? "La synchronisation n'est pas activée sur cet environnement : la demande est refusée."
+          : 'La demande a été refusée.',
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected startRecreate() {
+    this.message.set('');
+    this.confirmingRecreate.set(true);
+  }
+
+  protected cancelRecreate() {
+    this.confirmingRecreate.set(false);
+  }
+
+  protected async confirmRecreate() {
+    await this.requestSync('recreate');
+  }
+
+  protected formatDate(value: string | null): string {
+    if (!value) return 'date inconnue';
+    return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(
+      new Date(value),
+    );
   }
 
   protected setCandidate(event: Event) {

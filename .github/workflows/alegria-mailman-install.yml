@@ -28,10 +28,10 @@ on:
         default: '19113'
         type: string
       pull_images:
-        description: 'Tirer les deux images epinglees sur l hote avant de demarrer'
+        description: 'Tirer les deux images epinglees sur l hote avant de demarrer. Laisser yes : le profil ne tire jamais d image de lui-meme.'
         type: choice
         options: [no, yes]
-        default: no
+        default: yes
       api_container:
         description: 'Conteneur applicatif a rattacher au reseau mailman (vide = aucun)'
         required: false

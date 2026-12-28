@@ -84,7 +84,10 @@
     mode: '0600'
     owner: root
     group: root
-    content: '{{ (alegria_mailman_plan.stdout | from_json).compose | to_nice_json }}\n'
+    # Un bloc litteral, jamais un \n echappe : en guillemets simples Ansible ecrit un
+    # vrai backslash-n, que Compose lit comme du texte apres le document JSON.
+    content: |
+      {{ (alegria_mailman_plan.stdout | from_json).compose | to_nice_json }}
   when: not ansible_check_mode
 
 # Inventaire avant tirage : il decide quelles images manquent reellement.

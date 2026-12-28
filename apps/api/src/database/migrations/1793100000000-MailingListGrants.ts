@@ -42,10 +42,17 @@ export class MailingListGrants1793100000000 implements MigrationInterface {
         `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.${table} TO "${role}"`,
       );
       // Les identifiants sont servis par des sequences : sans USAGE, un INSERT echoue en 42501
-      // alors meme que la table est accordee.
-      await queryRunner.query(
-        `GRANT USAGE, SELECT ON ALL SEQUENCES OWNED BY public.${table} TO "${role}"`,
-      );
+      // alors meme que la table est accordee. On accorde seulement les sequences de cette table.
+      const sequences = (await queryRunner.query(
+        `SELECT pg_get_serial_sequence($1, a.attname) AS sequence
+           FROM pg_attribute a
+          WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped`,
+        [`public.${table}`],
+      )) as { sequence: string | null }[];
+      for (const { sequence } of sequences) {
+        if (!sequence) continue;
+        await queryRunner.query(`GRANT USAGE, SELECT ON SEQUENCE ${sequence} TO "${role}"`);
+      }
     }
   }
 

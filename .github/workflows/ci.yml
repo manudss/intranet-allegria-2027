@@ -57,7 +57,7 @@ jobs:
       - name: Test delivery contracts without external credentials
         run: |
           node --test scripts/*.test.mjs .ci/alegria-release/*.test.mjs deploy/ovh/test-*.cjs
-          for test in deploy/ovh/test-*.py; do python3 -B -I "$test"; done
+          for test in deploy/ovh/test-*.py deploy/preproduction/test-*.py; do python3 -B -I "$test"; done
 
       - name: Test persistent preproduction bootstrap and migrations on an isolated database
         run: |

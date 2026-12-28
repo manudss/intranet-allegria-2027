@@ -49,14 +49,34 @@
     mode: '0600'
   when: not ansible_check_mode
 
-- name: Construire le plan valide
-  ansible.builtin.command:
-    argv: ['/usr/bin/python3', '-B', '{{ alegria_mailman_root }}/.mailman_plan.py']
-    stdin: '{{ alegria_mailman | to_json }}'
-  register: alegria_mailman_plan
-  changed_when: false
-  no_log: true
+# mailman_plan.py importe render_profiles depuis son propre dossier : sans ce fichier
+# a cote de lui, la construction du plan echoue sur un import.
+- name: Copier le profil de rendu revu
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/render_profiles.py'
+    dest: '{{ alegria_mailman_root }}/render_profiles.py'
+    mode: '0600'
   when: not ansible_check_mode
+
+- name: Construire le plan valide
+  when: not ansible_check_mode
+  block:
+    - name: Construire le plan valide
+      ansible.builtin.command:
+        argv: ['/usr/bin/python3', '-B', '{{ alegria_mailman_root }}/.mailman_plan.py']
+        stdin: '{{ alegria_mailman | to_json }}'
+      register: alegria_mailman_plan
+      changed_when: false
+      no_log: true
+  rescue:
+    # Diagnostic sans aucun secret : code de retour et derniere ligne d'erreur seulement.
+    # Les messages du planificateur ne citent que des noms de variables et des formes.
+    - name: Rapporter l'echec du plan sans aucun secret
+      ansible.builtin.fail:
+        msg: >-
+          Refus : le plan Mailman n'a pas pu etre construit sur l'hote
+          (rc={{ alegria_mailman_plan.rc | default('inconnu', true) }},
+          erreur={{ alegria_mailman_plan.stderr_lines | default([], true) | last | default('aucune', true) }}).
 
 - name: Ecrire le Compose revu
   ansible.builtin.copy:

@@ -7,7 +7,7 @@
     "@nestjs/config": "4.0.4",
     "@nestjs/core": "11.1.28",
     "@nestjs/platform-express": "11.1.28",
-    "@nestjs/swagger": "11.4.6",
+    "@nestjs/swagger": "11.4.8",
     "@nestjs/throttler": "6.7.1",
     "@nestjs/typeorm": "11.0.3",
     "@pdf-lib/fontkit": "1.1.1",

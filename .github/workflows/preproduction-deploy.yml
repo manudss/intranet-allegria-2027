@@ -1,200 +1,121 @@
+# This path is already registered on the default branch; GitHub requires that
+# for workflow_dispatch. The main version is untouched. Dispatch with --ref prod.
 name: "Alegria : déployer la préproduction et opérer la production"
-
 on:
-  workflow_run:
-    workflows: [CI]
-    branches: [main]
-    types: [completed]
   workflow_dispatch:
     inputs:
-      published_run_id:
-        description: ID de la publication à placer en stage (vide = publier main sans SSH)
+      # Choisir l'opération suffit : les autres champs sont des dérogations
+      # facultatives, résolues à partir de GitHub et du dernier reçu du broker
+      # par resolve-inputs.sh, puis recontrôlées par verify-request.sh et l'hôte.
+      operation:
+        description: "L'opération à exécuter. C'est le seul choix nécessaire. deploy enchaîne prepare, validate puis activate et s'arrête au premier refus."
+        type: choice
+        options: [status, probe, prepare, validate, activate, deploy, rollback]
+        default: status
+        required: true
+      migration_policy:
+        description: "Facultatif, prepare seulement : auto applique expand-only si la publication du SHA en tête porte la preuve de répétition, sinon no-pending."
+        type: choice
+        options: [auto, no-pending, expand-only]
+        default: auto
+      publication_run:
+        description: "Facultatif : vide = dernière publication réussie du SHA en tête de prod."
         type: string
         required: false
-      neon_readonly:
-        description: Vérifier le répertoire Neon uniquement (aucun build, publication ou SSH)
-        type: boolean
-        default: false
-      mailman_env:
-        description: "keep = ne rien changer ; on = écrire le bloc Mailman de recette dans le runtime ; off = le retirer"
-        type: choice
-        options: [keep, on, off]
-        default: keep
-
+      expected_active:
+        description: "Facultatif : vide = SHA actif du dernier reçu d'opération, contrôlé et jamais deviné."
+        type: string
+        required: false
+      migration_evidence:
+        description: "Facultatif : vide = URL du run de publication retenu."
+        type: string
+        required: false
 permissions: {}
 concurrency:
-  group: alegria-preproduction
+  group: alegria-production-release-operations
   cancel-in-progress: false
-
 jobs:
-  build_publish:
-    if: >-
-      github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.published_run_id == '' && !inputs.neon_readonly) ||
-       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha == github.sha))
+  verify:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/prod'
+    outputs:
+      # The public check only makes sense when the three hosts are expected to answer.
+      public_check: ${{ steps.resolve.outputs.public_check }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 6
     permissions:
       actions: read
       contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/manudss/intranet-allegria-2027-preproduction
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+      - uses: actions/checkout@v5
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Valider le commit exact et la CI main
-        id: release
+      - name: Resolve the defaults of the chosen operation (head publication, active revision, migration proof)
+        id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          [[ "$main_sha" == "$GITHUB_SHA" ]]
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success&per_page=1" |
-              jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '.workflow_runs | any(.head_sha == $sha and .head_repository.full_name == $repo and .conclusion == "success")' >/dev/null
-          fi
-          printf 'tree=%s\n' "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
-      - name: Construire, vérifier et mesurer la paire OCI sans accès OVH ou Neon
-        env:
-          RELEASE_TREE: ${{ steps.release.outputs.tree }}
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/alegria-release"
-          bash .ci/alegria-release/build-pair.sh "$out"
-          python3 -I .ci/alegria-release/size-registry-pair.py "$out" "$GITHUB_SHA" > "$out/sizes.json"
-          for component in runtime migration; do
-            python3 -I .ci/alegria-release/leaf-layout.py "$out/$component.oci.tar" "$out/sizes.json" "$component" "$out/$component.oci"
-            rm -- "$out/$component.oci.tar"
-          done
-      - name: Vérifier les limites de traitement du runner avant publication
-        env:
-          RELEASE_SHA: ${{ github.sha }}
-          RELEASE_TREE: ${{ steps.release.outputs.tree }}
-          OVH_PREPROD_MAX_COMPRESSED_BYTES: "8589934592"
-          OVH_PREPROD_MAX_ROUNDED_BYTES: "25769803776"
-          OVH_PREPROD_MAX_TAR_BYTES: "25769803776"
-          OVH_PREPROD_MAX_ENTRIES: "4000000"
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/alegria-release"
-          { printf '%s\n' 'Paire OCI mesurée sans déduplication (pas une mesure du disque OVH).';
-            jq -r '.totals|to_entries[]|"- \(.key): \(.value)"' "$out/sizes.json"; } >> "$GITHUB_STEP_SUMMARY"
-          python3 -I .ci/alegria-release/make-receipt.py "$out/sizes.json" > "$out/receipt.json"
-      - name: Publier exactement les deux manifestes OCI mesurés, sans tag mobile
+          OP: ${{ inputs.operation }}
+          PUBLICATION: ${{ inputs.publication_run }}
+          ACTIVE: ${{ inputs.expected_active }}
+          MIGRATION_POLICY: ${{ inputs.migration_policy }}
+          MIGRATION_EVIDENCE: ${{ inputs.migration_evidence }}
+        run: bash deploy/production/release-cycle/resolve-inputs.sh
+      - name: Verify the exact prod publication and prepare the bounded request (no SSH)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          bash .ci/alegria-release/publish-pair.sh "$RUNNER_TEMP/alegria-release"
-      - name: Conserver le reçu non secret de la paire publiée
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          OP: ${{ inputs.operation }}
+        run: bash deploy/production/release-cycle/verify-request.sh
+      - uses: actions/upload-artifact@v4
         with:
-          name: alegria-preproduction-receipt-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/alegria-release/receipt.json
+          name: alegria-release-request-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/alegria-release-request.json
           if-no-files-found: error
-          retention-days: 14
-
-  stage:
-    if: >-
-      github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' && inputs.published_run_id != '' && !inputs.neon_readonly
+          retention-days: 7
+  operate:
+    needs: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 18
     permissions:
-      actions: read
       contents: read
-    environment: preproduction
+    environment: alegria-vps-production
     steps:
-      - name: Tester l'installation du récepteur, sans lecture de secret
-        id: stage
-        env:
-          STAGE_PROTOCOL: ${{ vars.OVH_PREPROD_STAGE_PROTOCOL }}
-        run: |
-          if [[ "$STAGE_PROTOCOL" == alegria-ovh-release-v1 ]]; then
-            echo 'enabled=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'Récepteur stage non activé : aucune lecture Neon, aucune connexion OVH.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - if: steps.stage.outputs.enabled == 'true'
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+      - uses: actions/checkout@v5
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-      - if: steps.stage.outputs.enabled == 'true'
-        name: Relire le reçu exact d'une publication GitHub de ce workflow
+      - uses: actions/download-artifact@v4
+        with:
+          name: alegria-release-request-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/request
+      - name: Run the release chain prepare, validate, activate
+        if: inputs.operation == 'deploy'
         env:
-          PUBLISHED_RUN_ID: ${{ inputs.published_run_id }}
           GH_TOKEN: ${{ github.token }}
-        run: bash .ci/alegria-release/recover-published-receipt.sh
-      - if: steps.stage.outputs.enabled == 'true'
-        name: Vérifier Neon en lecture seule avec la clé existante
+          SSH_HOST: ${{ secrets.ALEGRIA_RELEASE_CYCLE_SSH_HOST }}
+          SSH_KEY: ${{ secrets.ALEGRIA_RELEASE_CYCLE_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.ALEGRIA_RELEASE_CYCLE_SSH_KNOWN_HOSTS }}
+        run: bash deploy/production/release-cycle/send-chain.sh
+      - name: Execute the single dedicated VPS operation
+        if: inputs.operation != 'deploy'
         env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
-          NEON_PREVIEW_TEMPLATE_BRANCH_ID: ${{ vars.NEON_PREVIEW_TEMPLATE_BRANCH_ID }}
-          PREPROD_NEON_BRANCH_ID: ${{ vars.PREPROD_NEON_BRANCH_ID }}
-          PREPROD_NEON_ENDPOINT_ID: ${{ vars.PREPROD_NEON_ENDPOINT_ID }}
-          PREPROD_NEON_DATABASE: ${{ vars.PREPROD_NEON_DATABASE }}
-          PROD_NEON_BRANCH_ID: ${{ vars.PROD_NEON_BRANCH_ID }}
-        run: node .ci/alegria-release/neon-preprod-readiness.mjs
-      # Le bloc Mailman doit être en place avant le stage : l'exécuteur de l'hôte relit
-      # runtime.env et le valide au début de son passage. La commande forcée dédiée écrit
-      # le bloc sur stdin ; le mot de passe REST ne passe jamais en argument.
-      - if: steps.stage.outputs.enabled == 'true' && github.event_name == 'workflow_dispatch' && inputs.mailman_env != 'keep'
-        name: Appliquer le bloc Mailman de recette au runtime de préproduction
-        env:
-          SSH_HOST: ${{ secrets.PREPROD_SSH_HOST }}
-          SSH_KEY: ${{ secrets.PREPROD_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.PREPROD_SSH_KNOWN_HOSTS }}
-          MAILMAN_MODE: ${{ inputs.mailman_env }}
-          MAILMAN_REST_PASSWORD: ${{ secrets.ALEGRIA_MAILMAN_REST_PASSWORD }}
-        run: bash .ci/alegria-release/ssh-mailman-env.sh
-
-      - if: steps.stage.outputs.enabled == 'true'
-        name: Stage du candidat isolé, sans promotion Caddy
-        env:
-          SSH_HOST: ${{ secrets.PREPROD_SSH_HOST }}
-          SSH_KEY: ${{ secrets.PREPROD_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.PREPROD_SSH_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
-        run: bash .ci/alegria-release/ssh-stage.sh
-
-  neon_preflight:
-    if: >-
-      github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' && inputs.neon_readonly
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    environment: preproduction
-    steps:
-      - name: Refuser un run de stage en même temps que le plan Neon
-        env:
-          PUBLISHED_RUN_ID: ${{ inputs.published_run_id }}
-          GH_TOKEN: ${{ github.token }}
+          SSH_HOST: ${{ secrets.ALEGRIA_RELEASE_CYCLE_SSH_HOST }}
+          SSH_KEY: ${{ secrets.ALEGRIA_RELEASE_CYCLE_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.ALEGRIA_RELEASE_CYCLE_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-          [[ -z "$PUBLISHED_RUN_ID" && "$GITHUB_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
-          [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha) == "$GITHUB_SHA" ]]
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+          # The broker prints the resulting state on stdout; it is the only receipt the
+          # next dispatch reads, so it is published only when it is a complete state report.
+          receipt="$RUNNER_TEMP/alegria-release-state.json"
+          bash deploy/production/release-cycle/send-request.sh | tee "$receipt.tmp"
+          jq -e '.operation_run and .active_sha' "$receipt.tmp" > /dev/null
+          mv "$receipt.tmp" "$receipt"
+      - name: Check production DNS, TLS and each public host from the runner
+        if: needs.verify.outputs.public_check == 'true'
+        run: bash deploy/production/release-cycle/check-public.sh
+      - name: Record the resulting release state for the next dispatch
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Relire le projet et le rôle de la clé existante, sans mutation
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
-          NEON_PREVIEW_TEMPLATE_BRANCH_ID: ${{ vars.NEON_PREVIEW_TEMPLATE_BRANCH_ID }}
-          PREPROD_NEON_BRANCH_ID: ${{ vars.PREPROD_NEON_BRANCH_ID }}
-          PREPROD_NEON_ENDPOINT_ID: ${{ vars.PREPROD_NEON_ENDPOINT_ID }}
-          PREPROD_NEON_DATABASE: ${{ vars.PREPROD_NEON_DATABASE }}
-          PROD_NEON_BRANCH_ID: ${{ vars.PROD_NEON_BRANCH_ID }}
-        run: node .ci/alegria-release/neon-preprod-readiness.mjs --plan
+          name: alegria-release-state-${{ github.run_id }}
+          path: ${{ runner.temp }}/alegria-release-state.json
+          if-no-files-found: ignore
+          retention-days: 30

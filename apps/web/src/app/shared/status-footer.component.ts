@@ -33,7 +33,7 @@ function releaseLabel(value: DeployedVersion): string | null {
   template: `
     <footer class="status-footer">
       @if (version(); as label) {
-        <span class="status-footer__item">{{ label }}</span>
+        <span class="status-footer__item">version {{ label }}</span>
       }
       <a class="status-footer__item" [href]="'mailto:' + supportEmail">{{ supportEmail }}</a>
       <a
@@ -53,7 +53,7 @@ function releaseLabel(value: DeployedVersion): string | null {
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 0.25rem 0.5rem;
+        gap: 0.25rem 0.75rem;
         padding: 1rem 1.25rem 1.25rem;
         text-align: center;
         font-size: 0.8125rem;
@@ -63,12 +63,12 @@ function releaseLabel(value: DeployedVersion): string | null {
       .status-footer__item {
         display: inline-flex;
         align-items: center;
-        gap: 0.5rem;
+        gap: 0.75rem;
       }
 
       .status-footer__item + .status-footer__item::before {
         content: '·';
-        opacity: 0.5;
+        opacity: 0.6;
       }
 
       .status-footer a {

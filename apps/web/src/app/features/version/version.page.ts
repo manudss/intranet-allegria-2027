@@ -116,10 +116,9 @@ function loadResizer(): Promise<void> {
           sandbox="allow-scripts allow-same-origin allow-popups"
         ></iframe>
       </section>
-    </main>
 
-    <!-- Hors de la colonne de contenu (40 rem) : la ligne du pied de page tient sur une seule ligne. -->
-    <app-status-footer />
+      <app-status-footer />
+    </main>
   `,
   styles: [
     `

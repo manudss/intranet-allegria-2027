@@ -1,0 +1,175 @@
+name: Alegria VPS production / images
+
+on:
+  push:
+    branches: [prod, review/alegria-prod-release-cycle]
+  pull_request:
+    branches: [prod]
+
+permissions: {}
+concurrency:
+  group: alegria-vps-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      ci_run: ${{ steps.exact.outputs.ci_run }}
+    steps:
+      - name: Wait for green CI on this exact prod SHA before publishing anything
+        id: exact
+        if: github.event_name == 'push' && github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 100); do
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/prod" --jq .object.sha)" == "$GITHUB_SHA" ]]
+            details=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f event=push -f branch=prod -f head_sha="$GITHUB_SHA" -f per_page=1 |
+              jq -c --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+                .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "prod" and
+                  .event == "push" and .head_repository.full_name == $repo and .path == ".github/workflows/ci.yml")')
+            if [[ -n "$details" && $(jq -r .status <<< "$details") == completed ]]; then
+              [[ $(jq -r .conclusion <<< "$details") == success ]]
+              id=$(jq -er '.id | tostring | select(test("^[1-9][0-9]+$"))' <<< "$details")
+              printf 'ci_run=%s\n' "$id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo 'No successful CI receipt for this exact prod SHA.' >&2
+          exit 1
+
+  release-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Rehearse the state machine and the release evidence checks
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 deploy/production/release-cycle/test_broker.py
+          for script in deploy/production/release-cycle/*.sh; do bash -n "$script"; done
+          bash deploy/production/release-cycle/test_verify_request.sh
+          bash deploy/production/release-cycle/test_resolve_inputs.sh
+          bash deploy/production/release-cycle/test_send_chain.sh
+          bash deploy/production/release-cycle/test_find_prior.sh
+          bash deploy/production/release-cycle/test_rehearsal_restart.sh
+
+  candidate:
+    name: Production images and isolated migration check
+    needs: [release-gate, release-contract]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    env:
+      LOCAL: alegria-vps-candidate
+      REGISTRY_IMAGE: ghcr.io/${{ github.repository }}-vps-production
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.vps-production
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.LOCAL }}:${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=alegria-vps-production
+          cache-to: type=gha,scope=alegria-vps-production,mode=max
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.vps-production
+          target: build
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.LOCAL }}:migrate-${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=alegria-vps-production
+      - name: Check branch, role and TLS rejection rules offline
+        run: |
+          docker run --rm -i --network none --user node --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount "type=bind,src=$PWD/deploy/production/check-database.cjs,dst=/app/check-database.cjs,readonly" \
+            "$LOCAL:migrate-$GITHUB_SHA" node < deploy/production/check-database-test.cjs
+      - name: Rehearse migrations and three apps using disposable PostgreSQL only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ needs.release-gate.outputs.ci_run }}
+          PR_REHEARSAL: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'prod' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$CI_RUN" || "$PR_REHEARSAL" == true ]]; then
+            prior=$(bash deploy/production/release-cycle/find-prior.sh)
+            if [[ -n "$prior" ]]; then
+              read -r PREVIOUS_SHA runtime migration <<< "$prior"
+              export PREVIOUS_SHA PREVIOUS_RUNTIME="$REGISTRY_IMAGE@$runtime" PREVIOUS_MIGRATION="$REGISTRY_IMAGE@$migration"
+              for image in "$PREVIOUS_RUNTIME" "$PREVIOUS_MIGRATION"; do
+                docker pull "$image"
+                [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") == "$PREVIOUS_SHA" ]]
+              done
+            fi
+          fi
+          unset GH_TOKEN
+          bash deploy/production/check-candidate.sh "$LOCAL:$GITHUB_SHA" "$LOCAL:migrate-$GITHUB_SHA"
+      - name: Extract static runtime package and process inventory without executing the image
+        run: |
+          set -euo pipefail
+          mkdir -p runtime-inventory
+          image="$LOCAL:$GITHUB_SHA"
+          container=$(docker create "$image")
+          trap 'docker rm "$container"' EXIT
+          docker cp "$container:/app/alegria-runtime-dependencies.json" runtime-inventory/packages.json
+          docker image inspect "$image" | jq '.[0] | {Id, RepoTags, Cmd: .Config.Cmd, Entrypoint: .Config.Entrypoint, Layers: .RootFS.Layers}' > runtime-inventory/image.json
+          node deploy/production/package-api-runtime.mjs --verify runtime-inventory/packages.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alegria-vps-runtime-inventory-${{ github.sha }}
+          path: runtime-inventory/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Check that prod has not advanced during the build
+        if: needs.release-gate.outputs.ci_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/prod" --jq .object.sha)" == "$GITHUB_SHA" ]]
+      - uses: docker/login-action@v3
+        if: needs.release-gate.outputs.ci_run != ''
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the exact tested images and record digest-only references
+        if: needs.release-gate.outputs.ci_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ needs.release-gate.outputs.ci_run }}
+        run: bash deploy/production/release-cycle/publish.sh
+      - uses: actions/upload-artifact@v4
+        if: needs.release-gate.outputs.ci_run != ''
+        with:
+          name: alegria-prod-release-${{ github.sha }}
+          path: publication/
+          if-no-files-found: error
+          retention-days: 90

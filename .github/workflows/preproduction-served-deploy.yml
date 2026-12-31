@@ -1,0 +1,118 @@
+name: "Alegria : déployer la préprod servie"
+
+# Un seul bouton, un seul effet : construire la paire d'images du commit choisi et la
+# déployer sur la préprod réellement servie (test-intranet.alegria2027.fr), par la
+# commande forcée de l'hôte. Aucun déclencheur automatique : la préprod ne bouge que
+# sur un lancement manuel depuis main.
+#
+# Cible : la chaîne historique, /opt/alegria-preproduction (compose.yml, runtime.env,
+# hosts.env), celle que sert Caddy aujourd'hui. La chaîne « exécuteur OVH » décrite
+# dans deploy/ovh n'est pas installée sur l'hôte et n'est pas concernée ici.
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_pr:
+        description: "Numéro de PR interne à tester avant fusion (facultatif ; vide = main)"
+        type: string
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: alegria-preproduction-served
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/manudss/intranet-allegria-2027-preproduction
+
+jobs:
+  build:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: read
+    outputs:
+      release_sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - name: Choisir le commit à déployer, sans secret de déploiement
+        id: release
+        env:
+          CANDIDATE_PR: ${{ inputs.candidate_pr }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$GITHUB_SHA"
+          if [ -n "$CANDIDATE_PR" ]; then
+            [[ "$CANDIDATE_PR" =~ ^[1-9][0-9]{0,7}$ ]]
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$CANDIDATE_PR" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+              select(.state == "open" and .draft == false and .mergeable == true and
+                .head.repo.full_name == $repo and .base.repo.full_name == $repo and .base.ref == "main")
+              | .merge_commit_sha')
+          fi
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+
+      - name: Construire et publier les deux images de la préprod servie
+        env:
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # Les deux étiquettes que relit la commande forcée de l'hôte : le service et la
+          # migration. Elles sont propres à la préprod servie ; la chaîne exécuteur publie
+          # des étiquettes de release distinctes et ne les utilise pas.
+          docker buildx build --push --file Dockerfile.preview \
+            --tag "$IMAGE:$RELEASE_SHA" \
+            --cache-from "type=gha,scope=preproduction-served" \
+            --cache-to "type=gha,scope=preproduction-served,mode=max" .
+          docker buildx build --push --file Dockerfile.preview --target build \
+            --tag "$IMAGE:migrate-$RELEASE_SHA" \
+            --cache-from "type=gha,scope=preproduction-served" .
+          docker logout ghcr.io
+
+  deploy:
+    if: github.repository == 'manudss/intranet-allegria-2027' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      packages: read
+    environment: preproduction
+    steps:
+      - name: Déployer sur la préprod servie, par la commande forcée
+        env:
+          RELEASE_SHA: ${{ needs.build.outputs.release_sha }}
+          SSH_HOST: ${{ secrets.PREPROD_SSH_HOST }}
+          SSH_KEY: ${{ secrets.PREPROD_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PREPROD_SSH_KNOWN_HOSTS }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ -n "$SSH_KEY" && -n "$SSH_KNOWN_HOSTS" && -n "$REGISTRY_TOKEN" ]]
+          umask 077
+          ssh_dir=$(mktemp -d "$RUNNER_TEMP/ssh-preprod.XXXXXXXX")
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          # Trois lignes sur stdin, jamais en argument : le jeton de registre ne doit
+          # apparaître ni dans ps, ni dans les journaux de sudo.
+          printf '%s\n' "$RELEASE_SHA" "$GITHUB_ACTOR" "$REGISTRY_TOKEN" |
+            ssh -F /dev/null -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o UserKnownHostsFile="$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+              -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 \
+              "alegria-preprod@$SSH_HOST" | tee "$RUNNER_TEMP/deploy-receipt.txt"
+          printf 'Préprod servie : %s\n' "$RELEASE_SHA" >> "$GITHUB_STEP_SUMMARY"

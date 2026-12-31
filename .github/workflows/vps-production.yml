@@ -95,15 +95,17 @@ jobs:
         run: |
           set -euo pipefail
           printf 'built_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-          releases=$(gh release list --limit 100 --json tagName,body)
+          # `gh release list --json` ne connait pas le corps de la release :
+          # on lit l API directement pour pouvoir retrouver le sha dans le corps.
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")
           # Relance sur le meme commit : on reprend la release deja creee pour ce sha
           # au lieu de bruler un numero de plus.
-          existing=$(printf '%s' "$releases" | jq -r --arg sha "$GITHUB_SHA" '[.[] | select((.body // "") | contains($sha))] | .[0].tagName // empty')
+          existing=$(printf '%s' "$releases" | jq -r --arg sha "$GITHUB_SHA" '[.[] | select((.body // "") | contains($sha))] | .[0].tag_name // empty')
           if [ -n "$existing" ]; then
             number=${existing#v}
             echo "release deja existante pour ce commit : $existing"
           else
-            last=$(printf '%s' "$releases" | jq -r '[.[].tagName | select(test("^v[0-9]+$")) | ltrimstr("v") | tonumber] | max // 0')
+            last=$(printf '%s' "$releases" | jq -r '[.[].tag_name | select(test("^v[0-9]+$")) | ltrimstr("v") | tonumber] | max // 0')
             number=$((last + 1))
             echo "prochaine release : v$number (derniere : v$last)"
           fi

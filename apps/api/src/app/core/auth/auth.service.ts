@@ -122,12 +122,20 @@ export class AuthService {
   async finishSocialLogin(verifier: unknown, attempt: unknown, header: string | undefined, surface: MailSurface) {
     if (!googleEnabled()) return null;
     const proof = await this.magicAttempts.take(attempt, header, surface);
-    if (proof !== SOCIAL_PROOF) return null;
+    if (proof !== SOCIAL_PROOF) {
+      // Trace volontairement sans donnee personnelle : ni adresse, ni jeton.
+      this.logger.warn(`Connexion sociale refusee : preuve navigateur absente ou perimee (ecran ${surface}).`);
+      return null;
+    }
     const session = await this.neon.exchangeSessionVerifier(verifier);
-    if (!session) return null;
+    if (!session) {
+      this.logger.warn('Connexion sociale refusee : echange du verificateur de session refuse.');
+      return null;
+    }
     let user = await this.findApplicationUser(session.user);
     if (!user && googleLinkVerifiedEmail()) user = await this.bindVerifiedEmail(session.user);
     if (!user) {
+      this.logger.warn(`Connexion sociale refusee : aucune identite applicative pour ${session.user.id} (${session.user.email.split('@')[1] ?? 'domaine inconnu'}).`);
       await this.neon.signOut(session.cookie);
       return null;
     }

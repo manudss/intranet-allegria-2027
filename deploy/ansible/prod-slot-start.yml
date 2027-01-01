@@ -41,7 +41,7 @@
 
     - name: Refuser une image qui n est pas epinglee par digest
       ansible.builtin.assert:
-        that: alegria_prod_runtime_image is search('^ghcr[.]io/manudss/intranet-allegria-2027-vps-production@sha256:[0-9a-f]{64}$')
+        that: alegria_prod_runtime_image is search('^ghcr[.]io/manudss/intranet-alegria-2027-vps-production@sha256:[0-9a-f]{64}$')
         fail_msg: 'Refus : image runtime attendue, epinglee par digest.'
         quiet: true
 

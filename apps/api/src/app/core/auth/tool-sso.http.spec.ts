@@ -73,7 +73,7 @@ describe('OVH tools SSO HTTP (fictional session, provider and DB)', () => {
     neon.consentTeamOAuth.mockResolvedValue(`${callback}?code=fiction&state=fixture-state`);
     const page = await call(`login?${query}`);
     expect(page.status).toBe(200);
-    expect(page.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(page.headers.get('referrer-policy')).toBe('same-origin');
     expect(await page.text()).toContain('Continuer avec ma session');
     const continued = await call('login', post());
     expect(continued.status).toBe(303);

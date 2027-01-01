@@ -128,6 +128,9 @@ describe('OVH tools SSO HTTP (fictional session, provider and DB)', () => {
     const page = await call(`login?${mailpitQuery}`);
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('Connexion à la boîte de test Mailpit');
+    // Le referent doit rester lisible pour la meme origine, sinon le navigateur omet Origin
+    // sur le POST et le controle d origine refuse la connexion.
+    expect(page.headers.get('referrer-policy')).toBe('same-origin');
     expect((await call('login', post(form(mailpitQuery), { cookie: '' }))).status).toBe(401);
     db.query.mockResolvedValueOnce([]);
     expect((await call('login', post(form(mailpitQuery)))).status).toBe(403);

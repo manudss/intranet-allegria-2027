@@ -15,7 +15,10 @@ const stagePage = (req: Request, res: Response, stage: 'login' | 'consent') => {
   return res.type('html').set({
     'Cache-Control': 'private, no-store',
     'Content-Security-Policy': `default-src 'none'; form-action 'self' ${new URL(query.config.callback).origin}; frame-ancestors 'none'; base-uri 'none'; style-src 'unsafe-inline'; img-src 'self'`,
-    'Referrer-Policy': 'no-referrer',
+    // same-origin, pas no-referrer : Chrome et Firefox omettent l en-tete Origin sur un
+    // POST de formulaire quand la page est en no-referrer, et le controle d origine du
+    // POST rejetait alors toute connexion. Le referent reste absent vers les autres origines.
+    'Referrer-Policy': 'same-origin',
     'X-Content-Type-Options': 'nosniff',
     'X-Robots-Tag': 'noindex, nofollow',
   }).send(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name} | Alegria</title>

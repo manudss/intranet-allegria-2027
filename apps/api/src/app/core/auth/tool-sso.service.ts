@@ -54,7 +54,10 @@ export function toolOidcRequest(raw: unknown, config?: ReturnType<typeof toolOid
   if (enabled.length === 0 || !managedReady(env)) throw new NotFoundException();
   if (typeof raw !== 'string' || !raw || raw.length > 6000 || hasControl(raw)) throw new BadRequestException();
   const params = new URLSearchParams(raw);
-  if (new Set(params.keys()).size !== [...params.keys()].length || [...params.values()].some(hasControl)) throw new BadRequestException();
+  // Le fournisseur repete ba_param une fois par parametre transmis ; toute autre cle doit rester unique.
+  const keys = [...params.keys()].filter(key => key !== 'ba_param');
+  if (new Set(keys).size !== keys.length || [...params.values()].some(hasControl) ||
+      params.getAll('ba_param').some(value => !/^[A-Za-z0-9_]{1,32}$/.test(value))) throw new BadRequestException();
   const clientId = params.get('client_id');
   if (!config) {
     const tool = enabled.find(value => env[`ALEGRIA_${value.toUpperCase()}_OIDC_CLIENT_ID`] === clientId);

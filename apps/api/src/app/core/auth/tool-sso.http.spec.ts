@@ -95,6 +95,10 @@ describe('OVH tools SSO HTTP (fictional session, provider and DB)', () => {
     expect((await call('login', post(form(`${query}&client_id=another`)))).status).toBe(400);
     expect((await call('login', post(form(query.replace(/https%3A%2F%2Fcloud\./, 'https%3A%2F%2Fother.'))))).status).toBe(400);
     expect((await call('login', post(form(query.replace('S256', 'plain'))))).status).toBe(400);
+    // Le fournisseur repete ba_param une fois par parametre transmis : la page doit s'afficher.
+    expect((await call(`login?${query}&ba_iat=1&ba_param=client_id&ba_param=redirect_uri`)).status).toBe(200);
+    expect((await call(`login?${query}&ba_param=client%20id`)).status).toBe(400);
+    expect((await call(`login?${query}&state=other`)).status).toBe(400);
     db.query.mockResolvedValueOnce([]);
     expect((await call('consent', post())).status).toBe(403);
     expect(neon.continueTeamOAuth).not.toHaveBeenCalled();

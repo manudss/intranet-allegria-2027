@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { RegistrationHealthService, seal } from './registration-health.service';
+import { FamilyRegistrationService } from './family-registration.service';
 import { familyPreviewHealthEnabled } from './family-preview';
 import { EMPTY_HEALTH } from '@mej-allegria/shared';
 const env = {
@@ -38,12 +39,12 @@ describe('isolated fictional health demo', () => {
   });
   describe('open demo mode (Oracle demo and previews)', () => {
     const key = Buffer.alloc(32, 7).toString('base64');
-    const db = (closed: boolean) =>
-      ({ query: async () => (closed ? [{ enabled: true }] : []) }) as never;
-    const svc = (cfg: Record<string, string>, closed = false) =>
-      new RegistrationHealthService(db(closed), new ConfigService(cfg), {} as never);
-    it('is open with the env opt-in and a key, and reports the demo mode', async () => {
+    const oracle = { FAMILY_HEALTH_ORACLE_FAMILY_DEMO: 'fictional-only' };
+    const svc = (cfg: Record<string, string>) =>
+      new RegistrationHealthService({} as never, new ConfigService(cfg), {} as never);
+    it('is open on Oracle with the env opt-in and a key, and reports the demo mode', async () => {
       const h = svc({
+        ...oracle,
         FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
         FAMILY_HEALTH_ENCRYPTION_KEY: key,
       });
@@ -58,16 +59,9 @@ describe('isolated fictional health demo', () => {
         await svc({ FAMILY_HEALTH_DEMO_OPEN: 'oui', FAMILY_HEALTH_ENCRYPTION_KEY: key }).mode(),
       ).toBe('closed');
     });
-    it('can be closed by an admin', async () => {
-      const h = svc(
-        { FAMILY_HEALTH_DEMO_OPEN: 'fictional-only', FAMILY_HEALTH_ENCRYPTION_KEY: key },
-        true,
-      );
-      expect(await h.mode()).toBe('closed');
-      await expect(h.declaration()).rejects.toThrow('Collecte sanitaire');
-    });
     it('never replaces the approved production circuit', async () => {
       const h = svc({
+        ...oracle,
         FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
         FAMILY_HEALTH_ENCRYPTION_KEY: key,
         FAMILY_HEALTH_APPROVAL_REFERENCE: 'ref',
@@ -76,6 +70,89 @@ describe('isolated fictional health demo', () => {
       });
       expect(await h.mode()).toBe('approved');
       expect((await h.declaration()).text).toBe('texte réel');
+    });
+  });
+  describe('family portal rules on isolated demo stacks', () => {
+    const oracle = {
+      FAMILY_HEALTH_ORACLE_FAMILY_DEMO: 'fictional-only',
+      FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
+      FAMILY_HEALTH_ENCRYPTION_KEY: env.FAMILY_HEALTH_ENCRYPTION_KEY,
+    };
+    const render = {
+      RENDER_SERVICE_NAME: 'al-pr90-api',
+      RENDER_EXTERNAL_HOSTNAME: 'al-pr90-api-4abc.onrender.com',
+      FAMILY_HEALTH_DEMO_OPEN: 'fictional-only',
+      FAMILY_HEALTH_ENCRYPTION_KEY: env.FAMILY_HEALTH_ENCRYPTION_KEY,
+    };
+    const approved = {
+      FAMILY_HEALTH_APPROVAL_REFERENCE: 'ref',
+      FAMILY_HEALTH_DECLARATION_VERSION: 'v1',
+      FAMILY_HEALTH_DECLARATION_TEXT: 'texte réel',
+    };
+    it.each([
+      ['Oracle open', oracle, false, 'DIGITAL_DEMO'],
+      ['Oracle ignores a previously saved admin closure', oracle, true, 'DIGITAL_DEMO'],
+      [
+        'demo flag alone is insufficient',
+        { ...oracle, FAMILY_HEALTH_ORACLE_FAMILY_DEMO: '' },
+        false,
+        'PAPER',
+      ],
+      ['no demo health opt-in', { ...oracle, FAMILY_HEALTH_DEMO_OPEN: '' }, false, 'PAPER'],
+      ['invalid key', { ...oracle, FAMILY_HEALTH_ENCRYPTION_KEY: 'invalid' }, false, 'PAPER'],
+      ['Render preview remains open', render, true, 'DIGITAL_DEMO'],
+      [
+        'Render preview needs matching PR hosts',
+        { ...render, RENDER_EXTERNAL_HOSTNAME: 'al-pr91-api.onrender.com' },
+        false,
+        'PAPER',
+      ],
+      [
+        'Render production is not a preview even with a demo flag',
+        {
+          ...render,
+          RENDER_SERVICE_NAME: 'intranet-allegria-2027',
+          RENDER_EXTERNAL_HOSTNAME: 'intranet-allegria-2027.onrender.com',
+        },
+        false,
+        'PAPER',
+      ],
+      [
+        'Render preview still needs the opt-in',
+        { ...render, FAMILY_HEALTH_DEMO_OPEN: '' },
+        false,
+        'PAPER',
+      ],
+      ['production remains closed', {}, false, 'PAPER'],
+      [
+        'a qualified circuit keeps precedence',
+        { ...oracle, ...approved },
+        false,
+        'DIGITAL_APPROVED',
+      ],
+      ['existing PR preview remains fictional', env, false, 'DIGITAL_DEMO'],
+    ] as const)('%s', async (_label, config, closed, expected) => {
+      const db = {
+        query: async (sql: string, parameters?: string[]) => {
+          if (sql.includes('registration_settings')) {
+            return [{ rules: { previewDemoSeed: true, registrationOpen: true } }];
+          }
+          if (sql.includes('access_options')) {
+            expect(parameters).toEqual(['HEALTH_DEMO_CLOSED']);
+            return closed ? [{ enabled: true }] : [];
+          }
+          return [];
+        },
+      };
+      const rules = await new FamilyRegistrationService(
+        db as never,
+        new ConfigService(config),
+      ).rules();
+      expect(rules.healthMode).toBe(expected);
+      if (config !== env) {
+        expect(rules.registrationOpen).toBe(false);
+        expect(rules.previewDemo).toBe(false);
+      }
     });
   });
   it('staff gets only submitted fictional samples, not drafts or other families', async () => {

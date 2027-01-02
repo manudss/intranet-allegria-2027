@@ -76,12 +76,43 @@ export function familyPreviewHealthEnabled(config: Pick<ConfigService, 'get'>): 
   );
 }
 
-/** Admin option (access_options) that closes the demo health circuit. Absent = open in a demo. */
-export const HEALTH_DEMO_CLOSED_OPTION = 'HEALTH_DEMO_CLOSED';
-/**
- * Demo environment opt-in (Oracle demo, PR previews), fictional data only. Never set on
- * production. The throwaway encryption key comes from the environment, never from the code.
- */
+/** The provisioning paths set the opt-in only for disposable preview databases. */
 export function familyDemoHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
   return config.get('FAMILY_HEALTH_DEMO_OPEN') === 'fictional-only';
+}
+
+export function familyOracleHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
+  return config.get('FAMILY_HEALTH_ORACLE_FAMILY_DEMO') === 'fictional-only';
+}
+
+export function familyRenderHealthEnv(config: Pick<ConfigService, 'get'>): boolean {
+  const name = String(config.get('RENDER_SERVICE_NAME') ?? '');
+  const hostname = String(config.get('RENDER_EXTERNAL_HOSTNAME') ?? '');
+  const service = /^(al-pr[1-9][0-9]*-api)(?:-[a-z0-9]+)?$/.exec(name);
+  if (!service || !familyDemoHealthEnv(config)) return false;
+  // Render can suffix a generated service hostname. Require the same PR number on both values.
+  const hostService = /^(al-pr[1-9][0-9]*-api)(?:-[a-z0-9]+)?\.onrender\.com$/.exec(hostname);
+  return service[1] === hostService?.[1];
+}
+
+export function familyHealthKeyValid(config: Pick<ConfigService, 'get'>): boolean {
+  return (
+    Buffer.from(config.get<string>('FAMILY_HEALTH_ENCRYPTION_KEY') ?? '', 'base64').length === 32
+  );
+}
+
+export function familyRealHealthConfigured(config: Pick<ConfigService, 'get'>): boolean {
+  return !!(
+    config.get('FAMILY_HEALTH_APPROVAL_REFERENCE') &&
+    config.get('FAMILY_HEALTH_ENCRYPTION_KEY') &&
+    config.get('FAMILY_HEALTH_DECLARATION_VERSION') &&
+    config.get('FAMILY_HEALTH_DECLARATION_TEXT')
+  );
+}
+
+export function familyDemoHealthOpen(config: Pick<ConfigService, 'get'>): boolean {
+  if (familyRealHealthConfigured(config) || !familyHealthKeyValid(config)) return false;
+  return (
+    familyRenderHealthEnv(config) || (familyOracleHealthEnv(config) && familyDemoHealthEnv(config))
+  );
 }
